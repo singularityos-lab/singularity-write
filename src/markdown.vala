@@ -614,17 +614,17 @@ section.footnotes ol{padding-left:20px}
         }
     }
 
-    // ── Serializer: Gtk.TextBuffer rich-text, Markdown string ───────────────
+    // ── Serializer: Sit.TextBuffer rich-text, Markdown string ───────────────
 
     public class Serializer : Object {
 
-        public string serialize(Gtk.TextBuffer buf) {
+        public string serialize(Sit.TextBuffer buf) {
             var sb = new StringBuilder();
-            Gtk.TextIter line_start;
+            Sit.TextIter line_start;
             buf.get_start_iter(out line_start);
 
             while (!line_start.is_end()) {
-                Gtk.TextIter line_end = line_start;
+                Sit.TextIter line_end = line_start;
                 if (!line_end.ends_line()) line_end.forward_to_line_end();
 
                 bool is_last_empty = line_end.equal(line_start) && line_end.is_end();
@@ -642,7 +642,7 @@ section.footnotes ol{padding-left:20px}
             return sb.str;
         }
 
-        private string get_para_prefix(Gtk.TextBuffer buf, Gtk.TextIter it) {
+        private string get_para_prefix(Sit.TextBuffer buf, Sit.TextIter it) {
             for (int h = 1; h <= 4; h++) {
                 var t = buf.tag_table.lookup("h%d".printf(h));
                 if (t != null && it.has_tag(t)) return string.nfill(h, '#') + " ";
@@ -652,14 +652,14 @@ section.footnotes ol{padding-left:20px}
             return "";
         }
 
-        private void serialize_inline(StringBuilder sb, Gtk.TextBuffer buf,
-                                      Gtk.TextIter start, Gtk.TextIter end,
+        private void serialize_inline(StringBuilder sb, Sit.TextBuffer buf,
+                                      Sit.TextIter start, Sit.TextIter end,
                                       bool is_heading) {
-            Gtk.TextIter it = start;
+            Sit.TextIter it = start;
             while (it.compare(end) < 0) {
                 if (it.get_child_anchor() != null) { it.forward_char(); continue; }
 
-                Gtk.TextIter next = it;
+                Sit.TextIter next = it;
                 next.forward_to_tag_toggle(null);
                 if (next.compare(end) > 0) next = end;
 
@@ -689,7 +689,7 @@ section.footnotes ol{padding-left:20px}
             }
         }
 
-        private bool has_tag(Gtk.TextBuffer buf, string name, Gtk.TextIter it) {
+        private bool has_tag(Sit.TextBuffer buf, string name, Sit.TextIter it) {
             var t = buf.tag_table.lookup(name);
             return t != null && it.has_tag(t);
         }

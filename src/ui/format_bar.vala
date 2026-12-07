@@ -1,19 +1,19 @@
-using Gtk;
+using Sit;
 using Write;
 
 namespace Singularity.Apps {
 
-    public class ColorSwatchFace : Gtk.Box {
+    public class ColorSwatchFace : Sit.Box {
         public string? color = null;
-        private Gtk.DrawingArea bar;
+        private Sit.DrawingArea bar;
         private string fallback;
 
         public ColorSwatchFace(string icon, string fallback) {
             Object(orientation: Orientation.VERTICAL, spacing: 1);
             this.fallback = fallback;
-            valign = Gtk.Align.CENTER;
+            valign = Sit.Align.CENTER;
             append(new Image.from_icon_name(icon));
-            bar = new Gtk.DrawingArea();
+            bar = new Sit.DrawingArea();
             bar.set_size_request(16, 3);
             bar.set_draw_func((area, cr, w, h) => {
                 double r, g, b;
@@ -35,7 +35,7 @@ namespace Singularity.Apps {
         }
     }
 
-    public class WriteRuler : Gtk.DrawingArea {
+    public class WriteRuler : Sit.DrawingArea {
         public WriteDocView? view = null;
         public bool metric = true;
         private int dragging = -1;
@@ -52,7 +52,7 @@ namespace Singularity.Apps {
             set_content_height(24);
             hexpand = true;
             set_draw_func(draw);
-            var click = new Gtk.GestureDrag();
+            var click = new Sit.GestureDrag();
             click.drag_begin.connect(on_begin);
             click.drag_update.connect(on_update);
             click.drag_end.connect(on_end);
@@ -101,7 +101,7 @@ namespace Singularity.Apps {
             }
         }
 
-        private void draw(Gtk.DrawingArea area, Cairo.Context cr, int w, int h) {
+        private void draw(Sit.DrawingArea area, Cairo.Context cr, int w, int h) {
             var fg = get_color();
             double x0, s;
             PageBox? page;

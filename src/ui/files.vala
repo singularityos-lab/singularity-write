@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Write;
 
 namespace Singularity.Apps {
@@ -144,7 +144,7 @@ namespace Singularity.Apps {
                 return;
             }
             if (mode == "pdf") {
-                var fd = new Gtk.FileDialog();
+                var fd = new Sit.FileDialog();
                 fd.title = _("Choose a Folder for the PDF Files");
                 try {
                     var folder = yield fd.select_folder(r.window, null);
@@ -161,7 +161,7 @@ namespace Singularity.Apps {
                     }
                     r.toast(ngettext("%d PDF file written", "%d PDF files written", n).printf(n));
                 } catch (Error e) {
-                    if (!(e is Gtk.DialogError.DISMISSED)) r.toast(e.message);
+                    if (!(e is Sit.DialogError.DISMISSED)) r.toast(e.message);
                 }
                 return;
             }
@@ -182,8 +182,8 @@ namespace Singularity.Apps {
             return "%s (.%s)".printf(f.label(), f.extension());
         }
 
-        public static Gtk.FileFilter filter_for(FileFormat f) {
-            var ff = new Gtk.FileFilter();
+        public static Sit.FileFilter filter_for(FileFormat f) {
+            var ff = new Sit.FileFilter();
             ff.name = format_filter_name(f);
             ff.add_suffix(f.extension());
             if (f == FileFormat.HTML) ff.add_suffix("htm");
@@ -193,8 +193,8 @@ namespace Singularity.Apps {
             return ff;
         }
 
-        public static Gtk.FileFilter all_documents() {
-            var ff = new Gtk.FileFilter();
+        public static Sit.FileFilter all_documents() {
+            var ff = new Sit.FileFilter();
             ff.name = _("All Documents");
             foreach (string s in new string[] { "docx", "dotx", "docm", "dotm", "odt", "ott", "rtf", "doc", "dot", "html", "htm", "md", "markdown", "txt", "epub" }) ff.add_suffix(s);
             return ff;

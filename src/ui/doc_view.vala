@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Write;
 
 namespace Singularity.Apps {
@@ -25,7 +25,7 @@ namespace Singularity.Apps {
         public Write.LivePosition? anchor = null;
     }
 
-    public class WriteDocView : Gtk.Widget, Gtk.Scrollable, Gtk.AccessibleText {
+    public class WriteDocView : Sit.Widget, Sit.Scrollable, Sit.AccessibleText {
         public Write.Document doc;
         public Write.Editor ed;
         public Write.LayoutEngine engine;
@@ -53,10 +53,10 @@ namespace Singularity.Apps {
         private const double PX = 96.0 / 72.0;
         private const double GAP = 18;
         private const double COMMENT_W = 230;
-        private Gtk.Adjustment? _hadj = null;
-        private Gtk.Adjustment? _vadj = null;
-        private Gtk.ScrollablePolicy _hpol = Gtk.ScrollablePolicy.MINIMUM;
-        private Gtk.ScrollablePolicy _vpol = Gtk.ScrollablePolicy.MINIMUM;
+        private Sit.Adjustment? _hadj = null;
+        private Sit.Adjustment? _vadj = null;
+        private Sit.ScrollablePolicy _hpol = Sit.ScrollablePolicy.MINIMUM;
+        private Sit.ScrollablePolicy _vpol = Sit.ScrollablePolicy.MINIMUM;
         private double[] page_x = {};
         private double[] page_y = {};
         private double canvas_w = 0;
@@ -65,7 +65,7 @@ namespace Singularity.Apps {
         private bool caret_on = true;
         private uint blink_id = 0;
         private double goal_x = -1;
-        private Gtk.IMMulticontext im;
+        private Sit.IMMulticontext im;
         private string preedit = "";
         private Gee.HashMap<Paragraph, SpellCache> spell = new Gee.HashMap<Paragraph, SpellCache>();
         private Write.GrammarChecker grammar = new Write.GrammarChecker();
@@ -103,7 +103,7 @@ namespace Singularity.Apps {
         public signal void region_changed();
         public signal void typed(string text);
 
-        public Gtk.Adjustment hadjustment {
+        public Sit.Adjustment hadjustment {
             get { return _hadj; }
             set construct {
                 if (_hadj != null) _hadj.value_changed.disconnect(on_scroll);
@@ -113,7 +113,7 @@ namespace Singularity.Apps {
             }
         }
 
-        public Gtk.Adjustment vadjustment {
+        public Sit.Adjustment vadjustment {
             get { return _vadj; }
             set construct {
                 if (_vadj != null) _vadj.value_changed.disconnect(on_scroll);
@@ -123,31 +123,31 @@ namespace Singularity.Apps {
             }
         }
 
-        public Gtk.ScrollablePolicy hscroll_policy {
+        public Sit.ScrollablePolicy hscroll_policy {
             get { return _hpol; }
             set { _hpol = value; }
         }
 
-        public Gtk.ScrollablePolicy vscroll_policy {
+        public Sit.ScrollablePolicy vscroll_policy {
             get { return _vpol; }
             set { _vpol = value; }
         }
 
-        public bool get_border(out Gtk.Border border) {
-            border = Gtk.Border();
+        public bool get_border(out Sit.Border border) {
+            border = Sit.Border();
             return false;
         }
 
         public WriteDocView() {
-            Object(accessible_role: Gtk.AccessibleRole.TEXT_BOX);
+            Object(accessible_role: Sit.AccessibleRole.TEXT_BOX);
             focusable = true;
             can_focus = true;
             hexpand = true;
             vexpand = true;
-            overflow = Gtk.Overflow.HIDDEN;
+            overflow = Sit.Overflow.HIDDEN;
             add_css_class("write-docview");
             set_cursor_from_name("text");
-            im = new Gtk.IMMulticontext();
+            im = new Sit.IMMulticontext();
             im.commit.connect(on_commit);
             im.preedit_changed.connect(() => {
                 string s;
@@ -157,11 +157,11 @@ namespace Singularity.Apps {
                 preedit = s;
                 queue_draw();
             });
-            var key = new Gtk.EventControllerKey();
+            var key = new Sit.EventControllerKey();
             key.set_im_context(im);
             key.key_pressed.connect(on_key);
             add_controller(key);
-            var focus = new Gtk.EventControllerFocus();
+            var focus = new Sit.EventControllerFocus();
             focus.enter.connect(() => {
                 im.focus_in();
                 restart_blink();
@@ -171,19 +171,19 @@ namespace Singularity.Apps {
                 queue_draw();
             });
             add_controller(focus);
-            var click = new Gtk.GestureClick();
+            var click = new Sit.GestureClick();
             click.button = 0;
             click.pressed.connect(on_press);
             click.released.connect(on_release);
             add_controller(click);
-            var drag = new Gtk.GestureDrag();
+            var drag = new Sit.GestureDrag();
             drag.drag_update.connect(on_drag_update);
             drag.drag_end.connect((dx, dy) => {
                 if (drag_mode == 2 || drag_mode == 3) end_object_drag();
                 drag_mode = 0;
             });
             add_controller(drag);
-            var scroll = new Gtk.EventControllerScroll(Gtk.EventControllerScrollFlags.VERTICAL);
+            var scroll = new Sit.EventControllerScroll(Sit.EventControllerScrollFlags.VERTICAL);
             scroll.scroll.connect((dx, dy) => {
                 var state = scroll.get_current_event_state();
                 if ((state & Gdk.ModifierType.CONTROL_MASK) != 0) {
@@ -193,7 +193,7 @@ namespace Singularity.Apps {
                 return false;
             });
             add_controller(scroll);
-            var motion = new Gtk.EventControllerMotion();
+            var motion = new Sit.EventControllerMotion();
             motion.motion.connect(on_motion);
             add_controller(motion);
             im.set_client_widget(this);
@@ -287,7 +287,7 @@ namespace Singularity.Apps {
                 scroll_after_layout = false;
                 ensure_caret_visible();
             }
-            update_contents(Gtk.AccessibleTextContentChange.INSERT, 0, 0);
+            update_contents(Sit.AccessibleTextContentChange.INSERT, 0, 0);
         }
 
         private bool scroll_after_layout = false;
@@ -383,9 +383,9 @@ namespace Singularity.Apps {
             configure_adjustments();
         }
 
-        public override void measure(Gtk.Orientation o, int for_size, out int min, out int nat, out int min_base, out int nat_base) {
+        public override void measure(Sit.Orientation o, int for_size, out int min, out int nat, out int min_base, out int nat_base) {
             min = 100;
-            nat = o == Gtk.Orientation.HORIZONTAL ? 900 : 700;
+            nat = o == Sit.Orientation.HORIZONTAL ? 900 : 700;
             min_base = -1;
             nat_base = -1;
         }
@@ -581,7 +581,7 @@ namespace Singularity.Apps {
             cr.set_source_rgba(c.red, c.green, c.blue, alpha);
         }
 
-        public override void snapshot(Gtk.Snapshot snap) {
+        public override void snapshot(Sit.Snapshot snap) {
             int w = get_width();
             int h = get_height();
             var bounds = Graphene.Rect();
@@ -1031,7 +1031,7 @@ namespace Singularity.Apps {
             var native = get_native();
             var gsk = native != null ? native.get_renderer() : null;
             if (gsk == null) return null;
-            var ps = new Gtk.Snapshot();
+            var ps = new Sit.Snapshot();
             ps.scale((float) device, (float) device);
             var pcr = ps.append_cairo(Graphene.Rect().init(0, 0, (float) (px / device), (float) (py / device)));
             pcr.translate(shift / device, 0);
@@ -1230,7 +1230,7 @@ namespace Singularity.Apps {
             tooltip_text = tip;
         }
 
-        private void on_press(Gtk.GestureClick g, int n, double x, double y) {
+        private void on_press(Sit.GestureClick g, int n, double x, double y) {
             grab_focus();
             if (lay == null || ed == null) return;
             uint button = g.get_current_button();
@@ -1419,7 +1419,7 @@ namespace Singularity.Apps {
             queue_draw();
         }
 
-        private void on_release(Gtk.GestureClick g, int n, double x, double y) {
+        private void on_release(Sit.GestureClick g, int n, double x, double y) {
         }
 
         private void begin_object_drag(ObjBox o, int kind, int handle) {
@@ -1441,7 +1441,7 @@ namespace Singularity.Apps {
 
         private bool drag_started = false;
 
-        private void on_drag_update(Gtk.GestureDrag g, double dx, double dy) {
+        private void on_drag_update(Sit.GestureDrag g, double dx, double dy) {
             if (lay == null) return;
             double sx0, sy0;
             g.get_start_point(out sx0, out sy0);
@@ -1579,7 +1579,7 @@ namespace Singularity.Apps {
             var props = pending ?? ed.props_for_insert();
             ed.insert_text(t, props);
             typed(t);
-            update_contents(Gtk.AccessibleTextContentChange.INSERT, 0, 0);
+            update_contents(Sit.AccessibleTextContentChange.INSERT, 0, 0);
         }
 
         public bool can_edit() {
@@ -2016,16 +2016,16 @@ namespace Singularity.Apps {
             return new Bytes(usub(t, s, e).data);
         }
 
-        public Bytes get_contents_at(uint offset, Gtk.AccessibleTextGranularity granularity, out uint start, out uint end) {
+        public Bytes get_contents_at(uint offset, Sit.AccessibleTextGranularity granularity, out uint start, out uint end) {
             string t = flat_text();
             int n = t.char_count();
             int o = (int) uint.min(offset, n);
             int s = o, e = o;
             switch (granularity) {
-                case Gtk.AccessibleTextGranularity.CHARACTER:
+                case Sit.AccessibleTextGranularity.CHARACTER:
                     e = int.min(n, o + 1);
                     break;
-                case Gtk.AccessibleTextGranularity.WORD:
+                case Sit.AccessibleTextGranularity.WORD:
                     while (s > 0 && !t.get_char(t.index_of_nth_char(s - 1)).isspace()) s--;
                     while (e < n && !t.get_char(t.index_of_nth_char(e)).isspace()) e++;
                     break;
@@ -2044,12 +2044,12 @@ namespace Singularity.Apps {
             return global_offset(ed.focus);
         }
 
-        public bool get_selection(out Gtk.AccessibleTextRange[] ranges) {
+        public bool get_selection(out Sit.AccessibleTextRange[] ranges) {
             ranges = {};
             if (ed == null || !ed.has_selection) return false;
             Pos a, b;
             ed.ordered(out a, out b);
-            var r = Gtk.AccessibleTextRange();
+            var r = Sit.AccessibleTextRange();
             uint ga = global_offset(a);
             r.start = ga;
             r.length = global_offset(b) - ga;
@@ -2057,7 +2057,7 @@ namespace Singularity.Apps {
             return true;
         }
 
-        public bool get_accessible_text_attributes(uint offset, out Gtk.AccessibleTextRange[] ranges, out string[] attribute_names, out string[] attribute_values) {
+        public bool get_accessible_text_attributes(uint offset, out Sit.AccessibleTextRange[] ranges, out string[] attribute_names, out string[] attribute_values) {
             ranges = {};
             attribute_names = {};
             attribute_values = {};
@@ -2119,7 +2119,7 @@ namespace Singularity.Apps {
             return true;
         }
 
-        public bool set_selection(size_t i, Gtk.AccessibleTextRange range) {
+        public bool set_selection(size_t i, Sit.AccessibleTextRange range) {
             if (i != 0 || ed == null) return false;
             var a = pos_at((uint) range.start);
             var b = pos_at((uint) (range.start + range.length));

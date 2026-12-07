@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Gdk;
 using GLib;
 using WebKit;
@@ -12,7 +12,7 @@ namespace Singularity.Apps {
         [GtkChild] public new unowned Box root;
         [GtkChild] public unowned Box content_hbox;
 
-        public WriteWindow(Gtk.Application app) {
+        public WriteWindow(Sit.Application app) {
             Object(application: app);
             set_title(_("Write"));
             set_default_size(1140, 860);

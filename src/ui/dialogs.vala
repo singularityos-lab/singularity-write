@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity.Widgets;
 using Write;
 
@@ -75,7 +75,7 @@ namespace Singularity.Apps {
             bar.margin_start = 18;
             bar.margin_end = 18;
             bar.margin_bottom = 16;
-            bar.halign = Gtk.Align.END;
+            bar.halign = Sit.Align.END;
             var close = new Button.with_label(_("Close"));
             close.add_css_class("suggested-action");
             close.clicked.connect(() => dlg.close());
@@ -110,15 +110,15 @@ namespace Singularity.Apps {
             return e;
         }
 
-        public static Gtk.ColorDialogButton color_row(PreferencesGroup g, string title, string? hex) {
+        public static Sit.ColorDialogButton color_row(PreferencesGroup g, string title, string? hex) {
             var row = new ActionRow(title);
-            var cd = new Gtk.ColorDialog();
+            var cd = new Sit.ColorDialog();
             cd.with_alpha = false;
-            var btn = new Gtk.ColorDialogButton(cd);
+            var btn = new Sit.ColorDialogButton(cd);
             var rgba = Gdk.RGBA();
             rgba.parse(hex ?? "#000000");
             btn.rgba = rgba;
-            btn.valign = Gtk.Align.CENTER;
+            btn.valign = Sit.Align.CENTER;
             row.add_suffix(btn);
             g.add_row(row);
             return btn;
@@ -128,7 +128,7 @@ namespace Singularity.Apps {
             return "#%02x%02x%02x".printf((int) Math.round(c.red * 255), (int) Math.round(c.green * 255), (int) Math.round(c.blue * 255));
         }
 
-        public static string hex_of(Gtk.ColorDialogButton b) {
+        public static string hex_of(Sit.ColorDialogButton b) {
             var value = Value(typeof(Gdk.RGBA));
             b.get_property("rgba", ref value);
             Gdk.RGBA* c = (Gdk.RGBA*) value.get_boxed();
@@ -372,7 +372,7 @@ namespace Singularity.Apps {
             var o = new PreferencesGroup(_("Numbering value"));
             var start = spin_row(o, _("Start at"), null, 0, 9999, 1, 1, 0);
             var set = new Button.with_label(_("Set Value"));
-            set.valign = Gtk.Align.CENTER;
+            set.valign = Sit.Align.CENTER;
             set.clicked.connect(() => {
                 var pp = r.doc.styles.resolve_para(r.ed.focus.para);
                 if (pp.num_id <= 0) return;
@@ -484,9 +484,9 @@ namespace Singularity.Apps {
         }
 
         public static void import_styles(WriteRichEditor r) {
-            var fd = new Gtk.FileDialog();
+            var fd = new Sit.FileDialog();
             fd.title = _("Import Styles From");
-            var fl = new GLib.ListStore(typeof(Gtk.FileFilter));
+            var fl = new GLib.ListStore(typeof(Sit.FileFilter));
             fl.append(WriteFiles.all_documents());
             fd.filters = fl;
             fd.open.begin(r.window, null, (o, res) => {
@@ -507,7 +507,7 @@ namespace Singularity.Apps {
                     r.touch_all();
                     r.toast(ngettext("%d style imported", "%d styles imported", n).printf(n));
                 } catch (Error e) {
-                    if (!(e is Gtk.DialogError.DISMISSED)) r.toast(e.message);
+                    if (!(e is Sit.DialogError.DISMISSED)) r.toast(e.message);
                 }
             });
         }
@@ -768,12 +768,12 @@ namespace Singularity.Apps {
         }
 
         public static void pick_picture(WriteRichEditor r) {
-            var fd = new Gtk.FileDialog();
+            var fd = new Sit.FileDialog();
             fd.title = _("Insert Picture");
-            var filter = new Gtk.FileFilter();
+            var filter = new Sit.FileFilter();
             filter.name = _("Images");
             foreach (string m in new string[] { "image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml", "image/bmp", "image/tiff" }) filter.add_mime_type(m);
-            var fl = new GLib.ListStore(typeof(Gtk.FileFilter));
+            var fl = new GLib.ListStore(typeof(Sit.FileFilter));
             fl.append(filter);
             fd.filters = fl;
             fd.open.begin(r.window, null, (o, res) => {
@@ -820,7 +820,7 @@ namespace Singularity.Apps {
             box.append(wg);
             SpinRow? cl = null, ct = null, cr = null, cb = null, br = null;
             SwitchRow? gray = null;
-            Gtk.ColorDialogButton? fill = null, stroke = null;
+            Sit.ColorDialogButton? fill = null, stroke = null;
             SwitchRow? nofill = null, nostroke = null;
             SpinRow? sw = null;
             if (obj is ImageRun) {
@@ -927,7 +927,7 @@ namespace Singularity.Apps {
             var legend = switch_row(g, _("Show legend"), null, old == null || old.legend != Singularity.Charts.LegendPosition.NONE);
             var labels = switch_row(g, _("Data labels"), null, old != null && old.data_labels);
             box.append(g);
-            var tv = new Gtk.TextView();
+            var tv = new Sit.TextView();
             tv.buffer.text = old != null ? ChartSupport.table_text(old) : _("Quarter, Sales, Costs\nQ1, 12, 8\nQ2, 19, 11\nQ3, 7, 6\nQ4, 15, 9");
             tv.monospace = true;
             tv.height_request = 160;
@@ -963,10 +963,10 @@ namespace Singularity.Apps {
         public static void symbol(WriteRichEditor r) {
             var dlg = make(r, _("Symbol"), 520, 520);
             var box = body(dlg);
-            var search = new Gtk.SearchEntry();
+            var search = new Sit.SearchEntry();
             search.placeholder_text = _("Search by name or code, for example U+00B6");
             box.append(search);
-            var flow = new Gtk.FlowBox();
+            var flow = new Sit.FlowBox();
             flow.max_children_per_line = 12;
             flow.selection_mode = SelectionMode.NONE;
             flow.homogeneous = true;
@@ -1005,7 +1005,7 @@ namespace Singularity.Apps {
                     if (q == "" || "U+%04X".printf((uint) c.get_char(0)).contains(q)) list.add(c);
                 }
                 foreach (string c in list) {
-                    var b = new Gtk.Button.with_label(c);
+                    var b = new Sit.Button.with_label(c);
                     b.add_css_class("flat");
                     b.add_css_class("write-symbol");
                     b.tooltip_text = "U+%04X".printf((uint) c.get_char(0));
@@ -1040,7 +1040,7 @@ namespace Singularity.Apps {
                 if (b.has_prefix("_")) continue;
                 var row = new ActionRow(b);
                 var go = new Button.with_label(_("Go To"));
-                go.valign = Gtk.Align.CENTER;
+                go.valign = Sit.Align.CENTER;
                 string bn = b;
                 go.clicked.connect(() => {
                     foreach (var p in Story.all(r.doc)) foreach (var i in p.inlines) if (i is Mark && ((Mark) i).name == bn) {
@@ -1051,7 +1051,7 @@ namespace Singularity.Apps {
                 });
                 row.add_suffix(go);
                 var del = new Button.from_icon_name("user-trash-symbolic");
-                del.valign = Gtk.Align.CENTER;
+                del.valign = Sit.Align.CENTER;
                 del.add_css_class("flat");
                 del.clicked.connect(() => {
                     r.ed.checkpoint(_("Delete Bookmark"));
@@ -1164,7 +1164,7 @@ namespace Singularity.Apps {
             box.append(items);
             var targets = new Gee.ArrayList<Paragraph?>();
             var names = new Gee.ArrayList<string>();
-            Gtk.ListBox? current_list = null;
+            Sit.ListBox? current_list = null;
             Apply fill = () => {};
             string? chosen = null;
             fill = () => {
@@ -1469,7 +1469,7 @@ namespace Singularity.Apps {
                 var src = s;
                 var edit = new Button.from_icon_name("document-edit-symbolic");
                 edit.add_css_class("flat");
-                edit.valign = Gtk.Align.CENTER;
+                edit.valign = Sit.Align.CENTER;
                 edit.clicked.connect(() => {
                     dlg.close();
                     source_editor(r, src, () => sources(r));
@@ -1477,7 +1477,7 @@ namespace Singularity.Apps {
                 row.add_suffix(edit);
                 var del = new Button.from_icon_name("user-trash-symbolic");
                 del.add_css_class("flat");
-                del.valign = Gtk.Align.CENTER;
+                del.valign = Sit.Align.CENTER;
                 del.clicked.connect(() => {
                     r.ed.checkpoint(_("Delete Source"));
                     r.doc.sources.remove(src);
@@ -1557,7 +1557,7 @@ namespace Singularity.Apps {
             Bytes? picked = wm.image;
             var pick = new Button.with_label(_("Choose Picture\u2026"));
             pick.clicked.connect(() => {
-                var fd = new Gtk.FileDialog();
+                var fd = new Sit.FileDialog();
                 fd.open.begin(dlg, null, (o, res) => {
                     try {
                         var f = fd.open.end(res);
@@ -1811,7 +1811,7 @@ namespace Singularity.Apps {
         public static void thesaurus(WriteRichEditor r, string word) {
             var dlg = make(r, _("Thesaurus"), 420, 520);
             var box = body(dlg);
-            var entry = new Gtk.SearchEntry();
+            var entry = new Sit.SearchEntry();
             entry.text = word.strip();
             box.append(entry);
             var results = new Box(Orientation.VERTICAL, 10);
@@ -1838,7 +1838,7 @@ namespace Singularity.Apps {
                     foreach (string syn in m.synonyms) {
                         var row = new ActionRow(syn);
                         var ins = new Button.with_label(_("Replace"));
-                        ins.valign = Gtk.Align.CENTER;
+                        ins.valign = Sit.Align.CENTER;
                         string s = syn;
                         ins.clicked.connect(() => {
                             r.ed.checkpoint(_("Replace Word"));
@@ -1964,9 +1964,9 @@ namespace Singularity.Apps {
         }
 
         public static void compare(WriteRichEditor r, bool combine) {
-            var fd = new Gtk.FileDialog();
+            var fd = new Sit.FileDialog();
             fd.title = combine ? _("Combine With") : _("Compare With");
-            var fl = new GLib.ListStore(typeof(Gtk.FileFilter));
+            var fl = new GLib.ListStore(typeof(Sit.FileFilter));
             fl.append(WriteFiles.all_documents());
             fd.filters = fl;
             fd.open.begin(r.window, null, (o, res) => {
@@ -1992,7 +1992,7 @@ namespace Singularity.Apps {
                         r.show_right("review");
                     }
                 } catch (Error e) {
-                    if (!(e is Gtk.DialogError.DISMISSED)) r.toast(e.message);
+                    if (!(e is Sit.DialogError.DISMISSED)) r.toast(e.message);
                 }
             });
         }
@@ -2058,12 +2058,12 @@ namespace Singularity.Apps {
         }
 
         public static void merge_recipients(WriteRichEditor r) {
-            var fd = new Gtk.FileDialog();
+            var fd = new Sit.FileDialog();
             fd.title = _("Select Recipients");
-            var ff = new Gtk.FileFilter();
+            var ff = new Sit.FileFilter();
             ff.name = _("Recipient lists (CSV, TSV, vCard, JSON)");
             foreach (string s in new string[] { "csv", "tsv", "tab", "txt", "vcf", "vcard", "json", "sqlite", "sqlite3", "db" }) ff.add_suffix(s);
-            var fl = new GLib.ListStore(typeof(Gtk.FileFilter));
+            var fl = new GLib.ListStore(typeof(Sit.FileFilter));
             fl.append(ff);
             fd.filters = fl;
             fd.open.begin(r.window, null, (o, res) => {
@@ -2077,7 +2077,7 @@ namespace Singularity.Apps {
                     r.toast(ngettext("%d recipient loaded", "%d recipients loaded", r.merge_ds.records.size).printf(r.merge_ds.records.size));
                     r.update_status();
                 } catch (Error e) {
-                    if (!(e is Gtk.DialogError.DISMISSED)) r.toast(e.message);
+                    if (!(e is Sit.DialogError.DISMISSED)) r.toast(e.message);
                 }
             });
         }
@@ -2127,10 +2127,10 @@ namespace Singularity.Apps {
             var dlg = make(r, _("Envelope"), 420, 480);
             var box = body(dlg);
             var g = new PreferencesGroup();
-            var tv_from = new Gtk.TextView();
+            var tv_from = new Sit.TextView();
             tv_from.buffer.text = r.doc.meta.author != "" ? r.doc.meta.author : r.ed.author;
             tv_from.height_request = 70;
-            var tv_to = new Gtk.TextView();
+            var tv_to = new Sit.TextView();
             tv_to.buffer.text = r.ed.has_selection ? r.ed.selected_text() : "";
             tv_to.height_request = 90;
             var l1 = new Label(_("Return address"));
@@ -2177,7 +2177,7 @@ namespace Singularity.Apps {
             var spec = drop_row(g, _("Label sheet"), names, 0);
             var source = drop_row(g, _("Content"), { _("Same text on every label"), _("One label per recipient") }, r.merge_ds != null ? 1 : 0);
             box.append(g);
-            var tv = new Gtk.TextView();
+            var tv = new Sit.TextView();
             tv.buffer.text = r.ed.has_selection ? r.ed.selected_text() : _("Name\nStreet\nCity");
             tv.height_request = 100;
             box.append(tv);
@@ -2246,7 +2246,7 @@ namespace Singularity.Apps {
                 if (!r.doc.macros.contains(m)) sub += "  " + _("All documents");
                 var row = new ActionRow(nm, sub);
                 var run = new Button.with_label(_("Run"));
-                run.valign = Gtk.Align.CENTER;
+                run.valign = Sit.Align.CENTER;
                 string body_text = m;
                 run.clicked.connect(() => {
                     dlg.close();
@@ -2257,7 +2257,7 @@ namespace Singularity.Apps {
                 if (script) {
                     var edit = new Button.from_icon_name("document-edit-symbolic");
                     edit.add_css_class("flat");
-                    edit.valign = Gtk.Align.CENTER;
+                    edit.valign = Sit.Align.CENTER;
                     edit.tooltip_text = _("Edit");
                     edit.clicked.connect(() => {
                         dlg.close();
@@ -2267,7 +2267,7 @@ namespace Singularity.Apps {
                 }
                 var del = new Button.from_icon_name("user-trash-symbolic");
                 del.add_css_class("flat");
-                del.valign = Gtk.Align.CENTER;
+                del.valign = Sit.Align.CENTER;
                 del.clicked.connect(() => {
                     if (r.doc.macros.contains(body_text)) {
                         r.doc.macros.remove(body_text);
@@ -2310,14 +2310,14 @@ namespace Singularity.Apps {
             var name = entry_row(g, _("Name"), nm);
             var where = drop_row(g, _("Store in"), { _("This document"), _("All documents") }, in_doc ? 0 : 1);
             box.append(g);
-            var tv = new Gtk.TextView();
+            var tv = new Sit.TextView();
             tv.monospace = true;
             tv.buffer.text = src;
             tv.height_request = 260;
             tv.vexpand = true;
             tv.add_css_class("write-chart-data");
             box.append(tv);
-            var result = new Gtk.Label("");
+            var result = new Sit.Label("");
             result.wrap = true;
             result.xalign = 0;
             result.selectable = true;
@@ -2366,7 +2366,7 @@ namespace Singularity.Apps {
             var from = entry_row(eg, _("Replace"), "");
             var to = entry_row(eg, _("With"), r.ed.has_selection ? r.ed.selected_text() : "");
             var add = new Button.with_label(_("Add"));
-            add.valign = Gtk.Align.CENTER;
+            add.valign = Sit.Align.CENTER;
             box.append(eg);
             var list = new PreferencesGroup();
             Apply fill = () => {};
@@ -2377,7 +2377,7 @@ namespace Singularity.Apps {
                     string k = e.key;
                     var del = new Button.from_icon_name("user-trash-symbolic");
                     del.add_css_class("flat");
-                    del.valign = Gtk.Align.CENTER;
+                    del.valign = Sit.Align.CENTER;
                     del.clicked.connect(() => {
                         ac.entries.unset(k);
                         fill();
@@ -2642,7 +2642,7 @@ namespace Singularity.Apps {
             var cg = new PreferencesGroup(_("Custom properties"), _("One per line as Name = Value"));
             var sb = new StringBuilder();
             foreach (var e in m.custom.entries) sb.append("%s = %s\n".printf(e.key, e.value));
-            var tv = new Gtk.TextView();
+            var tv = new Sit.TextView();
             tv.buffer.text = sb.str;
             tv.height_request = 90;
             tv.add_css_class("write-props-custom");
@@ -2687,7 +2687,7 @@ namespace Singularity.Apps {
                 var row = new ActionRow(when);
                 string pth = path;
                 var open = new Button.with_label(_("Open"));
-                open.valign = Gtk.Align.CENTER;
+                open.valign = Sit.Align.CENTER;
                 open.clicked.connect(() => {
                     try {
                         Write.FileFormat fmt;
@@ -2703,7 +2703,7 @@ namespace Singularity.Apps {
                 });
                 row.add_suffix(open);
                 var cmp = new Button.with_label(_("Compare"));
-                cmp.valign = Gtk.Align.CENTER;
+                cmp.valign = Sit.Align.CENTER;
                 cmp.clicked.connect(() => {
                     try {
                         Write.FileFormat fmt;
@@ -2721,7 +2721,7 @@ namespace Singularity.Apps {
                 });
                 row.add_suffix(cmp);
                 var restore = new Button.with_label(_("Restore"));
-                restore.valign = Gtk.Align.CENTER;
+                restore.valign = Sit.Align.CENTER;
                 restore.add_css_class("suggested-action");
                 restore.clicked.connect(() => {
                     try {
@@ -2744,9 +2744,9 @@ namespace Singularity.Apps {
         }
 
         public static void insert_file(WriteRichEditor r) {
-            var fd = new Gtk.FileDialog();
+            var fd = new Sit.FileDialog();
             fd.title = _("Insert Text From File");
-            var fl = new GLib.ListStore(typeof(Gtk.FileFilter));
+            var fl = new GLib.ListStore(typeof(Sit.FileFilter));
             fl.append(WriteFiles.all_documents());
             fd.filters = fl;
             fd.open.begin(r.window, null, (o, res) => {
@@ -2760,7 +2760,7 @@ namespace Singularity.Apps {
                     r.ed.checkpoint(_("Insert File"));
                     r.ed.insert_blocks(d.body);
                 } catch (Error e) {
-                    if (!(e is Gtk.DialogError.DISMISSED)) r.toast(e.message);
+                    if (!(e is Sit.DialogError.DISMISSED)) r.toast(e.message);
                 }
             });
         }
@@ -2880,7 +2880,7 @@ namespace Singularity.Apps {
             var info = new ActionRow(_("Detected language"), "");
             g.add_row(info);
             box.append(g);
-            var out_view = new Gtk.TextView();
+            var out_view = new Sit.TextView();
             out_view.wrap_mode = WrapMode.WORD_CHAR;
             out_view.editable = false;
             out_view.height_request = 200;
@@ -2961,7 +2961,7 @@ namespace Singularity.Apps {
             dlg.present();
         }
 
-        private static void live_people(WriteRichEditor r, Gtk.Box box, Singularity.Widgets.AppDialog dlg, bool inviting) {
+        private static void live_people(WriteRichEditor r, Sit.Box box, Singularity.Widgets.AppDialog dlg, bool inviting) {
             if (!Singularity.Collab.Client.installed()) return;
             var client = Singularity.Collab.Client.get_default();
             var g = new PreferencesGroup(inviting ? _("Invite More People") : _("People Nearby"),
@@ -3008,7 +3008,7 @@ namespace Singularity.Apps {
                 } else if (r.live.mode == WriteLiveSession.Mode.HOST) {
                     var link = entry_row(g, _("Link"), r.live.link);
                     var copy = new Button.from_icon_name("edit-copy-symbolic");
-                    copy.valign = Gtk.Align.CENTER;
+                    copy.valign = Sit.Align.CENTER;
                     copy.add_css_class("flat");
                     copy.tooltip_text = _("Copy link");
                     copy.clicked.connect(() => {
@@ -3044,7 +3044,7 @@ namespace Singularity.Apps {
             hg.add_row(start);
             var join = entry_row(hg, _("Join with a link"), "");
             var jb = new Button.with_label(_("Join"));
-            jb.valign = Gtk.Align.CENTER;
+            jb.valign = Sit.Align.CENTER;
             jb.clicked.connect(() => {
                 string l = join.text.strip();
                 if (l == "") return;
@@ -3069,7 +3069,7 @@ namespace Singularity.Apps {
             foreach (var row in new ActionRow[] { fstart, fjoin }) {
                 bool create = row == fstart;
                 row.activated.connect(() => {
-                    var fd = new Gtk.FileDialog();
+                    var fd = new Sit.FileDialog();
                     fd.title = create ? _("Choose a Shared Folder") : _("Choose the Shared Folder");
                     string cloud = Path.build_filename(Environment.get_home_dir(), "Cloud");
                     if (FileUtils.test(cloud, FileTest.IS_DIR)) fd.initial_folder = GLib.File.new_for_path(cloud);
@@ -3081,7 +3081,7 @@ namespace Singularity.Apps {
                             dlg.close();
                             r.toast(create ? _("The document is shared in the folder.") : _("Joined the shared document."));
                         } catch (Error e) {
-                            if (!(e is Gtk.DialogError.DISMISSED)) r.toast(e.message);
+                            if (!(e is Sit.DialogError.DISMISSED)) r.toast(e.message);
                         }
                     });
                 });
@@ -3101,24 +3101,24 @@ namespace Singularity.Apps {
 
         public static void fill_color_menu(WriteRichEditor r, bool highlight, Singularity.Widgets.ContextMenu m) {
             m.add_css_class("write-menu");
-            var grid = new Gtk.Grid();
+            var grid = new Sit.Grid();
             grid.row_spacing = 6;
             grid.column_spacing = 6;
             grid.margin_start = 6;
             grid.margin_end = 6;
             grid.margin_top = 4;
             grid.margin_bottom = 6;
-            grid.halign = Gtk.Align.CENTER;
+            grid.halign = Sit.Align.CENTER;
             string[] colors = highlight
                 ? new string[] { "#ffff00", "#00ff00", "#00ffff", "#ff00ff", "#0000ff", "#ff0000", "#000080", "#008080", "#008000", "#800080", "#800000", "#808000", "#808080", "#c0c0c0", "#000000", "#ffffff" }
                 : new string[] { "#000000", "#404040", "#7f7f7f", "#c00000", "#ff0000", "#ffc000", "#ffff00", "#92d050", "#00b050", "#00b0f0", "#0070c0", "#002060", "#7030a0", "#2f5496", "#833c0b", "#ffffff" };
             for (int i = 0; i < colors.length; i++) {
                 string c = colors[i];
-                var b = new Gtk.Button();
+                var b = new Sit.Button();
                 b.add_css_class("flat");
                 b.add_css_class("write-swatch");
                 b.tooltip_text = c;
-                var dot = new Gtk.DrawingArea();
+                var dot = new Sit.DrawingArea();
                 dot.set_size_request(20, 20);
                 dot.set_draw_func((area, cr, w, h) => {
                     double rr, gg, bb;
@@ -3152,7 +3152,7 @@ namespace Singularity.Apps {
                 r.run(highlight ? "highlight" : "text-color", new Variant.string(highlight ? "none" : "auto"));
             });
             m.add_item(_("More Colors\u2026"), "color-select-symbolic", () => {
-                var cd = new Gtk.ColorDialog();
+                var cd = new Sit.ColorDialog();
                 cd.with_alpha = false;
                 cd.choose_rgba.begin(r.window, null, null, (o, res) => {
                     try {

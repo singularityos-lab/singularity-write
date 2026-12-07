@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using GLib;
 using Singularity.Widgets;
 
@@ -59,7 +59,7 @@ namespace Singularity.Apps {
         }
 
         public static bool dark_scheme() {
-            var gs = Gtk.Settings.get_default();
+            var gs = Sit.Settings.get_default();
             return gs != null && gs.gtk_application_prefer_dark_theme;
         }
 
@@ -216,7 +216,7 @@ namespace Singularity.Apps {
         construct {
             add_css_class("write-template-gallery");
             WriteTemplates.get_default().changed.connect(refresh);
-            var gs = Gtk.Settings.get_default();
+            var gs = Sit.Settings.get_default();
             if (gs != null) gs.notify["gtk-application-prefer-dark-theme"].connect(refresh);
             Singularity.Style.StyleManager.get_default().notify["accent-hex"].connect(refresh);
             refresh();
@@ -305,7 +305,7 @@ namespace Singularity.Apps {
             box.append(desc);
             box.set_size_request(card_width, -1);
             btn.child = box;
-            btn.update_property(Gtk.AccessibleProperty.LABEL, t.name, Gtk.AccessibleProperty.DESCRIPTION, t.description, -1);
+            btn.update_property(Sit.AccessibleProperty.LABEL, t.name, Sit.AccessibleProperty.DESCRIPTION, t.description, -1);
             uint gen = _generation;
             string body = WriteTemplates.get_default().preview_text(t);
             WriteTemplateThumbnailer.get_default().request(body, (tex) => {
@@ -355,7 +355,7 @@ namespace Singularity.Apps {
         public delegate void Chosen(WriteTemplate template);
         private delegate void Thunk();
 
-        private static AppDialog make(Gtk.Application app, Gtk.Window parent, string title, int width, int height) {
+        private static AppDialog make(Sit.Application app, Sit.Window parent, string title, int width, int height) {
             var dlg = new AppDialog(app, true);
             dlg.set_title(title);
             dlg.transient_for = parent;
@@ -376,7 +376,7 @@ namespace Singularity.Apps {
             return bar;
         }
 
-        public static void choose(Gtk.Application app, Gtk.Window parent, owned Chosen cb) {
+        public static void choose(Sit.Application app, Sit.Window parent, owned Chosen cb) {
             var dlg = make(app, parent, _("New from Template"), 760, 720);
             var scroll = new ScrolledWindow();
             scroll.hscrollbar_policy = PolicyType.NEVER;
@@ -397,7 +397,7 @@ namespace Singularity.Apps {
             dlg.open_dialog();
         }
 
-        public static void save_as(Gtk.Application app, Gtk.Window parent, string body, string suggested,
+        public static void save_as(Sit.Application app, Sit.Window parent, string body, string suggested,
                                    owned Chosen? done = null) {
             var dlg = make(app, parent, _("Save as Template"), 440, 0);
             var box = new Box(Orientation.VERTICAL, 14);
@@ -451,7 +451,7 @@ namespace Singularity.Apps {
             name.grab_focus();
         }
 
-        public static void rename(Gtk.Application app, Gtk.Window parent, WriteTemplate t) {
+        public static void rename(Sit.Application app, Sit.Window parent, WriteTemplate t) {
             var dlg = new ConfirmDialog(app, _("Rename Template"), "text-x-generic-template", null,
                                         _("Rename"), ConfirmDialog.ActionStyle.SUGGESTED);
             dlg.transient_for = parent;
@@ -491,7 +491,7 @@ namespace Singularity.Apps {
             entry.select_region(0, -1);
         }
 
-        public static void confirm_delete(Gtk.Application app, Gtk.Window parent, WriteTemplate t) {
+        public static void confirm_delete(Sit.Application app, Sit.Window parent, WriteTemplate t) {
             string where = t.kind == WriteTemplateKind.FOLDER
                 ? _("The file will be moved from your Templates folder to the trash.")
                 : _("The template will be moved to the trash.");
