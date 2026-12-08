@@ -28,7 +28,7 @@ namespace Write {
             var surface = new Cairo.PdfSurface(path, first.width, first.height);
             render(surface, lay, engine);
             surface.finish();
-            if (surface.status() != Cairo.Status.SUCCESS) throw new IOError.FAILED(_("Could not write the PDF file."));
+            if (surface.status() != Cairo.Status.SUCCESS) throw new IOError.FAILED(_("Can't write the PDF file."));
         }
 
         private void render(Cairo.PdfSurface surface, DocLayout lay, LayoutEngine engine) {

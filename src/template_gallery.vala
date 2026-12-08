@@ -426,7 +426,7 @@ namespace Singularity.Apps {
                 string n = WriteTemplates.safe_name(name.text);
                 ok.sensitive = n != "";
                 bool exists = n != "" && store.file_for_name(n).query_exists();
-                hint.label = exists ? _("A template with this name already exists and will be replaced")
+                hint.label = exists ? _("Replaces the existing template with this name")
                                     : _("Saved in %s").printf(WriteTemplates.user_dir().replace(GLib.Environment.get_home_dir(), "~"));
                 ok.label = exists ? _("Replace") : _("Save");
             };
@@ -476,7 +476,7 @@ namespace Singularity.Apps {
                 try {
                     WriteTemplates.get_default().rename(t, entry.text);
                 } catch (Error e) {
-                    var msg = new ConfirmDialog.message(app, _("Could Not Rename Template"), "dialog-error", e.message);
+                    var msg = new ConfirmDialog.message(app, _("Can't Rename Template"), "dialog-error", e.message);
                     msg.transient_for = parent;
                     msg.present();
                 }
@@ -493,8 +493,8 @@ namespace Singularity.Apps {
 
         public static void confirm_delete(Gtk.Application app, Gtk.Window parent, WriteTemplate t) {
             string where = t.kind == WriteTemplateKind.FOLDER
-                ? _("The file will be moved from your Templates folder to the trash.")
-                : _("The template will be moved to the trash.");
+                ? _("Moves the file from Templates to the trash.")
+                : _("Moves the template to the trash.");
             var dlg = new ConfirmDialog(app, _("Delete “%s”?").printf(t.name), "user-trash-full", where,
                                         _("Delete"), ConfirmDialog.ActionStyle.DESTRUCTIVE);
             dlg.transient_for = parent;
@@ -503,7 +503,7 @@ namespace Singularity.Apps {
                 try {
                     WriteTemplates.get_default().remove(t);
                 } catch (Error e) {
-                    var msg = new ConfirmDialog.message(app, _("Could Not Delete Template"), "dialog-error", e.message);
+                    var msg = new ConfirmDialog.message(app, _("Can't Delete Template"), "dialog-error", e.message);
                     msg.transient_for = parent;
                     msg.present();
                 }

@@ -2009,7 +2009,7 @@ namespace Singularity.Apps {
                 box.append(g);
                 footer(dlg, _("Stop Protection"), () => {
                     if (pr.hash != "" && Write.Protection.hash_password(pw.text, pr.salt, pr.spin) != pr.hash) {
-                        r.toast(_("The password is not correct."));
+                        r.toast(_("Wrong password."));
                         return;
                     }
                     pr.enforced = false;
@@ -2823,7 +2823,7 @@ namespace Singularity.Apps {
             var dlg = make(r, _("Equation Gallery"), 460, 520);
             var box = body(dlg);
             var items = Singularity.Equations.UserGallery.get_default().items();
-            var g = new PreferencesGroup(_("Saved Equations"), items.size == 0 ? _("Equations saved in Formula with Save as New Equation appear here.") : null);
+            var g = new PreferencesGroup(_("Saved Equations"), items.size == 0 ? _("No equations. Save one in Formula with Save as New Equation.") : null);
             string[,] builtin = {
                 { _("Quadratic formula"), "x=\\frac{-b\\pm\\sqrt{b^2-4ac}}{2a}" },
                 { _("Pythagorean theorem"), "a^2+b^2=c^2" },
@@ -2865,7 +2865,7 @@ namespace Singularity.Apps {
 
         public static void translate(WriteRichEditor r) {
             if (!DesktopServices.present(TRANSLATE_BUS)) {
-                r.toast(_("The translation service of the desktop is not available."));
+                r.toast(_("Desktop translation unavailable."));
                 return;
             }
             string src = r.ed.has_selection ? r.ed.selected_text() : r.ed.focus.para.plain_text();

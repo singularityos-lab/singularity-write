@@ -1322,7 +1322,7 @@ namespace Singularity.Apps {
 
             outline_box = new Box(Orientation.VERTICAL, 2);
             outline_box.add_css_class("write-outline-list");
-            var md_empty = WriteNavigationPane.section_page("write-outline", _("Outline"), _("This note has no headings yet. Lines that start with # appear here."));
+            var md_empty = WriteNavigationPane.section_page("write-outline", _("Outline"), _("No headings. Lines starting with # become headings."));
             md_empty.add_action("write-outline", _("Add Heading"), _("Turn the current line into a heading"), () => add_md_heading());
             md_empty.visible = true;
             _md_outline_empty = md_empty;
@@ -2155,7 +2155,7 @@ namespace Singularity.Apps {
                 Write.FileFormat f2;
                 d = WriteFiles.load(file, out f2);
             } catch (Error e) {
-                toast(_("“%s” could not be opened: %s").printf(file.get_basename(), e.message));
+                toast(_("Can't open “%s”: %s").printf(file.get_basename(), e.message));
                 return;
             }
             if (fmt == Write.FileFormat.DOTX || fmt == Write.FileFormat.OTT) {
@@ -2206,7 +2206,7 @@ namespace Singularity.Apps {
             try {
                 WriteFiles.save(_rich, f, fmt, keep && settings.get_boolean("keep-versions"));
             } catch (Error e) {
-                toast(_("Could not save “%s”: %s").printf(f.get_basename(), e.message));
+                toast(_("Can't save “%s”: %s").printf(f.get_basename(), e.message));
                 return false;
             }
             _rich.file = f;
@@ -2224,7 +2224,7 @@ namespace Singularity.Apps {
             try {
                 Write.write_atomically(f.get_path(), _md_buffer.text.data);
             } catch (Error e) {
-                toast(_("Could not save “%s”: %s").printf(f.get_basename(), e.message));
+                toast(_("Can't save “%s”: %s").printf(f.get_basename(), e.message));
                 return false;
             }
             current_file = f;
