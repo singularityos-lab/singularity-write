@@ -755,7 +755,7 @@ namespace Singularity.Apps {
                     try {
                         var reply = yield Capabilities.call(Contracts.SPREADSHEET, "ChartXml", new Variant("(sss)", parts[0], parts[1], parts[2]), new VariantType("(s)"));
                         var spec = Singularity.Charts.DrawingML.read_chart(reply.get_child_value(0).get_string());
-                        if (spec == null) throw new IOError.INVALID_DATA(_("The chart could not be read"));
+                        if (spec == null) throw new IOError.INVALID_DATA(_("Couldn't read the chart"));
                         if (updated + failed == 0) ed.checkpoint(_("Update Linked Charts"));
                         ChartSupport.apply(ch, spec);
                         p.touch();
@@ -774,7 +774,7 @@ namespace Singularity.Apps {
             if (updated > 0) ed.changed();
             if (updated + failed == 0) toast(_("This document has no linked charts"));
             else if (failed == 0) toast(ngettext("%d linked chart updated", "%d linked charts updated", updated).printf(updated));
-            else toast(_("%d updated, %d could not be updated: %s").printf(updated, failed, last_error));
+            else toast(_("%d updated, %d failed: %s").printf(updated, failed, last_error));
         }
 
         public Paragraph? find_para_of(Inline item) {
@@ -1244,7 +1244,7 @@ namespace Singularity.Apps {
                 }
                 ed.insert_blocks(src.body, true);
             } catch (Error e) {
-                toast(_("Could not paste: %s").printf(e.message));
+                toast(_("Can't paste: %s").printf(e.message));
             }
         }
 

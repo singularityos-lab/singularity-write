@@ -753,7 +753,7 @@ namespace Singularity.Apps {
             summary.visible = revs.size > 0;
             list.visible = revs.size > 0;
             empty.visible = revs.size == 0;
-            empty.subtitle = r.doc.track_changes ? _("Track Changes is on. Your edits will be listed here.") : _("No tracked changes. Turn on Track Changes to record every edit.");
+            empty.subtitle = r.doc.track_changes ? _("Track Changes is on. No edits yet.") : _("No tracked changes. Turn on Track Changes to record every edit.");
             empty.set_action_description(0, r.doc.track_changes ? _("Turn off recording of edits (Ctrl+Shift+E)") : _("Record insertions, deletions and formatting (Ctrl+Shift+E)"));
         }
     }

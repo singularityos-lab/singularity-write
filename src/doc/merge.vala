@@ -26,7 +26,7 @@ namespace Write {
 
         public static DataSource from_sqlite(string path) throws Error {
             Sqlite.Database db;
-            if (Sqlite.Database.open_v2(path, out db, Sqlite.OPEN_READONLY) != Sqlite.OK) throw new IOError.FAILED(_("The database could not be opened"));
+            if (Sqlite.Database.open_v2(path, out db, Sqlite.OPEN_READONLY) != Sqlite.OK) throw new IOError.FAILED(_("Couldn't open the database"));
             Sqlite.Statement tables;
             db.prepare_v2("SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY name", -1, out tables);
             string? best = null;

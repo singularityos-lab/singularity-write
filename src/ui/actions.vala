@@ -1118,14 +1118,14 @@ namespace Singularity.Apps {
                 return;
             }
             if (!DesktopServices.present(BUS_NAME)) {
-                r.toast(_("The dictation service of the desktop is not available."));
+                r.toast(_("Desktop dictation unavailable."));
                 return;
             }
             unowned string[]? args = null;
             Gst.init(ref args);
             editor = r;
             if (!start_chunk()) {
-                r.toast(_("The microphone could not be opened."));
+                r.toast(_("Couldn't open the microphone."));
                 return;
             }
             string lang = DesktopServices.language(r);
