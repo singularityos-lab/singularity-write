@@ -10,7 +10,7 @@ subdir('po')
 gnome = import('gnome')
 
 cc            = meson.get_compiler('c')
-gtk_dep       = dependency('gtk4')
+gtk_dep       = dependency('sit-1')
 gee_dep       = dependency('gee-0.8')
 webkit_dep    = dependency('webkitgtk-6.0')
 gtksource_dep = dependency('gtksourceview-5')

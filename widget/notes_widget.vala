@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using GLib;
 using Singularity;
 
@@ -28,14 +28,14 @@ namespace SingularityWriteWidget {
             }
         }
         private WidgetSize[] _sizes;
-        public Gtk.Widget create_instance(string instance_id, WidgetSize size, Variant? config) {
+        public Sit.Widget create_instance(string instance_id, WidgetSize size, Variant? config) {
             return new NotesInstance(instance_id, size);
         }
     }
 
-    public class NotesInstance : Gtk.Box {
-        private Gtk.TextView view;
-        private Gtk.Label header;
+    public class NotesInstance : Sit.Box {
+        private Sit.TextView view;
+        private Sit.Label header;
         private string note_id;
         private Singularity.Notes.NoteStore store;
         private Singularity.Notes.Note? current = null;
@@ -54,17 +54,17 @@ namespace SingularityWriteWidget {
                 note_id = Singularity.Notes.NoteStore.WIDGET_PREFIX + GLib.Checksum.compute_for_string(ChecksumType.SHA1, instance_id).substring(0, 16);
             }
 
-            header = new Gtk.Label("Quick Notes");
+            header = new Sit.Label("Quick Notes");
             header.add_css_class("title-4");
             header.halign = Align.START;
             header.margin_start = 12; header.margin_top = 8;
             append(header);
 
-            var scrolled = new Gtk.ScrolledWindow();
+            var scrolled = new Sit.ScrolledWindow();
             scrolled.hexpand = true; scrolled.vexpand = true;
             scrolled.hscrollbar_policy = PolicyType.NEVER;
             scrolled.vscrollbar_policy = PolicyType.AUTOMATIC;
-            view = new Gtk.TextView();
+            view = new Sit.TextView();
             view.wrap_mode = WrapMode.WORD_CHAR;
             view.left_margin = 12; view.right_margin = 12;
             view.top_margin = 6;   view.bottom_margin = 12;
@@ -103,7 +103,7 @@ namespace SingularityWriteWidget {
 
         private void show_text(string body) {
             if (view.buffer.text == body) return;
-            Gtk.TextIter it;
+            Sit.TextIter it;
             view.buffer.get_iter_at_mark(out it, view.buffer.get_insert());
             int offset = it.get_offset();
             loading = true;

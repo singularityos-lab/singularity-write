@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Gdk;
 using GLib;
 using WebKit;
@@ -18,12 +18,12 @@ namespace Singularity.Apps {
         private Widget _md_outline_empty;
         private Label word_count_label;
 
-        private Gtk.Stack _layout_stack;
+        private Sit.Stack _layout_stack;
         private WriteRichEditor _rich;
 
         private GLib.File? current_file = null;
-        private Gtk.Box? _recent_list_box = null;
-        private Gtk.Box? _recovered_box = null;
+        private Sit.Box? _recent_list_box = null;
+        private Sit.Box? _recovered_box = null;
         private bool modified = false;
         private GLib.Settings settings;
         private uint autosave_id = 0;
@@ -37,9 +37,9 @@ namespace Singularity.Apps {
         private GtkSource.Buffer _md_buffer;
         private WebKit.WebView _md_preview_s;
         private WebKit.WebView _md_preview_v;
-        private Gtk.Stack _md_preview_stack_s;
-        private Gtk.Stack _md_preview_stack_v;
-        private Gtk.Stack _md_stack;
+        private Sit.Stack _md_preview_stack_s;
+        private Sit.Stack _md_preview_stack_v;
+        private Sit.Stack _md_stack;
 
         private bool _pending_new_note = false;
         private bool _pending_new_document = false;
@@ -87,7 +87,7 @@ namespace Singularity.Apps {
         }
 
         private void build_window() {
-            Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).add_resource_path("/dev/sinty/write/icons");
+            Sit.IconTheme.get_for_display(Gdk.Display.get_default()).add_resource_path("/dev/sinty/write/icons");
             setup_styles();
             settings = load_settings();
             build_ui();
@@ -199,11 +199,11 @@ namespace Singularity.Apps {
         public async void restore_model(Variant model) throws Error {
         }
 
-        public string window_kind(Gtk.Window w) {
+        public string window_kind(Sit.Window w) {
             return w == main_window ? "write" : "";
         }
 
-        public Variant save_window(Gtk.Window w) {
+        public Variant save_window(Sit.Window w) {
             var d = new VariantDict();
             d.insert_value("layout", new Variant.string(layout()));
             if (in_rich()) {
@@ -224,7 +224,7 @@ namespace Singularity.Apps {
             return {};
         }
 
-        public async Gtk.Window? rebuild_window(string kind, Variant data) throws Error {
+        public async Sit.Window? rebuild_window(string kind, Variant data) throws Error {
             if (kind != "write") return null;
             drop_window();
             build_window();
@@ -353,7 +353,7 @@ namespace Singularity.Apps {
                 next();
                 return;
             }
-            var dlg = new Singularity.Widgets.ConfirmDialog((Gtk.Application) this,
+            var dlg = new Singularity.Widgets.ConfirmDialog((Sit.Application) this,
                 _("Save Changes?"), "dialog-warning-symbolic",
                 _("The current document has unsaved changes."),
                 _("Discard"), Singularity.Widgets.ConfirmDialog.ActionStyle.DESTRUCTIVE);
@@ -388,7 +388,7 @@ namespace Singularity.Apps {
         }
 
         private void build_ui() {
-            main_window = new WriteWindow((Gtk.Application) this);
+            main_window = new WriteWindow((Sit.Application) this);
             _rich = new WriteRichEditor(main_window, this, settings);
             _rich.title_changed.connect(update_title);
             _rich.toast.connect((t) => toast(t));
@@ -1120,7 +1120,7 @@ namespace Singularity.Apps {
             if (_md_switcher != null) _md_switcher.visible = md;
         }
 
-        private void watch_buffer(Gtk.TextBuffer buf) {
+        private void watch_buffer(Sit.TextBuffer buf) {
             buf.notify["can-undo"].connect(sync_actions);
             buf.notify["can-redo"].connect(sync_actions);
             buf.notify["has-selection"].connect(sync_actions);
@@ -1169,7 +1169,7 @@ namespace Singularity.Apps {
             _md_buffer.begin_irreversible_action();
             _md_buffer.set_text(body, -1);
             _md_buffer.end_irreversible_action();
-            Gtk.TextIter start;
+            Sit.TextIter start;
             _md_buffer.get_start_iter(out start);
             _md_buffer.place_cursor(start);
             current_file = null;
@@ -1341,10 +1341,10 @@ namespace Singularity.Apps {
                 if (_md_ui_built) active_view().grab_focus();
             });
 
-            _layout_stack = new Gtk.Stack();
+            _layout_stack = new Sit.Stack();
             _layout_stack.hexpand = true;
             _layout_stack.vexpand = true;
-            _layout_stack.transition_type = Gtk.StackTransitionType.CROSSFADE;
+            _layout_stack.transition_type = Sit.StackTransitionType.CROSSFADE;
             _layout_stack.transition_duration = 150;
             _layout_stack.add_named(_rich, "rich");
             build_start_page();
@@ -1498,7 +1498,7 @@ namespace Singularity.Apps {
                 count++;
             }
             settings.set_strv("recent-files", updated);
-            Gtk.RecentManager.get_default().add_item(uri);
+            Sit.RecentManager.get_default().add_item(uri);
         }
 
         private void refresh_recent_list(Box list) {
@@ -1614,7 +1614,7 @@ namespace Singularity.Apps {
                 }
                 return false;
             });
-            ((Gtk.Widget) main_window).add_controller(kc);
+            ((Sit.Widget) main_window).add_controller(kc);
         }
 
         private void setup_autosave() {
@@ -1653,7 +1653,7 @@ namespace Singularity.Apps {
             r_scroll.hexpand = true; r_scroll.vexpand = true;
             r_scroll.set_child(_md_source_view);
 
-            var md_paned = new Gtk.Paned(Orientation.HORIZONTAL);
+            var md_paned = new Sit.Paned(Orientation.HORIZONTAL);
             md_paned.hexpand = true; md_paned.vexpand = true;
             md_paned.wide_handle = false;
             var s_source_scroll = new ScrolledWindow();
@@ -1669,8 +1669,8 @@ namespace Singularity.Apps {
             _md_preview_stack_v = make_md_preview_stack(_md_preview_v);
             v_box.append(_md_preview_stack_v);
 
-            _md_stack = new Gtk.Stack();
-            _md_stack.transition_type = Gtk.StackTransitionType.NONE;
+            _md_stack = new Sit.Stack();
+            _md_stack.transition_type = Sit.StackTransitionType.NONE;
             _md_stack.hexpand = true; _md_stack.vexpand = true;
             _md_stack.add_titled(r_scroll,  "R", _("Source"));
             _md_stack.add_titled(md_paned,  "S", _("Split"));
@@ -1687,12 +1687,12 @@ namespace Singularity.Apps {
             return new Singularity.Widgets.SourceView(_md_buffer);
         }
 
-        private Gtk.Stack make_md_preview_stack(WebKit.WebView view) {
+        private Sit.Stack make_md_preview_stack(WebKit.WebView view) {
             var empty = new Singularity.Widgets.StatusPage();
             empty.icon_name = "dev.sinty.write";
             empty.title = _("Nothing to Preview");
             empty.description = _("Start writing to see the formatted document here.");
-            var stack = new Gtk.Stack();
+            var stack = new Sit.Stack();
             stack.hexpand = true; stack.vexpand = true;
             stack.add_named(view, "preview");
             stack.add_named(empty, "empty");
@@ -1851,7 +1851,7 @@ namespace Singularity.Apps {
 
         private void add_md_heading() {
             if (_md_buffer == null) return;
-            Gtk.TextIter it;
+            Sit.TextIter it;
             _md_buffer.get_iter_at_mark(out it, _md_buffer.get_insert());
             it.set_line_offset(0);
             var end = it;
@@ -1892,7 +1892,7 @@ namespace Singularity.Apps {
                 row.add_css_class("write-outline-h%d".printf(level));
                 row.margin_start = (level - 1) * 12;
                 row.clicked.connect(() => {
-                    Gtk.TextIter it;
+                    Sit.TextIter it;
                     _md_buffer.get_iter_at_line(out it, this_line);
                     _md_buffer.place_cursor(it);
                     active_view().scroll_to_mark(_md_buffer.get_insert(), 0.1, true, 0, 0.2);
@@ -1921,20 +1921,20 @@ namespace Singularity.Apps {
             var win = get_active_window();
             var focus = win != null ? win.get_focus() : null;
             if (focus == null) return false;
-            var text = focus as Gtk.Text;
+            var text = focus as Sit.Text;
             if (text != null) {
                 if (what == "select-all") text.select_region(0, -1);
                 else Signal.emit_by_name(text, what);
                 return true;
             }
-            var view = focus as Gtk.TextView;
+            var view = focus as Sit.TextView;
             if (view == null || win == main_window) return false;
             if (what == "select-all") Signal.emit_by_name(view, "select-all", true);
             else Signal.emit_by_name(view, what);
             return true;
         }
 
-        private Gtk.TextView active_view() {
+        private Sit.TextView active_view() {
             if (_md_stack != null && _md_stack.visible_child_name == "S" && _md_source_view_s != null)
                 return _md_source_view_s;
             return _md_source_view;
@@ -1944,11 +1944,11 @@ namespace Singularity.Apps {
             if (q == "" || _md_buffer == null) return;
             var buf = _md_buffer;
             var view = active_view();
-            Gtk.TextIter start, ms, me;
+            Sit.TextIter start, ms, me;
             buf.get_iter_at_mark(out start, buf.get_insert());
             if (fwd) start.forward_char(); else start.backward_char();
             bool found;
-            var flags = Gtk.TextSearchFlags.CASE_INSENSITIVE | Gtk.TextSearchFlags.TEXT_ONLY;
+            var flags = Sit.TextSearchFlags.CASE_INSENSITIVE | Sit.TextSearchFlags.TEXT_ONLY;
             if (fwd) {
                 found = start.forward_search(q, flags, out ms, out me, null);
                 if (!found) {
@@ -1975,11 +1975,11 @@ namespace Singularity.Apps {
                 return;
             }
             var buf = _md_buffer;
-            Gtk.TextIter it, ms, me, cursor;
+            Sit.TextIter it, ms, me, cursor;
             buf.get_start_iter(out it);
             buf.get_iter_at_mark(out cursor, buf.get_insert());
             int total = 0, cur = 0;
-            var flags = Gtk.TextSearchFlags.CASE_INSENSITIVE | Gtk.TextSearchFlags.TEXT_ONLY;
+            var flags = Sit.TextSearchFlags.CASE_INSENSITIVE | Sit.TextSearchFlags.TEXT_ONLY;
             while (it.forward_search(q, flags, out ms, out me, null)) {
                 total++;
                 if (ms.compare(cursor) <= 0) cur = total;
@@ -1991,7 +1991,7 @@ namespace Singularity.Apps {
         private void do_replace_one(string q, string rep) {
             if (_md_buffer == null) return;
             var buf = _md_buffer;
-            Gtk.TextIter s, e;
+            Sit.TextIter s, e;
             if (buf.get_selection_bounds(out s, out e)) {
                 string sel = buf.get_text(s, e, false);
                 if (sel.casefold() == q.casefold()) {
@@ -2007,9 +2007,9 @@ namespace Singularity.Apps {
         private void do_replace_all(string q, string rep) {
             if (q == "" || _md_buffer == null) return;
             var buf = _md_buffer;
-            Gtk.TextIter it, ms, me;
+            Sit.TextIter it, ms, me;
             buf.get_start_iter(out it);
-            var flags = Gtk.TextSearchFlags.CASE_INSENSITIVE | Gtk.TextSearchFlags.TEXT_ONLY;
+            var flags = Sit.TextSearchFlags.CASE_INSENSITIVE | Sit.TextSearchFlags.TEXT_ONLY;
             int cnt = 0;
             buf.begin_user_action();
             while (it.forward_search(q, flags, out ms, out me, null)) {
@@ -2065,7 +2065,7 @@ namespace Singularity.Apps {
             _rich.nav.refresh();
             update_title();
             if (_rich.has_document_scripts()) {
-                var dlg = new Singularity.Widgets.ConfirmDialog((Gtk.Application) this,
+                var dlg = new Singularity.Widgets.ConfirmDialog((Sit.Application) this,
                     _("Enable Scripts?"), "dialog-warning-symbolic",
                     _("This document contains scripts that can change it when it is opened, saved or printed. Enable them only if you trust where the document comes from."),
                     _("Enable Scripts"), Singularity.Widgets.ConfirmDialog.ActionStyle.SUGGESTED);

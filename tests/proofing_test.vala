@@ -3,7 +3,7 @@ using Write.Test;
 using Singularity.Apps;
 
 int main(string[] args) {
-    if (!Gtk.init_check()) return 77;
+    if (!Sit.init_check()) return 77;
     string dir;
     try {
         dir = DirUtils.make_tmp("write-proofing-XXXXXX");

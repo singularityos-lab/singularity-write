@@ -101,7 +101,7 @@ namespace Singularity.Apps {
             return true;
         }
 
-        public static async bool edit(Write.EquationRun e, Gtk.Window? parent) {
+        public static async bool edit(Write.EquationRun e, Sit.Window? parent) {
             if (!available()) return false;
             var eq = to_equation(e);
             if (!(yield eq.edit(parent))) return false;

@@ -1,11 +1,11 @@
-using Gtk;
+using Sit;
 using Write;
 
 namespace Singularity.Apps {
 
     public delegate void WritePaneClose();
 
-    public class WritePaneHeader : Gtk.Box {
+    public class WritePaneHeader : Sit.Box {
         public WritePaneHeader(string title, owned WritePaneClose? close) {
             Object(orientation: Orientation.HORIZONTAL, spacing: 6);
             margin_start = 12;
@@ -14,7 +14,7 @@ namespace Singularity.Apps {
             margin_bottom = 4;
             var l = new Label(title);
             l.add_css_class("heading");
-            l.halign = Gtk.Align.START;
+            l.halign = Sit.Align.START;
             l.hexpand = true;
             append(l);
             if (close != null) {
@@ -31,15 +31,15 @@ namespace Singularity.Apps {
         private weak WriteRichEditor r;
         private string query = "";
         public signal void focus_search_requested(string seed);
-        public Gtk.Stack stack;
-        private Gtk.Stack actions;
-        private Gtk.ListBox headings;
+        public Sit.Stack stack;
+        private Sit.Stack actions;
+        private Sit.ListBox headings;
         private Singularity.Widgets.WelcomePage headings_empty;
         private Singularity.Widgets.StatusPage no_results;
         public signal void clear_search_requested();
-        private Gtk.FlowBox pages;
-        private Gtk.ListBox results;
-        private Gtk.Label results_info;
+        private Sit.FlowBox pages;
+        private Sit.ListBox results;
+        private Sit.Label results_info;
         public Singularity.Widgets.SidebarTabs tabs;
         private string last_page = "headings";
         private uint refresh_id = 0;
@@ -57,13 +57,13 @@ namespace Singularity.Apps {
             tabs.add_option("review", _("Changes"));
             tabs.selected.connect((n) => show_page(n));
             prepend(tabs);
-            stack = new Gtk.Stack();
+            stack = new Sit.Stack();
             stack.vhomogeneous = false;
             stack.hhomogeneous = true;
             stack.transition_type = StackTransitionType.CROSSFADE;
             stack.transition_duration = Singularity.Motion.Duration.SMALL;
             var hbox = new Box(Orientation.VERTICAL, 0);
-            headings = new Gtk.ListBox();
+            headings = new Sit.ListBox();
             headings.add_css_class("navigation-sidebar");
             headings.add_css_class("write-outline");
             headings.selection_mode = SelectionMode.SINGLE;
@@ -83,7 +83,7 @@ namespace Singularity.Apps {
             headings_empty.add_action("x-office-document-template", _("Browse Styles"), _("See every paragraph style in the Styles panel"), () => r.run("styles-pane", null));
             hbox.append(headings_empty);
             stack.add_named(hbox, "headings");
-            pages = new Gtk.FlowBox();
+            pages = new Sit.FlowBox();
             pages.max_children_per_line = 2;
             pages.min_children_per_line = 2;
             pages.homogeneous = true;
@@ -91,7 +91,7 @@ namespace Singularity.Apps {
             pages.row_spacing = 8;
             pages.column_spacing = 8;
             pages.margin_top = 4;
-            pages.valign = Gtk.Align.START;
+            pages.valign = Sit.Align.START;
             stack.add_named(pages, "pages");
             var rbox = new Box(Orientation.VERTICAL, 4);
             results_info = new Label("");
@@ -99,9 +99,9 @@ namespace Singularity.Apps {
             results_info.add_css_class("caption");
             results_info.margin_start = 8;
             results_info.margin_top = 2;
-            results_info.halign = Gtk.Align.START;
+            results_info.halign = Sit.Align.START;
             rbox.append(results_info);
-            results = new Gtk.ListBox();
+            results = new Sit.ListBox();
             results.add_css_class("navigation-sidebar");
             results.row_activated.connect((row) => {
                 int i = row.get_index();
@@ -116,14 +116,14 @@ namespace Singularity.Apps {
             no_results.margin_top = 24;
             var clear = new Button.with_label(_("Clear Search"));
             clear.add_css_class("pill");
-            clear.halign = Gtk.Align.CENTER;
+            clear.halign = Sit.Align.CENTER;
             clear.clicked.connect(() => clear_search_requested());
             no_results.child = clear;
             no_results.visible = false;
             rbox.append(no_results);
             stack.add_named(rbox, "results");
             box.append(stack);
-            actions = new Gtk.Stack();
+            actions = new Sit.Stack();
             actions.vhomogeneous = false;
             actions.add_css_class("write-sidebar-actions");
             actions.add_named(new Box(Orientation.HORIZONTAL, 0), "none");
@@ -142,12 +142,12 @@ namespace Singularity.Apps {
             w.subtitle = subtitle;
             w.margin_start = 4;
             w.margin_end = 4;
-            w.valign = Gtk.Align.START;
+            w.valign = Sit.Align.START;
             w.visible = false;
             return w;
         }
 
-        public void add_page(string name, Gtk.Widget content, Gtk.Widget? bar) {
+        public void add_page(string name, Sit.Widget content, Sit.Widget? bar) {
             stack.add_named(content, name);
             if (bar != null) {
                 bar.add_css_class("sx-control-strip");
@@ -232,7 +232,7 @@ namespace Singularity.Apps {
                 string text = p.plain_text().strip();
                 if (text == "") continue;
                 heading_paras.add(p);
-                var row = new Gtk.ListBoxRow();
+                var row = new Sit.ListBoxRow();
                 var l = new Label(text);
                 l.xalign = 0;
                 l.ellipsize = Pango.EllipsizeMode.END;
@@ -242,7 +242,7 @@ namespace Singularity.Apps {
                 if (lvl == 0) l.add_css_class("heading");
                 row.child = l;
                 var para = p;
-                var drag = new Gtk.DragSource();
+                var drag = new Sit.DragSource();
                 drag.actions = Gdk.DragAction.MOVE;
                 drag.prepare.connect((x, y) => {
                     var v = Value(typeof(string));
@@ -250,7 +250,7 @@ namespace Singularity.Apps {
                     return new Gdk.ContentProvider.for_value(v);
                 });
                 row.add_controller(drag);
-                var drop = new Gtk.DropTarget(typeof(string), Gdk.DragAction.MOVE);
+                var drop = new Sit.DropTarget(typeof(string), Gdk.DragAction.MOVE);
                 drop.drop.connect((val, x, y) => {
                     string s = val.get_string();
                     if (!s.has_prefix("heading:")) return false;
@@ -261,7 +261,7 @@ namespace Singularity.Apps {
                     return true;
                 });
                 row.add_controller(drop);
-                var click = new Gtk.GestureClick();
+                var click = new Sit.GestureClick();
                 click.button = 3;
                 click.pressed.connect((n, x, y) => heading_menu(row, para, x, y));
                 row.add_controller(click);
@@ -273,7 +273,7 @@ namespace Singularity.Apps {
             if (stack.visible_child_name == "pages") refresh_pages();
         }
 
-        private void heading_menu(Gtk.Widget row, Paragraph p, double x, double y) {
+        private void heading_menu(Sit.Widget row, Paragraph p, double x, double y) {
             var m = new Singularity.Widgets.ContextMenu(row);
             m.add_item(_("Promote"), "go-up-symbolic", () => {
                 r.ed.checkpoint(_("Promote"));
@@ -353,7 +353,7 @@ namespace Singularity.Apps {
                 new Write.Renderer(r.doc, opts, r.view.engine.context()).draw_page(cr, p);
                 surface.flush();
                 var tex = texture_from(surface);
-                var pic = new Gtk.Picture.for_paintable(tex);
+                var pic = new Sit.Picture.for_paintable(tex);
                 pic.can_shrink = false;
                 pic.add_css_class("write-page-thumb");
                 var box = new Box(Orientation.VERTICAL, 2);
@@ -361,7 +361,7 @@ namespace Singularity.Apps {
                 var l = new Label(p.number_text);
                 l.add_css_class("caption");
                 box.append(l);
-                var btn = new Gtk.Button();
+                var btn = new Sit.Button();
                 btn.child = box;
                 btn.add_css_class("flat");
                 int idx = i;
@@ -448,11 +448,11 @@ namespace Singularity.Apps {
         }
     }
 
-    public class WriteCommentsPane : Gtk.Box {
+    public class WriteCommentsPane : Sit.Box {
         private weak WriteRichEditor r;
-        private Gtk.Box list;
-        public Gtk.Box bar;
-        private Gee.HashMap<string, Gtk.Widget> cards = new Gee.HashMap<string, Gtk.Widget>();
+        private Sit.Box list;
+        public Sit.Box bar;
+        private Gee.HashMap<string, Sit.Widget> cards = new Gee.HashMap<string, Sit.Widget>();
 
         public WriteCommentsPane(WriteRichEditor r) {
             Object(orientation: Orientation.VERTICAL, spacing: 6);
@@ -504,9 +504,9 @@ namespace Singularity.Apps {
             foreach (var cm in roots) list.append(card(cm));
         }
 
-        private Gtk.Widget card(Comment cm) {
+        private Sit.Widget card(Comment cm) {
             var box = new Box(Orientation.VERTICAL, 4);
-            box.valign = Gtk.Align.START;
+            box.valign = Sit.Align.START;
             box.vexpand = false;
             box.add_css_class("write-comment-card");
             if (cm.done) box.add_css_class("resolved");
@@ -538,7 +538,7 @@ namespace Singularity.Apps {
             del.clicked.connect(() => r.delete_comment(id));
             bar.append(del);
             box.append(bar);
-            var click = new Gtk.GestureClick();
+            var click = new Sit.GestureClick();
             click.pressed.connect(() => {
                 r.view.active_comment = id;
                 r.goto_comment(id);
@@ -548,7 +548,7 @@ namespace Singularity.Apps {
             return box;
         }
 
-        private Gtk.Widget entry_for(Comment cm) {
+        private Sit.Widget entry_for(Comment cm) {
             var box = new Box(Orientation.VERTICAL, 2);
             var head = new Label(null);
             string date = cm.date.length >= 10 ? cm.date.substring(0, 10) : cm.date;
@@ -564,7 +564,7 @@ namespace Singularity.Apps {
             box.append(body);
             bool can_edit = !r.doc.protection.enforced || r.doc.protection.kind != ProtectKind.READ_ONLY;
             if (can_edit) {
-                var dbl = new Gtk.GestureClick();
+                var dbl = new Sit.GestureClick();
                 dbl.pressed.connect((n, x, y) => {
                     if (n == 2) edit_comment(cm);
                 });
@@ -575,13 +575,13 @@ namespace Singularity.Apps {
 
         public void edit_comment(Comment cm) {
             var dlg = WriteDialogs.make(r, _("Edit Comment"), 420, 300);
-            var tv = new Gtk.TextView();
+            var tv = new Sit.TextView();
             tv.wrap_mode = WrapMode.WORD_CHAR;
             tv.buffer.text = cm.text();
             tv.add_css_class("write-comment-editor");
             Singularity.Text.SpellIntegration.attach(tv);
-            var scroll = new Gtk.ScrolledWindow();
-            scroll.hscrollbar_policy = Gtk.PolicyType.NEVER;
+            var scroll = new Sit.ScrolledWindow();
+            scroll.hscrollbar_policy = Sit.PolicyType.NEVER;
             scroll.vexpand = true;
             scroll.height_request = 160;
             scroll.margin_start = 18;
@@ -641,12 +641,12 @@ namespace Singularity.Apps {
         }
     }
 
-    public class WriteReviewPane : Gtk.Box {
+    public class WriteReviewPane : Sit.Box {
         private weak WriteRichEditor r;
-        private Gtk.ListBox list;
+        private Sit.ListBox list;
         private Singularity.Widgets.WelcomePage empty;
-        public Gtk.Box bar;
-        private Gtk.Label summary;
+        public Sit.Box bar;
+        private Sit.Label summary;
         private Gee.ArrayList<RevisionRef> revs = new Gee.ArrayList<RevisionRef>();
 
         public WriteReviewPane(WriteRichEditor r) {
@@ -657,10 +657,10 @@ namespace Singularity.Apps {
             summary = new Label("");
             summary.add_css_class("dim-label");
             summary.add_css_class("caption");
-            summary.halign = Gtk.Align.START;
+            summary.halign = Sit.Align.START;
             summary.margin_start = 8;
             append(summary);
-            list = new Gtk.ListBox();
+            list = new Sit.ListBox();
             list.add_css_class("navigation-sidebar");
             list.row_activated.connect((row) => {
                 int i = row.get_index();
@@ -758,23 +758,23 @@ namespace Singularity.Apps {
         }
     }
 
-    public class WriteStylesPane : Gtk.Box {
+    public class WriteStylesPane : Sit.Box {
         private weak WriteRichEditor r;
-        private Gtk.ListBox list;
-        private Gtk.CheckButton show_all;
+        private Sit.ListBox list;
+        private Sit.CheckButton show_all;
 
         public WriteStylesPane(WriteRichEditor r) {
             Object(orientation: Orientation.VERTICAL, spacing: 6);
             this.r = r;
             add_css_class("write-pane");
             append(new WritePaneHeader(_("Styles"), () => r.show_right("styles")));
-            show_all = new Gtk.CheckButton.with_label(_("Show All Styles"));
+            show_all = new Sit.CheckButton.with_label(_("Show All Styles"));
             show_all.margin_start = 12;
             show_all.toggled.connect(() => refresh());
             append(show_all);
-            list = new Gtk.ListBox();
+            list = new Sit.ListBox();
             list.add_css_class("navigation-sidebar");
-            var sc = new Gtk.ScrolledWindow();
+            var sc = new Sit.ScrolledWindow();
             sc.child = list;
             sc.vexpand = true;
             sc.hscrollbar_policy = PolicyType.NEVER;
@@ -868,9 +868,9 @@ namespace Singularity.Apps {
                     });
                     row.append(del);
                 }
-                var lr = new Gtk.ListBoxRow();
+                var lr = new Sit.ListBoxRow();
                 lr.child = row;
-                var click = new Gtk.GestureClick();
+                var click = new Sit.GestureClick();
                 click.pressed.connect((n, x, y) => {
                     if (n == 1) r.run("style", new Variant.string(st.id));
                 });
@@ -888,10 +888,10 @@ namespace Singularity.Apps {
         }
     }
 
-    public class WriteCheckPane : Gtk.Box {
+    public class WriteCheckPane : Sit.Box {
         private weak WriteRichEditor r;
-        private Gtk.Label title;
-        private Gtk.Box body;
+        private Sit.Label title;
+        private Sit.Box body;
         private Gee.ArrayList<Write.Issue> issues = new Gee.ArrayList<Write.Issue>();
         private int index = 0;
 
@@ -915,7 +915,7 @@ namespace Singularity.Apps {
             body = new Box(Orientation.VERTICAL, 8);
             body.margin_start = 12;
             body.margin_end = 12;
-            var sc = new Gtk.ScrolledWindow();
+            var sc = new Sit.ScrolledWindow();
             sc.child = body;
             sc.vexpand = true;
             sc.hscrollbar_policy = PolicyType.NEVER;
@@ -1048,7 +1048,7 @@ namespace Singularity.Apps {
                     string fix_label = fix_name(f.fix);
                     if (fix_label != "") {
                         var b = new Button.with_label(fix_label);
-                        b.valign = Gtk.Align.CENTER;
+                        b.valign = Sit.Align.CENTER;
                         b.clicked.connect(() => fix(ff));
                         row.add_suffix(b);
                     }

@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Write;
 using Singularity.Widgets;
 
@@ -142,9 +142,9 @@ namespace Singularity.Apps {
             menu.popup();
         }
 
-        public static Gtk.Button check_row(Singularity.Widgets.ContextMenu menu, string label, bool active, owned Singularity.Widgets.ContextMenu.ClickedCallback cb) {
+        public static Sit.Button check_row(Singularity.Widgets.ContextMenu menu, string label, bool active, owned Singularity.Widgets.ContextMenu.ClickedCallback cb) {
             var row = new Singularity.Widgets.MenuRow(label, null);
-            row.halign = Gtk.Align.FILL;
+            row.halign = Sit.Align.FILL;
             if (active) {
                 row.add_css_class("checked");
                 var box = row.get_child() as Box;
@@ -193,7 +193,7 @@ namespace Singularity.Apps {
 
         private Singularity.Widgets.MenuRow list_row(string label, bool current) {
             var row = new Singularity.Widgets.MenuRow(label, null);
-            row.halign = Gtk.Align.FILL;
+            row.halign = Sit.Align.FILL;
             if (current) {
                 row.add_css_class("checked");
                 var box = row.get_child() as Box;
@@ -316,7 +316,7 @@ namespace Singularity.Apps {
         }
 
         private void font_menu(Singularity.Widgets.ContextMenu m) {
-            var search = new Gtk.SearchEntry();
+            var search = new Sit.SearchEntry();
             search.placeholder_text = _("Search Fonts");
             search.margin_start = 4;
             search.margin_end = 4;
@@ -348,7 +348,7 @@ namespace Singularity.Apps {
             search.activate.connect(() => {
                 foreach (var r in rows) {
                     if (r.visible) {
-                        ((Gtk.Button) r).clicked();
+                        ((Sit.Button) r).clicked();
                         return;
                     }
                 }

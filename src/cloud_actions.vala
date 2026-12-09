@@ -11,7 +11,7 @@ namespace Singularity.Apps {
             return { "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.oasis.opendocument.text", "application/rtf", "application/msword", "text/html", "text/markdown", "text/x-markdown", "text/plain" };
         }
 
-        public static async void open(Gtk.Window window, owned CloudFileFunc open_file) {
+        public static async void open(Sit.Window window, owned CloudFileFunc open_file) {
             var file = yield CloudFileDialog.open(window, mime_types());
             if (file != null) open_file(file.local);
         }

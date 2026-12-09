@@ -1,24 +1,24 @@
-using Gtk;
+using Sit;
 using Write;
 
 namespace Singularity.Apps {
 
-    public class WriteRichEditor : Gtk.Box {
+    public class WriteRichEditor : Sit.Box {
         public Write.Document doc;
         public Write.Editor ed;
         public WriteDocView view;
         public WriteRibbon fbar;
         public WriteRuler ruler;
-        public Gtk.Revealer ruler_rev;
-        public Gtk.ScrolledWindow scroller;
-        public Gtk.Revealer right_rev;
-        public Gtk.Stack right_stack;
-        public Gtk.Label status_page;
-        public Gtk.Label status_words;
-        public Gtk.Label status_lang;
-        public Gtk.Label status_track;
-        public Gtk.Scale zoom_scale;
-        public Gtk.Label zoom_label;
+        public Sit.Revealer ruler_rev;
+        public Sit.ScrolledWindow scroller;
+        public Sit.Revealer right_rev;
+        public Sit.Stack right_stack;
+        public Sit.Label status_page;
+        public Sit.Label status_words;
+        public Sit.Label status_lang;
+        public Sit.Label status_track;
+        public Sit.Scale zoom_scale;
+        public Sit.Label zoom_label;
         public WriteNavigationPane nav;
         public WriteCommentsPane comments_pane;
         public WriteReviewPane review_pane;
@@ -27,8 +27,8 @@ namespace Singularity.Apps {
         public GLib.File? file = null;
         public Write.FileFormat format = Write.FileFormat.DOCX;
         public bool modified = false;
-        public weak Gtk.Window window;
-        public weak Gtk.Application app;
+        public weak Sit.Window window;
+        public weak Sit.Application app;
         public GLib.Settings? settings = null;
         public Write.DataSource? merge_ds = null;
         public int merge_index = 0;
@@ -46,7 +46,7 @@ namespace Singularity.Apps {
         public signal void toast(string text);
         public signal void state_changed();
 
-        public WriteRichEditor(Gtk.Window window, Gtk.Application app, GLib.Settings? settings) {
+        public WriteRichEditor(Sit.Window window, Sit.Application app, GLib.Settings? settings) {
             Object(orientation: Orientation.VERTICAL, spacing: 0);
             this.window = window;
             this.app = app;
@@ -60,7 +60,7 @@ namespace Singularity.Apps {
             fbar.highlight_menu.set_builder((m) => WriteDialogs.fill_color_menu(this, true, m));
             append(fbar);
             ruler = new WriteRuler();
-            ruler_rev = new Gtk.Revealer();
+            ruler_rev = new Sit.Revealer();
             ruler_rev.child = ruler;
             ruler_rev.reveal_child = settings == null || settings.get_boolean("show-ruler");
             append(ruler_rev);
@@ -68,14 +68,14 @@ namespace Singularity.Apps {
             middle.vexpand = true;
             view = new WriteDocView();
             ruler.view = view;
-            scroller = new Gtk.ScrolledWindow();
+            scroller = new Sit.ScrolledWindow();
             scroller.hexpand = true;
             scroller.vexpand = true;
             scroller.child = view;
             middle.append(scroller);
-            right_stack = new Gtk.Stack();
+            right_stack = new Sit.Stack();
             right_stack.width_request = 300;
-            right_rev = new Gtk.Revealer();
+            right_rev = new Sit.Revealer();
             right_rev.transition_type = RevealerTransitionType.SLIDE_LEFT;
             right_rev.child = right_stack;
             right_rev.reveal_child = false;
@@ -182,7 +182,7 @@ namespace Singularity.Apps {
                     p.props.tabs = tabs;
                 });
             });
-            var drop = new Gtk.DropTarget(typeof(Gdk.FileList), Gdk.DragAction.COPY);
+            var drop = new Sit.DropTarget(typeof(Gdk.FileList), Gdk.DragAction.COPY);
             drop.drop.connect((val, x, y) => {
                 var fl = (Gdk.FileList) val.get_boxed();
                 foreach (var f in fl.get_files()) {
@@ -196,8 +196,8 @@ namespace Singularity.Apps {
             set_document(Write.Document.create_blank());
         }
 
-        private static Gtk.Widget clipped(Gtk.Widget w) {
-            var sw = new Gtk.ScrolledWindow();
+        private static Sit.Widget clipped(Sit.Widget w) {
+            var sw = new Sit.ScrolledWindow();
             sw.hscrollbar_policy = PolicyType.EXTERNAL;
             sw.vscrollbar_policy = PolicyType.NEVER;
             sw.propagate_natural_height = true;
@@ -265,7 +265,7 @@ namespace Singularity.Apps {
             return view.can_edit();
         }
 
-        private Gtk.Widget build_status() {
+        private Sit.Widget build_status() {
             var bar = new Box(Orientation.HORIZONTAL, 12);
             bar.add_css_class("write-statusbar");
             bar.margin_start = 10;
@@ -274,7 +274,7 @@ namespace Singularity.Apps {
             bar.margin_bottom = 2;
             status_page = new Label("");
             status_page.add_css_class("caption");
-            var pb = new Gtk.Button();
+            var pb = new Sit.Button();
             pb.child = status_page;
             pb.add_css_class("flat");
             pb.tooltip_text = _("Go to page");
@@ -282,7 +282,7 @@ namespace Singularity.Apps {
             bar.append(pb);
             status_words = new Label("");
             status_words.add_css_class("caption");
-            var wb = new Gtk.Button();
+            var wb = new Sit.Button();
             wb.child = status_words;
             wb.add_css_class("flat");
             wb.tooltip_text = _("Word count");
@@ -290,7 +290,7 @@ namespace Singularity.Apps {
             bar.append(wb);
             status_lang = new Label("");
             status_lang.add_css_class("caption");
-            var lb = new Gtk.Button();
+            var lb = new Sit.Button();
             lb.child = status_lang;
             lb.add_css_class("flat");
             lb.tooltip_text = _("Proofing language");
@@ -314,12 +314,12 @@ namespace Singularity.Apps {
             });
             view_switch = modes;
             bar.append(modes);
-            var zo = new Gtk.Button.from_icon_name("zoom-out-symbolic");
+            var zo = new Sit.Button.from_icon_name("zoom-out-symbolic");
             zo.add_css_class("flat");
             zo.tooltip_text = _("Zoom out");
             zo.clicked.connect(() => view.set_zoom(view.zoom / 1.1));
             bar.append(zo);
-            zoom_scale = new Gtk.Scale.with_range(Orientation.HORIZONTAL, 10, 500, 5);
+            zoom_scale = new Sit.Scale.with_range(Orientation.HORIZONTAL, 10, 500, 5);
             zoom_scale.width_request = 120;
             zoom_scale.draw_value = false;
             zoom_scale.set_value(100);
@@ -329,7 +329,7 @@ namespace Singularity.Apps {
                 view.set_zoom(zoom_scale.get_value() / 100.0);
             });
             bar.append(zoom_scale);
-            var zi = new Gtk.Button.from_icon_name("zoom-in-symbolic");
+            var zi = new Sit.Button.from_icon_name("zoom-in-symbolic");
             zi.add_css_class("flat");
             zi.tooltip_text = _("Zoom in");
             zi.clicked.connect(() => view.set_zoom(view.zoom * 1.1));
@@ -338,7 +338,7 @@ namespace Singularity.Apps {
             zoom_label.add_css_class("caption");
             zoom_label.add_css_class("numeric");
             zoom_label.width_chars = 5;
-            var zb = new Gtk.Button();
+            var zb = new Sit.Button();
             var zbox = new Box(Orientation.HORIZONTAL, 4);
             zbox.append(zoom_label);
             var zarrow = new Image.from_icon_name("pan-down-symbolic");
