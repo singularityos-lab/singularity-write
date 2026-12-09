@@ -1,5 +1,4 @@
 using Sit;
-using Gdk;
 using GLib;
 using Singularity;
 using Singularity.Widgets;

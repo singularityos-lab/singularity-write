@@ -243,14 +243,14 @@ namespace Singularity.Apps {
                 row.child = l;
                 var para = p;
                 var drag = new Sit.DragSource();
-                drag.actions = Gdk.DragAction.MOVE;
+                drag.actions = Sit.DragAction.MOVE;
                 drag.prepare.connect((x, y) => {
                     var v = Value(typeof(string));
                     v.set_string("heading:%d".printf(heading_paras.index_of(para)));
-                    return new Gdk.ContentProvider.for_value(v);
+                    return new Sit.ContentProvider.for_value(v);
                 });
                 row.add_controller(drag);
-                var drop = new Sit.DropTarget(typeof(string), Gdk.DragAction.MOVE);
+                var drop = new Sit.DropTarget(typeof(string), Sit.DragAction.MOVE);
                 drop.drop.connect((val, x, y) => {
                     string s = val.get_string();
                     if (!s.has_prefix("heading:")) return false;
@@ -308,7 +308,7 @@ namespace Singularity.Apps {
                 r.ed.set_caret(new Pos(np, 0));
                 r.ed.changed();
             });
-            var rect = Gdk.Rectangle() { x = (int) x, y = (int) y, width = 1, height = 1 };
+            var rect = Sit.Rectangle() { x = (int) x, y = (int) y, width = 1, height = 1 };
             m.set_pointing_to(rect);
             m.closed.connect(() => m.unparent());
             m.popup();
@@ -370,7 +370,7 @@ namespace Singularity.Apps {
             }
         }
 
-        public static Gdk.Texture texture_from(Cairo.ImageSurface s) {
+        public static Sit.Texture texture_from(Cairo.ImageSurface s) {
             int w = s.get_width();
             int h = s.get_height();
             int stride = s.get_stride();
@@ -378,7 +378,7 @@ namespace Singularity.Apps {
             uint8[] copy = new uint8[stride * h];
             Memory.copy(copy, data, stride * h);
             var bytes = new Bytes.take((owned) copy);
-            return new Gdk.MemoryTexture(w, h, Gdk.MemoryFormat.B8G8R8A8_PREMULTIPLIED, bytes, stride);
+            return new Sit.MemoryTexture(w, h, Sit.MemoryFormat.B8G8R8A8_PREMULTIPLIED, bytes, stride);
         }
 
         private void run_search() {

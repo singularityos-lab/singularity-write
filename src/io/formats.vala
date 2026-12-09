@@ -484,7 +484,7 @@ namespace Write {
                     }
                 }
             }
-            var rgba = Gdk.RGBA();
+            var rgba = Sit.RGBA();
             if (rgba.parse(s) && rgba.alpha > 0) return "#%02x%02x%02x".printf((int) (rgba.red * 255), (int) (rgba.green * 255), (int) (rgba.blue * 255));
             return null;
         }

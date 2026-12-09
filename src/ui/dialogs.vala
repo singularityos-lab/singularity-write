@@ -115,7 +115,7 @@ namespace Singularity.Apps {
             var cd = new Sit.ColorDialog();
             cd.with_alpha = false;
             var btn = new Sit.ColorDialogButton(cd);
-            var rgba = Gdk.RGBA();
+            var rgba = Sit.RGBA();
             rgba.parse(hex ?? "#000000");
             btn.rgba = rgba;
             btn.valign = Sit.Align.CENTER;
@@ -124,14 +124,14 @@ namespace Singularity.Apps {
             return btn;
         }
 
-        public static string hex(Gdk.RGBA c) {
+        public static string hex(Sit.RGBA c) {
             return "#%02x%02x%02x".printf((int) Math.round(c.red * 255), (int) Math.round(c.green * 255), (int) Math.round(c.blue * 255));
         }
 
         public static string hex_of(Sit.ColorDialogButton b) {
-            var value = Value(typeof(Gdk.RGBA));
+            var value = Value(typeof(Sit.RGBA));
             b.get_property("rgba", ref value);
-            Gdk.RGBA* c = (Gdk.RGBA*) value.get_boxed();
+            Sit.RGBA* c = (Sit.RGBA*) value.get_boxed();
             if (c == null) return "#000000";
             return hex(*c);
         }
@@ -2682,7 +2682,7 @@ namespace Singularity.Apps {
             var g = new PreferencesGroup(_("Versions"), _("A version is kept every time the document is saved."));
             if (list.size == 0) g.add_row(new ActionRow(_("No earlier versions yet")));
             foreach (string path in list) {
-                string name = Path.get_basename(path);
+                string name = GLib.Path.get_basename(path);
                 string when = name.length >= 15 ? "%s-%s-%s %s:%s:%s".printf(name.substring(0, 4), name.substring(4, 2), name.substring(6, 2), name.substring(9, 2), name.substring(11, 2), name.substring(13, 2)) : name;
                 var row = new ActionRow(when);
                 string pth = path;
@@ -3071,12 +3071,12 @@ namespace Singularity.Apps {
                 row.activated.connect(() => {
                     var fd = new Sit.FileDialog();
                     fd.title = create ? _("Choose a Shared Folder") : _("Choose the Shared Folder");
-                    string cloud = Path.build_filename(Environment.get_home_dir(), "Cloud");
+                    string cloud = GLib.Path.build_filename(Environment.get_home_dir(), "Cloud");
                     if (FileUtils.test(cloud, FileTest.IS_DIR)) fd.initial_folder = GLib.File.new_for_path(cloud);
                     fd.select_folder.begin(r.window, null, (o, res) => {
                         try {
                             var folder = fd.select_folder.end(res);
-                            string dir = Path.build_filename(folder.get_path(), ".write-live");
+                            string dir = GLib.Path.build_filename(folder.get_path(), ".write-live");
                             r.start_live_folder(dir, create);
                             dlg.close();
                             r.toast(create ? _("The document is shared in the folder.") : _("Joined the shared document."));
@@ -3210,7 +3210,7 @@ namespace Singularity.Apps {
 
     public class MacroLibrary : Object {
         private static string path() {
-            return Path.build_filename(Environment.get_user_config_dir(), "singularity-write", "macros.txt");
+            return GLib.Path.build_filename(Environment.get_user_config_dir(), "singularity-write", "macros.txt");
         }
 
         public static Gee.ArrayList<string> load() {
@@ -3226,7 +3226,7 @@ namespace Singularity.Apps {
 
         private static void store(Gee.ArrayList<string> list) {
             try {
-                DirUtils.create_with_parents(Path.get_dirname(path()), 0700);
+                DirUtils.create_with_parents(GLib.Path.get_dirname(path()), 0700);
                 FileUtils.set_contents(path(), string.joinv("\n\x1e\n", list.to_array()));
             } catch (Error e) {
             }

@@ -15,7 +15,7 @@ namespace Write {
                 if (pb != null) {
                     s = new Cairo.ImageSurface(Cairo.Format.ARGB32, pb.width, pb.height);
                     var cr = new Cairo.Context(s);
-                    Gdk.cairo_set_source_pixbuf(cr, pb, 0, 0);
+                    Singularity.Imaging.cairo_set_source_pixbuf(cr, pb, 0, 0);
                     cr.paint();
                 }
             } catch (Error e) {

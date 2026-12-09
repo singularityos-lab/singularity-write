@@ -186,7 +186,7 @@ namespace Singularity.Apps {
             var scroll = new Sit.EventControllerScroll(Sit.EventControllerScrollFlags.VERTICAL);
             scroll.scroll.connect((dx, dy) => {
                 var state = scroll.get_current_event_state();
-                if ((state & Gdk.ModifierType.CONTROL_MASK) != 0) {
+                if ((state & Sit.ModifierType.CONTROL_MASK) != 0) {
                     set_zoom(zoom * (dy < 0 ? 1.1 : 1 / 1.1));
                     return true;
                 }
@@ -576,7 +576,7 @@ namespace Singularity.Apps {
         }
 
         private void set_accent(Cairo.Context cr, double alpha) {
-            var c = Gdk.RGBA();
+            var c = Sit.RGBA();
             if (!c.parse(Singularity.Style.StyleManager.get_default().accent_hex)) c.parse("#3584e4");
             cr.set_source_rgba(c.red, c.green, c.blue, alpha);
         }
@@ -587,7 +587,7 @@ namespace Singularity.Apps {
             var bounds = Graphene.Rect();
             bounds.init(0, 0, w, h);
             if (opts.draft) {
-                var white = Gdk.RGBA() { red = 1, green = 1, blue = 1, alpha = 1 };
+                var white = Sit.RGBA() { red = 1, green = 1, blue = 1, alpha = 1 };
                 snap.append_color(white, bounds);
             }
             if (lay == null) return;
@@ -602,7 +602,7 @@ namespace Singularity.Apps {
                 page_cache_key = key;
             }
             page_frame++;
-            var shadow = Gdk.RGBA() { red = 0, green = 0, blue = 0, alpha = 0.18f };
+            var shadow = Sit.RGBA() { red = 0, green = 0, blue = 0, alpha = 0.18f };
             var visible = new Gee.ArrayList<int>();
             for (int i = 0; i < lay.pages.size; i++) {
                 var p = lay.pages[i];
@@ -618,7 +618,7 @@ namespace Singularity.Apps {
                 var tex = page_texture(i, p, s, device, shift);
                 if (tex != null) {
                     double sx0 = left / device, sy0 = Singularity.Widgets.TileCache.snap(y0, device);
-                    snap.append_scaled_texture(tex, Gsk.ScalingFilter.NEAREST, Graphene.Rect().init((float) sx0, (float) sy0, (float) (tex.width / device), (float) (tex.height / device)));
+                    snap.append_scaled_texture(tex, Sit.ScalingFilter.NEAREST, Graphene.Rect().init((float) sx0, (float) sy0, (float) (tex.width / device), (float) (tex.height / device)));
                 } else {
                     var pcr = snap.append_cairo(Graphene.Rect().init((float) x0, (float) y0, (float) pw, (float) ph));
                     pcr.translate(x0, y0);
@@ -1004,7 +1004,7 @@ namespace Singularity.Apps {
         private const int64 MAX_PAGE_CACHE_BYTES = 160 * 1024 * 1024;
 
         private class PageTexture {
-            public Gdk.Texture texture;
+            public Sit.Texture texture;
             public int64 bytes;
             public uint64 used;
             public double shift;
@@ -1016,7 +1016,7 @@ namespace Singularity.Apps {
         private uint64 page_frame = 0;
         private Gee.HashMap<int, PageTexture> page_cache = new Gee.HashMap<int, PageTexture>();
 
-        private Gdk.Texture? page_texture(int index, PageBox p, double s, double device, double shift) {
+        private Sit.Texture? page_texture(int index, PageBox p, double s, double device, double shift) {
             int px = (int) Math.ceil(p.width * s * device + shift), py = (int) Math.ceil(p.height * s * device);
             if (px <= 0 || py <= 0 || px > MAX_PAGE_TEXTURE || py > MAX_PAGE_TEXTURE) return null;
             var hit = page_cache[index];
@@ -1235,8 +1235,8 @@ namespace Singularity.Apps {
             if (lay == null || ed == null) return;
             uint button = g.get_current_button();
             var state = g.get_current_event_state();
-            bool shift = (state & Gdk.ModifierType.SHIFT_MASK) != 0;
-            bool ctrl = (state & Gdk.ModifierType.CONTROL_MASK) != 0;
+            bool shift = (state & Sit.ModifierType.SHIFT_MASK) != 0;
+            bool ctrl = (state & Sit.ModifierType.CONTROL_MASK) != 0;
             int pg;
             double px, py;
             to_page(x, y, out pg, out px, out py);
@@ -1479,7 +1479,7 @@ namespace Singularity.Apps {
                     if (hdl == 4 || hdl == 5 || hdl == 6) nh = obj_h0 + ddy;
                     bool corner = hdl == 0 || hdl == 2 || hdl == 4 || hdl == 6;
                     var state = g.get_current_event_state();
-                    bool free = (state & Gdk.ModifierType.SHIFT_MASK) != 0;
+                    bool free = (state & Sit.ModifierType.SHIFT_MASK) != 0;
                     if (corner && !free && !crop_mode && obj_w0 > 0 && obj_h0 > 0 && (o.item is ImageRun || o.item is EquationRun)) {
                         double ratio = obj_h0 / obj_w0;
                         nh = nw * ratio;
@@ -1655,13 +1655,13 @@ namespace Singularity.Apps {
             ed.set_caret(saved);
         }
 
-        private bool on_key(uint kv, uint code, Gdk.ModifierType state) {
+        private bool on_key(uint kv, uint code, Sit.ModifierType state) {
             if (ed == null) return false;
-            bool ctrl = (state & Gdk.ModifierType.CONTROL_MASK) != 0;
-            bool shift = (state & Gdk.ModifierType.SHIFT_MASK) != 0;
-            bool alt = (state & Gdk.ModifierType.ALT_MASK) != 0;
+            bool ctrl = (state & Sit.ModifierType.CONTROL_MASK) != 0;
+            bool shift = (state & Sit.ModifierType.SHIFT_MASK) != 0;
+            bool alt = (state & Sit.ModifierType.ALT_MASK) != 0;
             restart_blink();
-            if (kv == Gdk.Key.Escape) {
+            if (kv == Sit.Key.Escape) {
                 if (selected_obj != null) {
                     selected_obj = null;
                     crop_mode = false;
@@ -1675,16 +1675,16 @@ namespace Singularity.Apps {
                 return false;
             }
             switch (kv) {
-                case Gdk.Key.Left:
-                case Gdk.Key.KP_Left:
+                case Sit.Key.Left:
+                case Sit.Key.KP_Left:
                     move_horizontal(-1, ctrl, shift);
                     return true;
-                case Gdk.Key.Right:
-                case Gdk.Key.KP_Right:
+                case Sit.Key.Right:
+                case Sit.Key.KP_Right:
                     move_horizontal(1, ctrl, shift);
                     return true;
-                case Gdk.Key.Up:
-                case Gdk.Key.KP_Up:
+                case Sit.Key.Up:
+                case Sit.Key.KP_Up:
                     if (ctrl && alt) return false;
                     if (ctrl) {
                         move_paragraph_edge(-1, shift);
@@ -1692,8 +1692,8 @@ namespace Singularity.Apps {
                     }
                     move_vertical(-1, shift);
                     return true;
-                case Gdk.Key.Down:
-                case Gdk.Key.KP_Down:
+                case Sit.Key.Down:
+                case Sit.Key.KP_Down:
                     if (ctrl && alt) return false;
                     if (ctrl) {
                         move_paragraph_edge(1, shift);
@@ -1701,20 +1701,20 @@ namespace Singularity.Apps {
                     }
                     move_vertical(1, shift);
                     return true;
-                case Gdk.Key.Home:
-                case Gdk.Key.KP_Home:
+                case Sit.Key.Home:
+                case Sit.Key.KP_Home:
                     if (ctrl) move_story_edge(-1, shift);
                     else move_line_edge(-1, shift);
                     return true;
-                case Gdk.Key.End:
-                case Gdk.Key.KP_End:
+                case Sit.Key.End:
+                case Sit.Key.KP_End:
                     if (ctrl) move_story_edge(1, shift);
                     else move_line_edge(1, shift);
                     return true;
-                case Gdk.Key.Page_Up:
+                case Sit.Key.Page_Up:
                     move_page(-1, shift);
                     return true;
-                case Gdk.Key.Page_Down:
+                case Sit.Key.Page_Down:
                     move_page(1, shift);
                     return true;
                 default:
@@ -1722,7 +1722,7 @@ namespace Singularity.Apps {
             }
             if (!can_edit()) return false;
             switch (kv) {
-                case Gdk.Key.BackSpace:
+                case Sit.Key.BackSpace:
                     if (selected_obj != null) {
                         delete_selected_object();
                         return true;
@@ -1730,8 +1730,8 @@ namespace Singularity.Apps {
                     ed.checkpoint(_("Delete"), !ed.has_selection && !ctrl);
                     ed.delete_backward(ctrl);
                     return true;
-                case Gdk.Key.Delete:
-                case Gdk.Key.KP_Delete:
+                case Sit.Key.Delete:
+                case Sit.Key.KP_Delete:
                     if (selected_obj != null) {
                         delete_selected_object();
                         return true;
@@ -1739,8 +1739,8 @@ namespace Singularity.Apps {
                     ed.checkpoint(_("Delete"), !ed.has_selection && !ctrl);
                     ed.delete_forward(ctrl);
                     return true;
-                case Gdk.Key.Return:
-                case Gdk.Key.KP_Enter:
+                case Sit.Key.Return:
+                case Sit.Key.KP_Enter:
                     if (ctrl) return false;
                     ed.checkpoint(_("New Paragraph"));
                     ed.break_group();
@@ -1750,10 +1750,10 @@ namespace Singularity.Apps {
                     }
                     enter_key();
                     return true;
-                case Gdk.Key.Tab:
-                case Gdk.Key.ISO_Left_Tab:
+                case Sit.Key.Tab:
+                case Sit.Key.ISO_Left_Tab:
                     if (ctrl) return false;
-                    return tab_key(shift || kv == Gdk.Key.ISO_Left_Tab);
+                    return tab_key(shift || kv == Sit.Key.ISO_Left_Tab);
                 default:
                     break;
             }
@@ -1976,8 +1976,8 @@ namespace Singularity.Apps {
             if (pos != null) ed.set_caret(pos, extend);
         }
 
-        public Gdk.Rectangle caret_widget_rect() {
-            var r = Gdk.Rectangle();
+        public Sit.Rectangle caret_widget_rect() {
+            var r = Sit.Rectangle();
             int pg = 0;
             double x = 0, y = 0, h = 0;
             if (ed == null || !caret_rect(ed.focus, out pg, out x, out y, out h)) return r;

@@ -11,7 +11,7 @@ namespace Singularity.Apps {
         public const int THUMB_HEIGHT = 400;
         private const string VERSION = "1";
 
-        public delegate void Ready(Gdk.Texture? texture);
+        public delegate void Ready(Sit.Texture? texture);
 
         private class Job {
             public string key;
@@ -25,7 +25,7 @@ namespace Singularity.Apps {
         }
 
         private static WriteTemplateThumbnailer? _instance = null;
-        private HashTable<string, Gdk.Texture> _memory = new HashTable<string, Gdk.Texture>(str_hash, str_equal);
+        private HashTable<string, Sit.Texture> _memory = new HashTable<string, Sit.Texture>(str_hash, str_equal);
         private GLib.Queue<Job> _queue = new GLib.Queue<Job>();
         private HashTable<string, Job> _pending = new HashTable<string, Job>(str_hash, str_equal);
         private Sit.WebView? _frame = null;
@@ -61,7 +61,7 @@ namespace Singularity.Apps {
 
         public static bool dark_scheme() {
             var gs = Sit.Settings.get_default();
-            return gs != null && gs.gtk_application_prefer_dark_theme;
+            return gs != null && gs.sit_application_prefer_dark_theme;
         }
 
         public static string cache_dir() {
@@ -78,7 +78,7 @@ namespace Singularity.Apps {
             string path = GLib.Path.build_filename(cache_dir(), key + ".png");
             if (GLib.FileUtils.test(path, FileTest.EXISTS)) {
                 try {
-                    var tex = Gdk.Texture.from_filename(path);
+                    var tex = Sit.Texture.from_filename(path);
                     _memory.insert(key, tex);
                     cb(tex);
                     return;
@@ -125,7 +125,7 @@ namespace Singularity.Apps {
             var job = _current;
             _view.get_snapshot.begin(WebKit.SnapshotRegion.FULL_DOCUMENT, WebKit.SnapshotOptions.NONE, null, (o, r) => {
                 if (job != _current) return;
-                Gdk.Texture? result = null;
+                Sit.Texture? result = null;
                 try {
                     var shot = _view.get_snapshot.end(r);
                     result = store(job.key, Sit.WebView.texture_from_image(shot));
@@ -136,7 +136,7 @@ namespace Singularity.Apps {
             });
         }
 
-        private Gdk.Texture? store(string key, Gdk.Texture shot) throws Error {
+        private Sit.Texture? store(string key, Sit.Texture shot) throws Error {
             var stream = new MemoryInputStream.from_bytes(shot.save_to_png_bytes());
             var full = new Gdk.Pixbuf.from_stream(stream);
             int h = int.min(full.height, full.width * PAGE_HEIGHT / PAGE_WIDTH);
@@ -145,12 +145,12 @@ namespace Singularity.Apps {
             GLib.DirUtils.create_with_parents(cache_dir(), 0755);
             string path = GLib.Path.build_filename(cache_dir(), key + ".png");
             scaled.save(path, "png");
-            var tex = Gdk.Texture.from_filename(path);
+            var tex = Sit.Texture.from_filename(path);
             _memory.insert(key, tex);
             return tex;
         }
 
-        private void finish(Gdk.Texture? tex) {
+        private void finish(Sit.Texture? tex) {
             if (_timeout_id != 0) { GLib.Source.remove(_timeout_id); _timeout_id = 0; }
             var job = _current;
             _current = null;
@@ -168,9 +168,9 @@ namespace Singularity.Apps {
     public class WriteTemplateThumb : Widget {
         private int _w;
         private int _h;
-        private Gdk.Paintable? _paintable = null;
+        private Sit.Paintable? _paintable = null;
 
-        public Gdk.Paintable? paintable {
+        public Sit.Paintable? paintable {
             get { return _paintable; }
             set { _paintable = value; queue_draw(); }
         }
@@ -219,7 +219,7 @@ namespace Singularity.Apps {
             add_css_class("write-template-gallery");
             WriteTemplates.get_default().changed.connect(refresh);
             var gs = Sit.Settings.get_default();
-            if (gs != null) gs.notify["gtk-application-prefer-dark-theme"].connect(refresh);
+            if (gs != null) gs.notify["sit-application-prefer-dark-theme"].connect(refresh);
             Singularity.Style.StyleManager.get_default().notify["accent-hex"].connect(refresh);
             refresh();
         }
@@ -317,7 +317,7 @@ namespace Singularity.Apps {
             btn.clicked.connect(() => chosen(t));
             if (t.removable) {
                 var click = new GestureClick();
-                click.button = Gdk.BUTTON_SECONDARY;
+                click.button = Sit.BUTTON_SECONDARY;
                 click.pressed.connect((n_press, x, y) => {
                     click.set_state(EventSequenceState.CLAIMED);
                     show_menu(btn, t, x, y);
@@ -328,12 +328,12 @@ namespace Singularity.Apps {
                 btn.add_controller(press);
                 var keys = new EventControllerKey();
                 keys.key_pressed.connect((kv, kc, state) => {
-                    if (kv == Gdk.Key.Menu || (kv == Gdk.Key.F10 && (state & Gdk.ModifierType.SHIFT_MASK) != 0)) {
+                    if (kv == Sit.Key.Menu || (kv == Sit.Key.F10 && (state & Sit.ModifierType.SHIFT_MASK) != 0)) {
                         show_menu(btn, t, btn.get_width() / 2.0, btn.get_height() / 2.0);
                         return true;
                     }
-                    if (kv == Gdk.Key.Delete) { delete_requested(t); return true; }
-                    if (kv == Gdk.Key.F2) { rename_requested(t); return true; }
+                    if (kv == Sit.Key.Delete) { delete_requested(t); return true; }
+                    if (kv == Sit.Key.F2) { rename_requested(t); return true; }
                     return false;
                 });
                 btn.add_controller(keys);
@@ -345,7 +345,7 @@ namespace Singularity.Apps {
             var menu = new Singularity.Widgets.ContextMenu(anchor);
             menu.add_item(_("Rename…"), "document-edit-symbolic", () => rename_requested(t));
             menu.add_item(_("Delete"), "user-trash-symbolic", () => delete_requested(t));
-            var rect = Gdk.Rectangle() { x = (int) x, y = (int) y, width = 1, height = 1 };
+            var rect = Sit.Rectangle() { x = (int) x, y = (int) y, width = 1, height = 1 };
             menu.set_pointing_to(rect);
             menu.closed.connect(() => menu.unparent());
             menu.popup();

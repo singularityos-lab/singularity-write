@@ -720,7 +720,7 @@ namespace Singularity.Apps {
                 case "live-folder-start":
                 case "live-folder-join":
                     try {
-                        r.start_live_folder(Path.build_filename(sp, ".write-live"), name == "live-folder-start");
+                        r.start_live_folder(GLib.Path.build_filename(sp, ".write-live"), name == "live-folder-start");
                     } catch (Error e) {
                         r.toast(e.message);
                     }
@@ -1052,7 +1052,7 @@ namespace Singularity.Apps {
         private static bool start_chunk() {
             string? src = source();
             if (src == null || Gst.ElementFactory.find("wavenc") == null) return false;
-            chunk = Path.build_filename(Environment.get_tmp_dir(), "write-dictation-%s.wav".printf(Uuid.string_random()));
+            chunk = GLib.Path.build_filename(Environment.get_tmp_dir(), "write-dictation-%s.wav".printf(Uuid.string_random()));
             try {
                 pipeline = (Gst.Pipeline) Gst.parse_launch("%s ! queue ! audioconvert ! audioresample ! audio/x-raw,format=S16LE,rate=16000,channels=1 ! wavenc ! filesink name=sink".printf(src));
             } catch (Error e) {
@@ -1179,7 +1179,7 @@ namespace Singularity.Apps {
                 text = sb.str;
             }
             if (text.strip() == "") return;
-            string name = Path.get_basename(prog);
+            string name = GLib.Path.get_basename(prog);
             string[] argv;
             if (name == "spd-say") argv = { prog, "-w", "-e" };
             else if (name == "festival") argv = { prog, "--tts" };

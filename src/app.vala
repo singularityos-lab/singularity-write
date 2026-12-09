@@ -1,5 +1,4 @@
 using Sit;
-using Gdk;
 using GLib;
 using Singularity;
 using Singularity.Widgets;
@@ -86,7 +85,7 @@ namespace Singularity.Apps {
         }
 
         private void build_window() {
-            Sit.IconTheme.get_for_display(Gdk.Display.get_default()).add_resource_path("/dev/sinty/write/icons");
+            Sit.IconTheme.get_for_display(Sit.Display.get_default()).add_resource_path("/dev/sinty/write/icons");
             setup_styles();
             settings = load_settings();
             build_ui();
@@ -2301,7 +2300,7 @@ namespace Singularity.Apps {
                     return;
                 }
                 string path = file.get_path();
-                var fmt = Write.FileFormat.from_extension(Path.get_basename(path));
+                var fmt = Write.FileFormat.from_extension(GLib.Path.get_basename(path));
                 if (in_markdown()) {
                     if (fmt != Write.FileFormat.MARKDOWN && fmt != Write.FileFormat.TEXT) path += ".md";
                     if (md_write(GLib.File.new_for_path(path)) && after != null) after();
@@ -2394,14 +2393,14 @@ namespace Singularity.Apps {
                 try {
                     if (fmt == Write.FileFormat.PDF) {
                         var ex = new Write.PdfExport(doc);
-                        ex.filename = Path.get_basename(path);
+                        ex.filename = GLib.Path.get_basename(path);
                         ex.write_file(path);
                     } else if (fmt == Write.FileFormat.MARKDOWN && in_markdown()) {
                         Write.write_atomically(path, _md_buffer.text.data);
                     } else {
                         Write.write_atomically(path, Write.Formats.save(doc, fmt));
                     }
-                    toast(_("Exported “%s”").printf(Path.get_basename(path)));
+                    toast(_("Exported “%s”").printf(GLib.Path.get_basename(path)));
                 } catch (Error e) {
                     toast(_("Export failed: %s").printf(e.message));
                 }

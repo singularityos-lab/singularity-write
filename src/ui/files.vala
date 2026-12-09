@@ -7,11 +7,11 @@ namespace Singularity.Apps {
 
         public static string versions_dir(GLib.File f) {
             string key = Checksum.compute_for_string(ChecksumType.SHA1, f.get_uri());
-            return Path.build_filename(Environment.get_user_data_dir(), "singularity-write", "versions", key);
+            return GLib.Path.build_filename(Environment.get_user_data_dir(), "singularity-write", "versions", key);
         }
 
         public static string recovery_dir() {
-            return Path.build_filename(Environment.get_user_state_dir(), "singularity-write", "recovery");
+            return GLib.Path.build_filename(Environment.get_user_state_dir(), "singularity-write", "recovery");
         }
 
         public static Write.Document load(GLib.File f, out Write.FileFormat fmt) throws Error {
@@ -54,16 +54,16 @@ namespace Singularity.Apps {
                 DirUtils.create_with_parents(dir, 0700);
                 string ext = f.get_basename().substring(f.get_basename().last_index_of_char('.') + 1);
                 string stamp = new DateTime.now_local().format("%Y%m%d-%H%M%S");
-                var dest = GLib.File.new_for_path(Path.build_filename(dir, "%s.%s".printf(stamp, ext)));
+                var dest = GLib.File.new_for_path(GLib.Path.build_filename(dir, "%s.%s".printf(stamp, ext)));
                 f.copy(dest, FileCopyFlags.OVERWRITE, null, null);
-                FileUtils.set_contents(Path.build_filename(dir, "source.txt"), f.get_uri());
+                FileUtils.set_contents(GLib.Path.build_filename(dir, "source.txt"), f.get_uri());
                 var names = new Gee.ArrayList<string>();
                 var d = Dir.open(dir);
                 string? n;
                 while ((n = d.read_name()) != null) if (n != "source.txt") names.add(n);
                 names.sort();
                 while (names.size > 60) {
-                    FileUtils.remove(Path.build_filename(dir, names[0]));
+                    FileUtils.remove(GLib.Path.build_filename(dir, names[0]));
                     names.remove_at(0);
                 }
             } catch (Error e) {
@@ -76,7 +76,7 @@ namespace Singularity.Apps {
             try {
                 var d = Dir.open(dir);
                 string? n;
-                while ((n = d.read_name()) != null) if (n != "source.txt") list.add(Path.build_filename(dir, n));
+                while ((n = d.read_name()) != null) if (n != "source.txt") list.add(GLib.Path.build_filename(dir, n));
             } catch (Error e) {
             }
             list.sort((a, b) => strcmp(b, a));
@@ -89,17 +89,17 @@ namespace Singularity.Apps {
                 string dir = recovery_dir();
                 DirUtils.create_with_parents(dir, 0700);
                 var bytes = DocxWriter.save(r.doc);
-                write_atomically(Path.build_filename(dir, r.recovery_id + ".docx"), bytes);
+                write_atomically(GLib.Path.build_filename(dir, r.recovery_id + ".docx"), bytes);
                 string origin = r.file != null ? r.file.get_uri() : "";
-                FileUtils.set_contents(Path.build_filename(dir, r.recovery_id + ".txt"), origin + "\n" + r.format.extension() + "\n" + new DateTime.now_local().format("%Y-%m-%d %H:%M"));
+                FileUtils.set_contents(GLib.Path.build_filename(dir, r.recovery_id + ".txt"), origin + "\n" + r.format.extension() + "\n" + new DateTime.now_local().format("%Y-%m-%d %H:%M"));
             } catch (Error e) {
             }
         }
 
         public static void clear_recovery(WriteRichEditor r) {
             string dir = recovery_dir();
-            FileUtils.remove(Path.build_filename(dir, r.recovery_id + ".docx"));
-            FileUtils.remove(Path.build_filename(dir, r.recovery_id + ".txt"));
+            FileUtils.remove(GLib.Path.build_filename(dir, r.recovery_id + ".docx"));
+            FileUtils.remove(GLib.Path.build_filename(dir, r.recovery_id + ".txt"));
         }
 
         public class Recovered : Object {
@@ -119,9 +119,9 @@ namespace Singularity.Apps {
                     string id = n.substring(0, n.length - 5);
                     if (skip_id != null && id == skip_id) continue;
                     var r = new Recovered();
-                    r.path = Path.build_filename(recovery_dir(), n);
+                    r.path = GLib.Path.build_filename(recovery_dir(), n);
                     string meta = "";
-                    FileUtils.get_contents(Path.build_filename(recovery_dir(), id + ".txt"), out meta);
+                    FileUtils.get_contents(GLib.Path.build_filename(recovery_dir(), id + ".txt"), out meta);
                     string[] parts = meta.split("\n");
                     r.origin = parts.length > 0 ? parts[0] : "";
                     r.ext = parts.length > 1 ? parts[1] : "docx";
@@ -156,7 +156,7 @@ namespace Singularity.Apps {
                         name = name.replace("/", "-").strip();
                         if (name == "") name = "record";
                         var ex = new PdfExport(one);
-                        ex.write_file(Path.build_filename(folder.get_path(), "%03d %s.pdf".printf(i + 1, name)));
+                        ex.write_file(GLib.Path.build_filename(folder.get_path(), "%03d %s.pdf".printf(i + 1, name)));
                         n++;
                     }
                     r.toast(ngettext("%d PDF file written", "%d PDF files written", n).printf(n));

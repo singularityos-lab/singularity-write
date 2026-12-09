@@ -127,7 +127,7 @@ namespace Singularity.Apps {
             var menu = new Singularity.Widgets.ContextMenu(anchor);
             menu.add_css_class("write-menu");
             build(menu);
-            var rect = Gdk.Rectangle();
+            var rect = Sit.Rectangle();
             rect.x = anchor.get_width() / 2;
             rect.y = anchor.get_height();
             rect.width = 1;

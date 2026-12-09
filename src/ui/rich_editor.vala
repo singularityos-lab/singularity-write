@@ -182,9 +182,9 @@ namespace Singularity.Apps {
                     p.props.tabs = tabs;
                 });
             });
-            var drop = new Sit.DropTarget(typeof(Gdk.FileList), Gdk.DragAction.COPY);
+            var drop = new Sit.DropTarget(typeof(Sit.FileList), Sit.DragAction.COPY);
             drop.drop.connect((val, x, y) => {
-                var fl = (Gdk.FileList) val.get_boxed();
+                var fl = (Sit.FileList) val.get_boxed();
                 foreach (var f in fl.get_files()) {
                     string n = (f.get_basename() ?? "").down();
                     if (n.has_suffix(".png") || n.has_suffix(".jpg") || n.has_suffix(".jpeg") || n.has_suffix(".gif") || n.has_suffix(".svg") || n.has_suffix(".webp")) insert_picture_file(f);
@@ -1112,7 +1112,7 @@ namespace Singularity.Apps {
                 menu.add_item(_("Accept Change"), "object-select-symbolic", () => resolve_current(true));
                 menu.add_item(_("Reject Change"), "edit-undo-symbolic", () => resolve_current(false));
             }
-            var r = Gdk.Rectangle() { x = (int) x, y = (int) y, width = 1, height = 1 };
+            var r = Sit.Rectangle() { x = (int) x, y = (int) y, width = 1, height = 1 };
             menu.set_pointing_to(r);
             menu.closed.connect(() => menu.unparent());
             menu.popup();
@@ -1127,23 +1127,23 @@ namespace Singularity.Apps {
             fd.sources = doc.sources;
             foreach (var b in frag.items) fd.body.add(b);
             fd.final_section = doc.final_section.copy();
-            var providers = new Gdk.ContentProvider[0];
+            var providers = new Sit.ContentProvider[0];
             try {
                 var docx = DocxWriter.save(fd);
-                providers += new Gdk.ContentProvider.for_bytes("application/x-singularity-write", new Bytes(docx));
-                providers += new Gdk.ContentProvider.for_bytes("application/vnd.openxmlformats-officedocument.wordprocessingml.document", new Bytes(docx));
+                providers += new Sit.ContentProvider.for_bytes("application/x-singularity-write", new Bytes(docx));
+                providers += new Sit.ContentProvider.for_bytes("application/vnd.openxmlformats-officedocument.wordprocessingml.document", new Bytes(docx));
             } catch (Error e) {
             }
             string html = HtmlWriter.save(fd);
-            providers += new Gdk.ContentProvider.for_bytes("text/html", new Bytes(html.data));
-            providers += new Gdk.ContentProvider.for_bytes("text/rtf", new Bytes(RtfWriter.save(fd)));
+            providers += new Sit.ContentProvider.for_bytes("text/html", new Bytes(html.data));
+            providers += new Sit.ContentProvider.for_bytes("text/rtf", new Bytes(RtfWriter.save(fd)));
             string text = ed.selected_text();
-            providers += new Gdk.ContentProvider.for_value(text);
+            providers += new Sit.ContentProvider.for_value(text);
             if (view.selected_obj != null && view.selected_obj.item is ImageRun) {
                 var img = (ImageRun) view.selected_obj.item;
-                providers += new Gdk.ContentProvider.for_bytes(img.mime, img.data);
+                providers += new Sit.ContentProvider.for_bytes(img.mime, img.data);
             }
-            get_clipboard().set_content(new Gdk.ContentProvider.union(providers));
+            get_clipboard().set_content(new Sit.ContentProvider.union(providers));
             if (cut && editable()) {
                 ed.checkpoint(_("Cut"));
                 ed.delete_selection();

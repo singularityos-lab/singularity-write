@@ -190,8 +190,8 @@ namespace Singularity.Apps {
             }
         }
 
-        private Gdk.RGBA accent() {
-            var c = Gdk.RGBA();
+        private Sit.RGBA accent() {
+            var c = Sit.RGBA();
             if (!c.parse(Singularity.Style.StyleManager.get_default().accent_hex)) c.parse("#3584e4");
             return c;
         }
