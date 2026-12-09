@@ -1,7 +1,6 @@
 using Sit;
 using Gdk;
 using GLib;
-using WebKit;
 using Singularity;
 using Singularity.Widgets;
 
@@ -35,8 +34,8 @@ namespace Singularity.Apps {
         private GtkSource.View _md_source_view;
         private GtkSource.View _md_source_view_s;
         private GtkSource.Buffer _md_buffer;
-        private WebKit.WebView _md_preview_s;
-        private WebKit.WebView _md_preview_v;
+        private Sit.WebView _md_preview_s;
+        private Sit.WebView _md_preview_v;
         private Sit.Stack _md_preview_stack_s;
         private Sit.Stack _md_preview_stack_v;
         private Sit.Stack _md_stack;
@@ -1687,7 +1686,7 @@ namespace Singularity.Apps {
             return new Singularity.Widgets.SourceView(_md_buffer);
         }
 
-        private Sit.Stack make_md_preview_stack(WebKit.WebView view) {
+        private Sit.Stack make_md_preview_stack(Sit.WebView view) {
             var empty = new Singularity.Widgets.StatusPage();
             empty.icon_name = "dev.sinty.write";
             empty.title = _("Nothing to Preview");
@@ -1700,8 +1699,8 @@ namespace Singularity.Apps {
             return stack;
         }
 
-        private WebKit.WebView make_md_webview() {
-            var wv = new WebKit.WebView();
+        private Sit.WebView make_md_webview() {
+            var wv = (Sit.WebView) new Sit.WebView();
             wv.hexpand = true;
             wv.vexpand = true;
             return wv;
@@ -1829,8 +1828,8 @@ namespace Singularity.Apps {
             string shown = md_text.strip() == "" ? "empty" : "preview";
             if (_md_preview_stack_s != null) _md_preview_stack_s.visible_child_name = shown;
             if (_md_preview_stack_v != null) _md_preview_stack_v.visible_child_name = shown;
-            if (_md_preview_s != null) _md_preview_s.load_html(html, null);
-            if (_md_preview_v != null) _md_preview_v.load_html(html, null);
+            if (_md_preview_s != null) _md_preview_s.get_web_view().load_html(html, null);
+            if (_md_preview_v != null) _md_preview_v.get_web_view().load_html(html, null);
         }
 
 

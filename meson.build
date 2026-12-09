@@ -12,7 +12,7 @@ gnome = import('gnome')
 cc            = meson.get_compiler('c')
 gtk_dep       = dependency('sit-1')
 gee_dep       = dependency('gee-0.8')
-webkit_dep    = dependency('webkitgtk-6.0')
+webview_dep   = dependency('sit-web-view')
 gtksource_dep = dependency('gtksourceview-5')
 xml_dep       = dependency('libxml-2.0')
 zlib_dep      = dependency('zlib')
@@ -102,7 +102,7 @@ sources = files(
 
 executable('singularity-write',
   sources + engine + [resources],
-  dependencies: [gtk_dep, gee_dep, webkit_dep, gtksource_dep, math_dep, libsingularity_dep, soup_dep, gst_dep, gio_unix_dep] + engine_deps,
+  dependencies: [gtk_dep, gee_dep, webview_dep, gtksource_dep, math_dep, libsingularity_dep, soup_dep, gst_dep, gio_unix_dep] + engine_deps,
   vala_args: engine_args,
   install: true
 )

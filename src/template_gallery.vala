@@ -28,6 +28,7 @@ namespace Singularity.Apps {
         private HashTable<string, Gdk.Texture> _memory = new HashTable<string, Gdk.Texture>(str_hash, str_equal);
         private GLib.Queue<Job> _queue = new GLib.Queue<Job>();
         private HashTable<string, Job> _pending = new HashTable<string, Job>(str_hash, str_equal);
+        private Sit.WebView? _frame = null;
         private WebKit.WebView? _view = null;
         private Job? _current = null;
         private uint _timeout_id = 0;
@@ -107,7 +108,8 @@ namespace Singularity.Apps {
             _current = _queue.pop_head();
             if (_current == null) return;
             if (_view == null) {
-                _view = new WebKit.WebView();
+                _frame = (Sit.WebView) new Sit.WebView();
+                _view = _frame.get_web_view();
                 _view.load_changed.connect(on_load_changed);
             }
             _timeout_id = GLib.Timeout.add_seconds(8, () => {
@@ -126,7 +128,7 @@ namespace Singularity.Apps {
                 Gdk.Texture? result = null;
                 try {
                     var shot = _view.get_snapshot.end(r);
-                    result = store(job.key, shot);
+                    result = store(job.key, Sit.WebView.texture_from_image(shot));
                 } catch (Error e) {
                     warning("Template thumbnail failed: %s", e.message);
                 }

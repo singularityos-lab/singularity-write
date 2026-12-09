@@ -1,7 +1,6 @@
 using Sit;
 using Gdk;
 using GLib;
-using WebKit;
 using Singularity;
 using Singularity.Widgets;
 
