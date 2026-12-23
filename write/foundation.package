@@ -40,4 +40,5 @@ dependency sinty.websocket 0.1.0 path ../../libsinty-own/repo/websocket
 dependency sinty.live 0.1.0 path ../../libsinty-own/repo/live
 dependency sinty.chartdoc 0.1.0 path ../../libsinty-own/repo/chartdoc
 dependency sinty.charts 0.1.1 path ../../libsinty-own/repo/charts
+dependency sinty.poppler 0.1.0 path ../../libsinty-own/repo/poppler scope test
 dependency texts ^0.1.15 registry foundation

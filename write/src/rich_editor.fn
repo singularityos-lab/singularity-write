@@ -1682,7 +1682,7 @@ struct WriteRichEditor implements cells.Handle<WriteRichEditor> {
         cb.ReadMimeTypesAsync([strings.Copy(wanted)], .None, fn(read sit.Clipboard, $result sit.ClipboardReadResult) void capture($owner, $wanted, $how) {
             match read.ReadMimeTypesFinish($result) {
                 Ok(found): { owner.pasteBytes(how, .Some(strings.Copy(wanted)), values.OctetsOfBytes(found.Data)) }
-                Err(_): {}
+                Err(problem): { owner.EmitToast(i18n.Fill1(i18n.TrIn("singularity-write", "Can't paste: %s"), clipboardProblem(problem))) }
             }
         })
     }
@@ -2243,6 +2243,16 @@ fn writeRichEditorFields() writeRichEditorData {
 fn freshWriteRichEditor() WriteRichEditor {
     const base = sit.NewBox(sit.Orientation.Horizontal, 0)
     WriteRichEditor { native = .Some(base) cell = cells.NewCell(writeRichEditorFields()) }
+}
+
+fn clipboardProblem(problem sit.ClipboardReadError) String {
+    match problem {
+        Cancelled: "Operation was cancelled"
+        Unsupported: "No compatible transfer format found"
+        TransferFailed: "The clipboard owner did not send its content"
+        InvalidData: "The content of the clipboard is not valid"
+        WrongResult: "The clipboard was read by another request"
+    }
 }
 
 fn NewWriteRichEditor(window sit.Window, app sit.Application, settings appcore.Settings) WriteRichEditor {

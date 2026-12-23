@@ -2,6 +2,7 @@ package write
 
 import sinty.cells
 import sinty.platform
+import sinty.poppler
 import sinty.values
 import std.format
 import std.text as strings

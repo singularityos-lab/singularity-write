@@ -37,6 +37,13 @@ struct notesData {
 }
 
 /// The state of one placed widget.
+fn noteCopy(note Option<sinty.Note>) Option<sinty.Note> {
+    match note {
+        Some(kept): .Some(kept.Clone())
+        None: .None
+    }
+}
+
 struct notesCard {
     cell cells.Cell<notesData>
 
@@ -47,12 +54,7 @@ struct notesCard {
     fn noteId(self) String { cells.Read(self.cell, fn(data notesData) String { data.noteId + "" }) }
 
     fn current(self) Option<sinty.Note> {
-        cells.Read(self.cell, fn(data notesData) Option<sinty.Note> {
-            match data.current {
-                Some(note): .Some(note.Clone())
-                None: .None
-            }
-        })
+        cells.Read(self.cell, fn(data notesData) Option<sinty.Note> { noteCopy(data.current) })
     }
 
     fn setCurrent(self, $note Option<sinty.Note>) void {
