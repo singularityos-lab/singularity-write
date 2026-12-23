@@ -1,5 +1,6 @@
 package write
 
+import sinty
 import sinty.cells
 import sinty.values
 
@@ -50,4 +51,40 @@ fn NewWriteCollabBus(app WriteApp) WriteCollabBus {
     const made = freshWriteCollabBus()
     made.SetApp(app.Clone())
     made
+}
+
+fn writeCollabInterface() String {
+    "<node><interface name='dev.sinty.Collab.Write1'><method name='Receive'><arg type='s' name='title' direction='in'/>" +
+        "<arg type='s' name='payload' direction='in'/><arg type='s' name='from' direction='in'/></method>" +
+        "<method name='Join'><arg type='s' name='session' direction='in'/><arg type='s' name='title' direction='in'/>" +
+        "<arg type='s' name='snapshot' direction='in'/><arg type='s' name='role' direction='in'/>" +
+        "<arg type='s' name='from' direction='in'/></method></interface></node>"
+}
+
+fn answerWriteCollab(object WriteCollabBus, call sinty.Invocation, parameters sinty.Variant) void {
+    var outcome Result<bool, values.Fault> = .Ok(true)
+    if call.Method == "Receive" {
+        outcome = object.Receive(parameters.At(0).Text(), parameters.At(1).Text(), parameters.At(2).Text())
+    } else {
+        outcome = object.Join(parameters.At(0).Text(), parameters.At(1).Text(), parameters.At(2).Text(), parameters.At(3).Text(), parameters.At(4).Text())
+    }
+    match outcome {
+        Ok(_): { call.ReturnEmpty() }
+        Err(fault): { call.Fail("org.freedesktop.DBus.Error.NotSupported", fault.Message) }
+    }
+}
+
+@threadlocal
+var writeCollabObject Option<own sinty.Export> = .None
+
+/// Lets other people open a shared document, over the session bus.
+fn exportWriteCollab(app WriteApp) void {
+    const bus = app.base().Bus() else { return }
+    const object = NewWriteCollabBus(app)
+    const exported = bus.Export("/dev/sinty/write/Collab", writeCollabInterface(), "dev.sinty.Collab.Write1", fn(call sinty.Invocation, parameters sinty.Variant) void capture($object) { answerWriteCollab(object, call, parameters) }) else problem {
+        values.Warn(problem)
+        return
+    }
+    var pending Option<own sinty.Export> = .Some($exported)
+    writeCollabObject.Edit(fn(&kept Option<own sinty.Export>) void capture(&pending) { kept = replace pending with .None })
 }

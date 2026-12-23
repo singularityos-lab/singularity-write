@@ -256,7 +256,7 @@ fn WriteDialogsUnit(r WriteRichEditor) String {
 }
 
 fn WriteDialogsMessage(r WriteRichEditor, title String, text String) void {
-    const parent = r.Window() else { return }
+    const parent = r.Window()
     const d = sinty.NewMessageDialog(parent, title, "dialog-information", text, "")
     d.Present()
 }
@@ -729,14 +729,16 @@ fn WriteDialogsImportStyles(r WriteRichEditor) void {
     const fd = sit.NewFileDialog()
     fd.SetTitle(i18n.TrIn("singularity-write", "Import Styles From"))
     const fl = sinty.NewFileFilters()
-    fl.Append(WriteFilesAllDocuments())
-    fd.SetFilters(fl)
+    fl.Add(WriteFilesAllDocuments())
+    fl.Apply(fd)
     const r2 = r.Clone()
     fibers.Start(fn() void capture(fd, $r2) {
-        const outcome = fd.Open(.Some(r2.Window()), .None)
         var failure Option<values.Fault> = .None
         while true {
-            const f = outcome
+            const f = appcore.ChooseOpen(.Some(r2.Window()), fd) else fault {
+                failure = .Some(fault)
+                break
+            }
             var fmt = FileFormat.Docx
             const got = WriteFilesLoad(f, &fmt) else fault {
                 failure = .Some(fault)
@@ -1071,14 +1073,16 @@ fn WriteDialogsPickPicture(r WriteRichEditor) void {
         filter.AddMimeType(m)
     }
     const fl = sinty.NewFileFilters()
-    fl.Append(filter)
-    fd.SetFilters(fl)
+    fl.Add(filter)
+    fl.Apply(fd)
     const r2 = r.Clone()
     fibers.Start(fn() void capture(fd, $r2) {
-        const outcome = fd.Open(.Some(r2.Window()), .None)
         var failure Option<values.Fault> = .None
         while true {
-            const f = outcome
+            const f = appcore.ChooseOpen(.Some(r2.Window()), fd) else fault {
+                failure = .Some(fault)
+                break
+            }
             if !f.IsNull() {
                 r2.InsertPictureFile(f)
             }
@@ -2106,10 +2110,12 @@ fn WriteDialogsWatermark(r WriteRichEditor) void {
         const picked2 = picked3.Clone()
         const kind2 = kind3.Clone()
         fibers.Start(fn() void capture(fd, dlg, $picked2, $kind2) {
-            const outcome = fd.Open(.Some(dlg), .None)
             var failure Option<values.Fault> = .None
             while true {
-                const f = outcome
+                const f = appcore.ChooseOpen(.Some(dlg.Window), fd) else fault {
+                    failure = .Some(fault)
+                    break
+                }
                 var d = values.NoOctets()
                 const got = values.ReadFile(cells.OrEmpty(f.GetPath())) else fault {
                     failure = .Some(fault)
@@ -2614,14 +2620,16 @@ fn WriteDialogsCompare(r WriteRichEditor, combine bool) void {
     const fd = sit.NewFileDialog()
     fd.SetTitle(i18n.TrIn("singularity-write", "Combine With") if combine else i18n.TrIn("singularity-write", "Compare With"))
     const fl = sinty.NewFileFilters()
-    fl.Append(WriteFilesAllDocuments())
-    fd.SetFilters(fl)
+    fl.Add(WriteFilesAllDocuments())
+    fl.Apply(fd)
     const r2 = r.Clone()
     fibers.Start(fn() void capture(fd, $r2, combine) {
-        const outcome = fd.Open(.Some(r2.Window()), .None)
         var failure Option<values.Fault> = .None
         while true {
-            const f = outcome
+            const f = appcore.ChooseOpen(.Some(r2.Window()), fd) else fault {
+                failure = .Some(fault)
+                break
+            }
             var fmt = FileFormat.Docx
             const got = WriteFilesLoad(f, &fmt) else fault {
                 failure = .Some(fault)
@@ -2746,14 +2754,16 @@ fn WriteDialogsMergeRecipients(r WriteRichEditor) void {
         ff.AddSuffix(s)
     }
     const fl = sinty.NewFileFilters()
-    fl.Append(ff)
-    fd.SetFilters(fl)
+    fl.Add(ff)
+    fl.Apply(fd)
     const r2 = r.Clone()
     fibers.Start(fn() void capture(fd, $r2) {
-        const outcome = fd.Open(.Some(r2.Window()), .None)
         var failure Option<values.Fault> = .None
         while true {
-            const f = outcome
+            const f = appcore.ChooseOpen(.Some(r2.Window()), fd) else fault {
+                failure = .Some(fault)
+                break
+            }
             const got = DataSourceLoad(cells.OrEmpty(f.GetPath())) else fault {
                 failure = .Some(fault)
                 break
@@ -3647,14 +3657,16 @@ fn WriteDialogsInsertFile(r WriteRichEditor) void {
     const fd = sit.NewFileDialog()
     fd.SetTitle(i18n.TrIn("singularity-write", "Insert Text From File"))
     const fl = sinty.NewFileFilters()
-    fl.Append(WriteFilesAllDocuments())
-    fd.SetFilters(fl)
+    fl.Add(WriteFilesAllDocuments())
+    fl.Apply(fd)
     const r2 = r.Clone()
     fibers.Start(fn() void capture(fd, $r2) {
-        const outcome = fd.Open(.Some(r2.Window()), .None)
         var failure Option<values.Fault> = .None
         while true {
-            const f = outcome
+            const f = appcore.ChooseOpen(.Some(r2.Window()), fd) else fault {
+                failure = .Some(fault)
+                break
+            }
             var fmt = FileFormat.Docx
             const got = WriteFilesLoad(f, &fmt) else fault {
                 failure = .Some(fault)
@@ -4096,10 +4108,12 @@ fn WriteDialogsLiveShare(r WriteRichEditor) void {
             }
             const r5 = r6.Clone()
             fibers.Start(fn() void capture(fd, $r5, create, dlg) {
-                const outcome = fd.SelectFolder(.Some(r5.Window()), .None)
                 var failure Option<values.Fault> = .None
                 while true {
-                    const folder = outcome
+                    const folder = appcore.ChooseFolder(.Some(r5.Window()), fd) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
                     const dir = values.JoinPath([cells.OrEmpty(folder.GetPath()), ".write-live"])
                     const done = r5.StartLiveFolder(dir, create) else fault {
                         failure = .Some(fault)

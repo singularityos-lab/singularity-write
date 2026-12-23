@@ -1444,27 +1444,27 @@ fn DictationStartChunk() bool {
     if !media.HasElement("wavenc") return false
     const chunk = values.JoinPath([values.TemporaryDirectory(), "write-dictation-" + values.NewUuid() + ".wav"])
     SetDictationChunk(chunk)
-    const pipeline = media.ParsePipeline(src + " ! queue ! audioconvert ! audioresample ! audio/x-raw,format=S16LE,rate=16000,channels=1 ! wavenc ! filesink name=sink") else { return false }
-    match pipeline.Find("sink") {
+    const recorder = media.ParsePipeline(src + " ! queue ! audioconvert ! audioresample ! audio/x-raw,format=S16LE,rate=16000,channels=1 ! wavenc ! filesink name=sink") else { return false }
+    match recorder.Find("sink") {
         Some(sink): { discard sink.SetText("location", chunk) }
         None: {}
     }
-    if !pipeline.SetState(.Playing) {
-        discard pipeline.SetState(.Null)
+    if !recorder.SetState(.Playing) {
+        discard recorder.SetState(.Null)
         return false
     }
-    SetDictationPipeline(.Some($pipeline))
+    SetDictationPipeline(.Some($recorder))
     true
 }
 
 fn DictationFinishChunk() String {
-    const pipeline = DictationPipeline() else { return "" }
-    discard pipeline.SendEnd()
-    match pipeline.Bus() {
+    const recorder = DictationPipeline() else { return "" }
+    discard recorder.SendEnd()
+    match recorder.Bus() {
         Some(bus): { waitDictationEnd(bus) }
         None: {}
     }
-    discard pipeline.SetState(.Null)
+    discard recorder.SetState(.Null)
     SetDictationPipeline(.None)
     DictationChunk()
 }

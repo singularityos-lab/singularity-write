@@ -8,11 +8,15 @@ import sinty.fibers
 import sinty.i18n
 import sinty.numeric
 import sinty.platform
+import sinty.printing
+import sinty.services
 import sinty.values
+import sinty.webview
 import sit
 import sit.gio
 import std.format
 import std.text as strings
+import texts
 
 struct doneData {
     run fn() void
@@ -39,7 +43,7 @@ fn NewDone($run fn() void) Done { Done { cell = cells.NewCell<doneData>(doneData
 fn runDone(call fn() void) void { call() }
 
 struct weakWriteApp {
-    native Option<sinty.Application>
+    native Option<sinty.AppHost>
     cell cells.Weak<writeAppData>
 
     fn Clone(self) weakWriteApp { weakWriteApp { native = self.native cell = self.cell.Clone() } }
@@ -68,8 +72,8 @@ struct writeAppData {
     mdSourceView Option<sit.TextView>
     mdSourceViewS Option<sit.TextView>
     mdBuffer Option<sit.TextBuffer>
-    mdPreviewS Option<Unported_Sit_WebView>
-    mdPreviewV Option<Unported_Sit_WebView>
+    mdPreviewS Option<webview.WebView>
+    mdPreviewV Option<webview.WebView>
     mdPreviewStackS Option<sit.Stack>
     mdPreviewStackV Option<sit.Stack>
     mdStack Option<sit.Stack>
@@ -78,7 +82,7 @@ struct writeAppData {
     pendingTemplateGallery bool
     suggestedName Option<String>
     startGallery WriteTemplateGallery
-    collabBusId u32
+    selectionSeen bool
     recentMenu Option<sit.Menu>
     docBubbles cells.List<sit.WidgetRef>
     outlineBubble Option<sit.Button>
@@ -89,7 +93,7 @@ struct writeAppData {
 }
 
 struct WriteApp implements cells.Handle<WriteApp> {
-    native Option<sinty.Application>
+    native Option<sinty.AppHost>
     cell cells.Cell<writeAppData>
 
     fn Clone(self) WriteApp { WriteApp { native = self.native cell = self.cell.Clone() } }
@@ -100,7 +104,9 @@ struct WriteApp implements cells.Handle<WriteApp> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn base(self) sinty.Application { values.Must(self.native) }
+    fn base(self) sinty.Application { values.Must(self.native).Application }
+
+    fn Host(self) sinty.AppHost { values.Must(self.native) }
 
     fn Weak(self) weakWriteApp { weakWriteApp { native = self.native cell = self.cell.Weak() } }
 
@@ -184,19 +190,27 @@ struct WriteApp implements cells.Handle<WriteApp> {
 
     fn SetMdBuffer(self, value sit.TextBuffer) void { self.cell.Edit(fn(&data writeAppData) void capture(value) { data.mdBuffer = .Some(value) }) }
 
-    fn MdPreviewS(self) Unported_Sit_WebView { cells.Read(self.cell, fn(data writeAppData) Unported_Sit_WebView { values.Must(data.mdPreviewS) }) }
+    fn MdPreviewS(self) webview.WebView { cells.Read(self.cell, fn(data writeAppData) webview.WebView { values.Must(data.mdPreviewS) }) }
 
-    fn SetMdPreviewS(self, value Unported_Sit_WebView) void { self.cell.Edit(fn(&data writeAppData) void capture(value) { data.mdPreviewS = .Some(value) }) }
+    fn MdPreviewSKept(self) Option<webview.WebView> { cells.Read(self.cell, fn(data writeAppData) Option<webview.WebView> { data.mdPreviewS }) }
 
-    fn MdPreviewV(self) Unported_Sit_WebView { cells.Read(self.cell, fn(data writeAppData) Unported_Sit_WebView { values.Must(data.mdPreviewV) }) }
+    fn SetMdPreviewS(self, value webview.WebView) void { self.cell.Edit(fn(&data writeAppData) void capture(value) { data.mdPreviewS = .Some(value) }) }
 
-    fn SetMdPreviewV(self, value Unported_Sit_WebView) void { self.cell.Edit(fn(&data writeAppData) void capture(value) { data.mdPreviewV = .Some(value) }) }
+    fn MdPreviewV(self) webview.WebView { cells.Read(self.cell, fn(data writeAppData) webview.WebView { values.Must(data.mdPreviewV) }) }
+
+    fn MdPreviewVKept(self) Option<webview.WebView> { cells.Read(self.cell, fn(data writeAppData) Option<webview.WebView> { data.mdPreviewV }) }
+
+    fn SetMdPreviewV(self, value webview.WebView) void { self.cell.Edit(fn(&data writeAppData) void capture(value) { data.mdPreviewV = .Some(value) }) }
 
     fn MdPreviewStackS(self) sit.Stack { cells.Read(self.cell, fn(data writeAppData) sit.Stack { values.Must(data.mdPreviewStackS) }) }
+
+    fn MdPreviewStackSKept(self) Option<sit.Stack> { cells.Read(self.cell, fn(data writeAppData) Option<sit.Stack> { data.mdPreviewStackS }) }
 
     fn SetMdPreviewStackS(self, value sit.Stack) void { self.cell.Edit(fn(&data writeAppData) void capture(value) { data.mdPreviewStackS = .Some(value) }) }
 
     fn MdPreviewStackV(self) sit.Stack { cells.Read(self.cell, fn(data writeAppData) sit.Stack { values.Must(data.mdPreviewStackV) }) }
+
+    fn MdPreviewStackVKept(self) Option<sit.Stack> { cells.Read(self.cell, fn(data writeAppData) Option<sit.Stack> { data.mdPreviewStackV }) }
 
     fn SetMdPreviewStackV(self, value sit.Stack) void { self.cell.Edit(fn(&data writeAppData) void capture(value) { data.mdPreviewStackV = .Some(value) }) }
 
@@ -223,10 +237,6 @@ struct WriteApp implements cells.Handle<WriteApp> {
     fn StartGallery(self) WriteTemplateGallery { cells.Read(self.cell, fn(data writeAppData) WriteTemplateGallery { data.startGallery.Clone() }) }
 
     fn SetStartGallery(self, value WriteTemplateGallery) void { self.cell.Edit(fn(&data writeAppData) void capture(value) { data.startGallery = value.Clone() }) }
-
-    fn CollabBusId(self) u32 { cells.Read(self.cell, fn(data writeAppData) u32 { data.collabBusId }) }
-
-    fn SetCollabBusId(self, value u32) void { self.cell.Edit(fn(&data writeAppData) void capture(value) { data.collabBusId = value }) }
 
     fn RecentMenu(self) sit.Menu { cells.Read(self.cell, fn(data writeAppData) sit.Menu { values.Must(data.recentMenu) }) }
 
@@ -260,41 +270,34 @@ struct WriteApp implements cells.Handle<WriteApp> {
         return self.MainWindow().base().ToolBar()
     }
 
-    fn HandleLocalOptions(self, options appcore.VariantDict) i32 {
-        const fromTemplate = options.Contains("new-from-template")
-        const newDoc = options.Contains("new-document")
-        if !options.Contains("new-note") && !fromTemplate && !newDoc return -1
-        var failure Option<values.Fault> = .None
-        while true {
-            unported("app:65", "call GLib.Application.register")
-            break
-        }
-        match failure {
-            Some(e): {
-                return -1
-            }
-            None: {}
-        }
-        if self.base().Native.GetIsRemote() {
-            unported("app:70", "emission of GLib.Application.activate")
-            self.base().Native.ActivateAction("new-from-template" if fromTemplate else ("new" if newDoc else "new-markdown"), .None)
-            return 0
-        }
-        self.SetPendingNewNote(!fromTemplate && !newDoc)
-        self.SetPendingNewDocument(newDoc)
-        self.SetPendingTemplateGallery(fromTemplate)
-        return -1
+    /// Starts a new note, a new document or the choice of a template, as the command line asks.
+    fn Ask(self, note bool, document bool, template bool) void {
+        self.SetPendingNewNote(note)
+        self.SetPendingNewDocument(document)
+        self.SetPendingTemplateGallery(template)
+    }
+
+    /// Opens the first page of the application, or shows the window that is there.
+    fn Activate(self) void { self.ShowWindow() }
+
+    fn SelectionSeen(self) bool { cells.Read(self.cell, fn(data writeAppData) bool { data.selectionSeen }) }
+
+    fn SetSelectionSeen(self, value bool) void { self.cell.Edit(fn(&data writeAppData) void capture(value) { data.selectionSeen = value }) }
+
+    fn isMainWindow(self, window sit.Window) bool {
+        if self.MainWindow().IsNull() return false
+        window.AsWidget().Id() == self.MainWindow().base().Window.AsWidget().Id()
     }
 
     fn PresentExisting(self) bool {
-        const existing = WriteWindowOf(self.base().Native.GetActiveWindow())
-        if existing.IsNull() return false
-        existing.base().Present()
-        return true
+        const active = self.base().Native.GetActiveWindow() else { return false }
+        if !self.isMainWindow(active) return false
+        self.MainWindow().base().Present()
+        true
     }
 
     fn BuildWindow(self) void {
-        sit.IconThemeGetForDisplay(values.Must(sit.DisplayGetDefault())).AddResourcePath("/dev/sinty/write/icons")
+        discard self.Host().AddIcons("singularity-write/icons")
         self.SetupStyles()
         self.SetSettings(self.LoadSettings())
         self.BuildUi()
@@ -302,20 +305,6 @@ struct WriteApp implements cells.Handle<WriteApp> {
         discard self.Settings().OnChanged("md-color-scheme", fn(value1 String) void capture($owner) { discard owner.UpdateMdColorScheme() })
         const owner2 = self.Clone()
         discard self.MainWindow().base().Window.OnCloseRequest(fn() bool capture($owner2) { owner2.OnCloseRequest() })
-    }
-
-    fn DbusRegister(self, connection Unported_GLib_DBusConnection, objectPath String) Result<bool, values.Fault> {
-        if !unported("app:99", "call GLib.Application.dbus_register") return .Ok(false)
-        self.SetCollabBusId(unported("app:100", "call GLib.DBusConnection.register_object on GLib.DBusConnection"))
-        return .Ok(true)
-    }
-
-    fn DbusUnregister(self, connection Unported_GLib_DBusConnection, objectPath String) void {
-        if self.CollabBusId() != 0 {
-            unported("app:105", "call GLib.DBusConnection.unregister_object on GLib.DBusConnection")
-        }
-        self.SetCollabBusId(0)
-        unported("app:107", "call GLib.Application.dbus_unregister")
     }
 
     fn JoinCollab(self, session String, snapshot String, from String) void {
@@ -328,25 +317,6 @@ struct WriteApp implements cells.Handle<WriteApp> {
         self.Rich().JoinLiveCollab(session, snapshot)
         self.Rich().EmitToast(i18n.Fill1(i18n.TrIn("singularity-write", "You are writing with %s."), from))
         self.base().Release()
-    }
-
-    fn BuildPlan(self, request sinty.StartupRequest) sinty.StartupPlan {
-        const plan = unported("app:121", "NewStartupPlan wants kind StartupPlanKind")
-        plan.Version = "write-1"
-        if request.Kind == sinty.StartupRequestKind.Service {
-            unported("app:124", "call Singularity.Startup.Task.reaches on Singularity.Startup.Task")
-            return plan
-        }
-        unported("app:130", "call Singularity.Startup.Task.reaches on Singularity.Startup.Task")
-        return plan
-    }
-
-    fn HandleRequest(self, request sinty.StartupRequest) void {
-        if request.Kind == sinty.StartupRequestKind.Open {
-            self.OpenFiles(request.Files())
-        } else {
-            self.ShowWindow()
-        }
     }
 
     fn ShowWindow(self) void {
@@ -369,13 +339,14 @@ struct WriteApp implements cells.Handle<WriteApp> {
             if self.MainWindow().base().Window.IsActive() {
                 self.base().Native.ActivateAction("new-from-template", .None)
             } else {
-                const handler = values.NewVar<u64>(0, fn(value u64) u64 { value })
+                const waiting = values.NewVar<bool>(true, fn(value bool) bool { value })
                 const owner = self.Clone()
-                handler.Set(self.MainWindow().base().Window.OnNotify("is-active", fn() void capture($owner) {
+                discard self.MainWindow().base().Window.OnNotify("is-active", fn() void capture($owner, $waiting) {
+                    if !waiting.Get() || owner.MainWindow().IsNull() return
                     if !owner.MainWindow().base().Window.IsActive() return
-                    unported("app:166", "call GLib.Object.disconnect on Singularity.Widgets.Window")
+                    waiting.Set(false)
                     owner.base().Native.ActivateAction("new-from-template", .None)
-                }))
+                })
             }
         }
     }
@@ -399,7 +370,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
         const items = cells.NewList<platform.File>(fn(value platform.File) platform.File { value.Clone() }, fn(left platform.File, right platform.File) bool { false })
         items.Add(file.Clone())
         const files = items.Clone()
-        unported("app:186", "emission of GLib.Application.open")
+        self.OpenFiles(files)
     }
 
     fn PrepareMove(self) Result<bool, values.Fault> {
@@ -410,16 +381,8 @@ struct WriteApp implements cells.Handle<WriteApp> {
         .Ok(true)
     }
 
-    fn SaveModel(self) appcore.Variant {
-        return appcore.NewVariantDict(appcore.NoVariant()).End()
-    }
-
-    fn RestoreModel(self, model appcore.Variant) Result<bool, values.Fault> {
-        .Ok(true)
-    }
-
     fn WindowKind(self, w sit.Window) String {
-        return "write" if w.Same(self.MainWindow()) else ""
+        return "write" if self.isMainWindow(w) else ""
     }
 
     fn SaveWindow(self, w sit.Window) appcore.Variant {
@@ -582,20 +545,8 @@ struct WriteApp implements cells.Handle<WriteApp> {
     }
 
     fn LoadSettings(self) appcore.Settings {
-        const src = unported("app:311", "function GLib.SettingsSchemaSource.get_default")
-        if !src.IsNone() && !unported("app:312", "call GLib.SettingsSchemaSource.lookup on GLib.SettingsSchemaSource?").IsNone() return appcore.NewSettings("dev.sinty.write")
-        var failure Option<values.Fault> = .None
-        while true {
-            const exe = unported("app:315", "function GLib.FileUtils.read_link")
-            const dataDir = platform.FileForPath(exe).GetParent().GetChild("data")
-            if dataDir.GetChild("gschemas.compiled").QueryExists() {
-                const cs = unported("app:318", "new GLib.SettingsSchemaSource (GLib.SettingsSchemaSource.from_directory)")
-                const schema = unported("app:319", "call GLib.SettingsSchemaSource.lookup on GLib.SettingsSchemaSource")
-                if !schema.IsNone() return unported("app:321", "new GLib.Settings (GLib.Settings.full)")
-            }
-            break
-        }
-        return appcore.NewSettings("dev.sinty.write")
+        if sinty.AppSettings("dev.sinty.write").IsSome() return appcore.NewSettings("dev.sinty.write")
+        appcore.NoSettings()
     }
 
     fn Layout(self) String {
@@ -632,9 +583,9 @@ struct WriteApp implements cells.Handle<WriteApp> {
             next.Call()
             return
         }
-        const dlg = sinty.NewConfirmDialog(unported("app:354", "cast from Singularity.Apps.WriteApp to Sit.Application"), i18n.TrIn("singularity-write", "Save Changes?"), "dialog-warning-symbolic", i18n.TrIn("singularity-write", "The current document has unsaved changes."), i18n.TrIn("singularity-write", "Discard"), sinty.ConfirmActionStyle.Destructive)
+        const dlg = sinty.NewConfirmDialog(self.base().Native, i18n.TrIn("singularity-write", "Save Changes?"), "dialog-warning-symbolic", i18n.TrIn("singularity-write", "The current document has unsaved changes."), i18n.TrIn("singularity-write", "Discard"), sinty.ConfirmActionStyle.Destructive)
         dlg.SetSecondary(i18n.TrIn("singularity-write", "Save"), sinty.ConfirmActionStyle.Suggested)
-        dlg.Dialog.Window.SetTransientFor(self.MainWindow())
+        dlg.Dialog.Window.SetTransientFor(self.MainWindow().base().Window)
         const owner = self.Clone()
         const next3 = next.Clone()
         discard dlg.OnResponse(fn(r sinty.ConfirmResponse) void capture($owner, $next3) {
@@ -672,7 +623,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
     }
 
     fn BuildUi(self) void {
-        self.SetMainWindow(NewWriteWindow(unported("app:389", "cast from Singularity.Apps.WriteApp to Sit.Application")))
+        self.SetMainWindow(NewWriteWindow(self))
         self.SetRich(NewWriteRichEditor(self.MainWindow().base().Window, self.base().Native, self.Settings()))
         const owner = self.Clone()
         discard self.Rich().OnTitleChanged(fn() void capture($owner) { discard owner.UpdateTitle() })
@@ -715,7 +666,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
         nh = found2.Natural
         a = found2.MinimumBaseline
         b = found2.NaturalBaseline
-        values.PrintError(values.RepeatText(32, depth * 2) + unported("app:412", "call GLib.Type.name on GLib.Type") + " min=" + format.I32(mn) + " nat=" + format.I32(nt) + " alloc=" + format.I32(w.GetWidth()) + "x" + format.I32(w.GetHeight()) + " vmin=" + format.I32(mh) + " vnat=" + format.I32(nh) + " vis=" + format.Bool(w.GetMapped()) + "\n")
+        values.PrintError(values.RepeatText(32, depth * 2) + w.GetTypeName() + " min=" + format.I32(mn) + " nat=" + format.I32(nt) + " alloc=" + format.I32(w.GetWidth()) + "x" + format.I32(w.GetHeight()) + " vmin=" + format.I32(mh) + " vnat=" + format.I32(nh) + " vis=" + format.Bool(w.GetMapped()) + "\n")
         var c = w.GetFirstChild()
         while !c.IsNone() {
             self.DumpSizes(values.Must(c), depth + 1)
@@ -725,7 +676,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
 
     fn SetupDocActions(self) void {
         const linkState = sit.NewSimpleActionStateful("live-link", .None, appcore.VariantString("").Value())
-        self.base().AddAction(linkState)
+        self.base().Native.AddAction(linkState)
         const owner = self.Clone()
         discard self.Rich().OnLiveChanged(fn() void capture(linkState, $owner) {
             linkState.SetState(appcore.VariantString(owner.Rich().Live().Link() if !owner.Rich().Live().IsNull() else "").Value())
@@ -749,12 +700,12 @@ struct WriteApp implements cells.Handle<WriteApp> {
                 owner2.Rich().Run(name2, v)
             }
             discard values.Must(act).OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantFrom(value)) })
-            self.base().AddAction(act)
+            self.base().Native.AddAction(act)
         }
         const accels = values.GridOf<String>(cells.TextsOf(["app.doc-bold", "<Control>b", "app.doc-italic", "<Control>i", "app.doc-underline", "<Control>u", "app.doc-double-underline", "<Control><Shift>d", "app.doc-superscript", "<Control><Shift>plus", "app.doc-subscript", "<Control>equal", "app.doc-smallcaps", "<Control><Shift>k", "app.doc-allcaps", "<Control><Shift>a", "app.doc-grow-font", "<Control><Shift>greater", "app.doc-shrink-font", "<Control><Shift>less", "app.doc-clear-formatting", "<Control>space", "app.doc-font-dialog", "<Control>d", "app.doc-align::left", "<Control>l", "app.doc-align::center", "<Control>e", "app.doc-align::right", "<Control>r", "app.doc-align::justify", "<Control>j", "app.doc-line-spacing::1", "<Control>1", "app.doc-line-spacing::1.5", "<Control>5", "app.doc-line-spacing::2", "<Control>2", "app.doc-indent-more", "<Control>m", "app.doc-indent-less", "<Control><Shift>m", "app.doc-bullets", "<Control><Shift>l", "app.doc-style::Normal", "<Control><Shift>n", "app.doc-style::Heading1", "<Control><Alt>1", "app.doc-style::Heading2", "<Control><Alt>2", "app.doc-style::Heading3", "<Control><Alt>3", "app.doc-styles-pane", "<Control><Alt><Shift>s", "app.doc-change-case::toggle", "<Shift>F3", "app.doc-page-break", "<Control>Return", "app.doc-column-break", "<Control><Shift>Return", "app.doc-equation", "<Alt>equal", "app.doc-footnote", "<Control><Alt>f", "app.doc-endnote", "<Control><Alt>d", "app.doc-new-comment", "<Control><Alt>m", "app.doc-link", "<Control>k", "app.doc-index-entry", "<Alt><Shift>x", "app.doc-spelling", "F7", "app.doc-thesaurus", "<Shift>F7", "app.doc-word-count", "<Control><Shift>g", "app.doc-track-changes", "<Control><Shift>e", "app.doc-update-fields", "F9", "app.doc-marks", "<Control><Shift>asterisk", "app.doc-navigation", "<Control><Alt>n", "app.doc-zoom-in", "<Control>plus", "app.doc-zoom-out", "<Control>minus", "app.doc-zoom::100", "<Control>0", "app.doc-paste-text", "<Control><Shift>v", "app.doc-paste-special", "<Control><Alt>v", "app.doc-goto", "<Control>g", "app.doc-format-painter", "<Control><Shift>c", "app.doc-reveal-formatting", "<Shift>F1", "app.doc-view::outline", "<Control><Alt>o", "app.doc-view::print", "<Control><Alt>p", "app.doc-view::draft", "<Control><Alt>r", "app.doc-read-aloud", "<Control><Alt>space"]), 2)
         var i = 0
         while i < accels.Rows() {
-            self.base().SetAccelsForAction(accels.At(i, 0), [accels.At(i, 1)])
+            self.base().SetAccels(accels.At(i, 0), [accels.At(i, 1)])
             i += 1
         }
     }
@@ -894,44 +845,169 @@ struct WriteApp implements cells.Handle<WriteApp> {
         items10.Add(WriteAppSection(values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-write", "AutoCorrect Options…"), "app.doc-autocorrect", i18n.TrIn("singularity-write", "Update Fields"), "app.doc-update-fields"]), 2)))
         menu.AppendSubmenu(.Some(i18n.TrIn("singularity-write", "Tools")), WriteAppMenuOf(items10))
         self.base().SetMenubar(menu)
-        self.AddSimple("new", unported("app:925", "lambda for GLib.Func<GLib.SimpleAction>"))
-        self.AddSimple("new-markdown", unported("app:926", "lambda for GLib.Func<GLib.SimpleAction>"))
-        self.AddSimple("new-from-template", unported("app:927", "lambda for GLib.Func<GLib.SimpleAction>"))
-        self.AddSimple("save-as-template", unported("app:928", "lambda for GLib.Func<GLib.SimpleAction>"))
-        self.AddSimple("open", unported("app:929", "lambda for GLib.Func<GLib.SimpleAction>"))
+        const onNew = self.Clone()
+        self.AddSimple("new", fn() void capture($onNew) {
+            const next = onNew.Clone()
+            onNew.GuardUnsaved(NewDone(fn() void capture($next) { next.NewDocument() }))
+        })
+        const onNewMarkdown = self.Clone()
+        self.AddSimple("new-markdown", fn() void capture($onNewMarkdown) {
+            const next = onNewMarkdown.Clone()
+            onNewMarkdown.GuardUnsaved(NewDone(fn() void capture($next) { next.NewMarkdownNote() }))
+        })
+        const onNewFromTemplate = self.Clone()
+        self.AddSimple("new-from-template", fn() void capture($onNewFromTemplate) {
+            const next = onNewFromTemplate.Clone()
+            WriteTemplateDialogsChoose(onNewFromTemplate.base().Native, onNewFromTemplate.MainWindow().base().Window, NewChosen(fn(t WriteTemplate) void capture($next) { next.StartFromTemplate(t) }))
+        })
+        const onSaveAsTemplate = self.Clone()
+        self.AddSimple("save-as-template", fn() void capture($onSaveAsTemplate) {
+            onSaveAsTemplate.OnSaveAsTemplate()
+        })
+        const onOpen = self.Clone()
+        self.AddSimple("open", fn() void capture($onOpen) {
+            onOpen.OnOpen()
+        })
         const openRecent = sit.NewSimpleAction("open-recent", .Some("s"))
         const owner = self.Clone()
         const chosen = fn(v appcore.Variant) void capture($owner) {
             owner.DoOpen(platform.FileForUri(v.GetString()))
         }
         discard openRecent.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantFrom(value)) })
-        self.base().AddAction(openRecent)
-        self.AddSimple("save", unported("app:933", "lambda for GLib.Func<GLib.SimpleAction>"))
-        self.AddSimple("save-as", unported("app:934", "lambda for GLib.Func<GLib.SimpleAction>"))
-        self.AddSimple("open-online", unported("app:935", "lambda for GLib.Func<GLib.SimpleAction>"))
-        self.AddSimple("save-online", unported("app:936", "lambda for GLib.Func<GLib.SimpleAction>"))
+        self.base().Native.AddAction(openRecent)
+        const onSave = self.Clone()
+        self.AddSimple("save", fn() void capture($onSave) {
+            onSave.SaveCurrent(NoDone())
+        })
+        const onSaveAs = self.Clone()
+        self.AddSimple("save-as", fn() void capture($onSaveAs) {
+            onSaveAs.OnSaveAs(NoDone())
+        })
+        const onOpenOnline = self.Clone()
+        self.AddSimple("open-online", fn() void capture($onOpenOnline) {
+            const next = onOpenOnline.Clone()
+            CloudActionsOpen(onOpenOnline.MainWindow().base().Window, NewCloudFileFunc(fn(file platform.File) void capture($next) { next.DoOpen(file) }))
+        })
+        const onSaveOnline = self.Clone()
+        self.AddSimple("save-online", fn() void capture($onSaveOnline) {
+            onSaveOnline.OnSaveOnline()
+        })
         const exportAct = sit.NewSimpleAction("export", .Some("s"))
         const owner2 = self.Clone()
         const chosen2 = fn(v appcore.Variant) void capture($owner2) {
             owner2.ExportAs(FileFormatFromExtension("x." + v.GetString()))
         }
         discard exportAct.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen2) { chosen2(appcore.VariantFrom(value)) })
-        self.base().AddAction(exportAct)
-        self.AddSimple("print", unported("app:940", "lambda for GLib.Func<GLib.SimpleAction>"))
-        self.AddSimple("page-setup", unported("app:941", "lambda for GLib.Func<GLib.SimpleAction>"))
-        unported("app:945", "function Singularity.Share.add_action")
-        self.AddSimple("insert-equation", unported("app:949", "lambda for GLib.Func<GLib.SimpleAction>"))
-        self.AddSimple("close-document", unported("app:953", "lambda for GLib.Func<GLib.SimpleAction>"))
-        self.AddSimple("undo", unported("app:954", "lambda for GLib.Func<GLib.SimpleAction>"))
-        self.AddSimple("redo", unported("app:958", "lambda for GLib.Func<GLib.SimpleAction>"))
-        self.AddSimple("cut", unported("app:962", "lambda for GLib.Func<GLib.SimpleAction>"))
-        self.AddSimple("copy", unported("app:967", "lambda for GLib.Func<GLib.SimpleAction>"))
-        self.AddSimple("paste", unported("app:972", "lambda for GLib.Func<GLib.SimpleAction>"))
-        self.AddSimple("select-all", unported("app:977", "lambda for GLib.Func<GLib.SimpleAction>"))
-        self.AddSimple("find", unported("app:986", "lambda for GLib.Func<GLib.SimpleAction>"))
-        self.AddSimple("find-replace", unported("app:990", "lambda for GLib.Func<GLib.SimpleAction>"))
-        self.AddSimple("find-next", unported("app:994", "lambda for GLib.Func<GLib.SimpleAction>"))
-        self.AddSimple("find-previous", unported("app:999", "lambda for GLib.Func<GLib.SimpleAction>"))
+        self.base().Native.AddAction(exportAct)
+        const onPrint = self.Clone()
+        self.AddSimple("print", fn() void capture($onPrint) {
+            onPrint.OnPrint()
+        })
+        const onPageSetup = self.Clone()
+        self.AddSimple("page-setup", fn() void capture($onPageSetup) {
+            if onPageSetup.InRich() {
+                onPageSetup.Rich().Run("page-setup", appcore.NoVariant())
+            } else {
+                discard printing.PageSetup(.Some(onPageSetup.MainWindow().base().Window))
+            }
+        })
+        const shared = self.Clone()
+        self.AddSimple("share", fn() void capture($shared) {
+            const file = shared.Rich().File() if shared.InRich() else shared.CurrentFile()
+            if file.IsNull() return
+            var files = texts.NewList()
+            files.Append(cells.OrEmpty(file.GetPath()))
+            discard services.Share(shared.MainWindow().base().Window, services.ShareContentForFiles(files))
+        })
+        const onInsertEquation = self.Clone()
+        self.AddSimple("insert-equation", fn() void capture($onInsertEquation) {
+            if onInsertEquation.InRich() {
+                onInsertEquation.Rich().Run("equation", appcore.NoVariant())
+            } else {
+                onInsertEquation.InsertMdEquation()
+            }
+        })
+        const onCloseDocument = self.Clone()
+        self.AddSimple("close-document", fn() void capture($onCloseDocument) {
+            onCloseDocument.OnCloseDocument()
+        })
+        const onUndo = self.Clone()
+        self.AddSimple("undo", fn() void capture($onUndo) {
+            if onUndo.InRich() {
+                onUndo.Rich().Run("undo", appcore.NoVariant())
+            } else {
+                if onUndo.HasBuffer() && onUndo.MdBuffer().GetCanUndo() { onUndo.MdBuffer().Undo() }
+            }
+        })
+        const onRedo = self.Clone()
+        self.AddSimple("redo", fn() void capture($onRedo) {
+            if onRedo.InRich() {
+                onRedo.Rich().Run("redo", appcore.NoVariant())
+            } else {
+                if onRedo.HasBuffer() && onRedo.MdBuffer().GetCanRedo() { onRedo.MdBuffer().Redo() }
+            }
+        })
+        const onCut = self.Clone()
+        self.AddSimple("cut", fn() void capture($onCut) {
+            if onCut.FieldEdit("cut-clipboard") return
+            if onCut.InRich() {
+                onCut.Rich().Run("cut", appcore.NoVariant())
+            } else {
+                editText(onCut.ActiveView().AsWidget(), "cut-clipboard")
+            }
+        })
+        const onCopy = self.Clone()
+        self.AddSimple("copy", fn() void capture($onCopy) {
+            if onCopy.FieldEdit("copy-clipboard") return
+            if onCopy.InRich() {
+                onCopy.Rich().Run("copy", appcore.NoVariant())
+            } else {
+                editText(onCopy.ActiveView().AsWidget(), "copy-clipboard")
+            }
+        })
+        const onPaste = self.Clone()
+        self.AddSimple("paste", fn() void capture($onPaste) {
+            if onPaste.FieldEdit("paste-clipboard") return
+            if onPaste.InRich() {
+                onPaste.Rich().Run("paste", appcore.NoVariant())
+            } else {
+                editText(onPaste.ActiveView().AsWidget(), "paste-clipboard")
+            }
+        })
+        const onSelectAll = self.Clone()
+        self.AddSimple("select-all", fn() void capture($onSelectAll) {
+            if onSelectAll.FieldEdit("select-all") return
+            if onSelectAll.InRich() {
+                onSelectAll.Rich().Run("select-all", appcore.NoVariant())
+                return
+            }
+            editText(onSelectAll.ActiveView().AsWidget(), "select-all")
+            discard onSelectAll.ActiveView().GrabFocus()
+        })
+        const onFind = self.Clone()
+        self.AddSimple("find", fn() void capture($onFind) {
+            if onFind.InRich() {
+                onFind.Rich().Run("find", appcore.NoVariant())
+            } else {
+                onFind.FindBar().OpenFind()
+            }
+        })
+        const onFindReplace = self.Clone()
+        self.AddSimple("find-replace", fn() void capture($onFindReplace) {
+            if onFindReplace.InRich() {
+                onFindReplace.Rich().Run("find-replace", appcore.NoVariant())
+            } else {
+                onFindReplace.FindBar().OpenReplace()
+            }
+        })
+        const onFindNext = self.Clone()
+        self.AddSimple("find-next", fn() void capture($onFindNext) {
+            onFindNext.FindAgain(true)
+        })
+        const onFindPrevious = self.Clone()
+        self.AddSimple("find-previous", fn() void capture($onFindPrevious) {
+            onFindPrevious.FindAgain(false)
+        })
         const mdView = sit.NewSimpleActionStateful("md-view", .Some("s"), appcore.VariantString("S").Value())
         const owner3 = self.Clone()
         const chosen3 = fn(v appcore.Variant) void capture($owner3) {
@@ -940,14 +1016,14 @@ struct WriteApp implements cells.Handle<WriteApp> {
             }
         }
         discard mdView.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen3) { chosen3(appcore.VariantFrom(value)) })
-        self.base().AddAction(mdView)
+        self.base().Native.AddAction(mdView)
         const outline = sit.NewSimpleActionStateful("outline", .None, appcore.VariantBoolean(false).Value())
         const owner4 = self.Clone()
         const chosen4 = fn(parameter appcore.Variant) void capture($owner4) {
             owner4.ToggleSidebar()
         }
         discard outline.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen4) { chosen4(appcore.VariantFrom(value)) })
-        self.base().AddAction(outline)
+        self.base().Native.AddAction(outline)
         const fullscreenAct = sit.NewSimpleActionStateful("fullscreen", .None, appcore.VariantBoolean(false).Value())
         const owner5 = self.Clone()
         const chosen5 = fn(parameter appcore.Variant) void capture($owner5) {
@@ -958,42 +1034,32 @@ struct WriteApp implements cells.Handle<WriteApp> {
             }
         }
         discard fullscreenAct.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen5) { chosen5(appcore.VariantFrom(value)) })
-        self.base().AddAction(fullscreenAct)
+        self.base().Native.AddAction(fullscreenAct)
         const actSettings = sit.NewSimpleAction("settings", .None)
         const chosen6 = fn(parameter appcore.Variant) void {
-            var failure Option<values.Fault> = .None
-            while true {
-                const shell = unported("app:1022", "function GLib.Bus.get_proxy_sync")
-                unported("app:1024", "call Singularity.Shell.ShellService.open_app_settings on Singularity.Shell.ShellService?")
-                break
-            }
-            match failure {
-                Some(e): {
-                    values.Warn("Failed to open settings: " + e.Message)
-                }
-                None: {}
-            }
+            discard parameter
+            if !sinty.OpenAppSettings("dev.sinty.write") { values.Warn("Failed to open settings") }
         }
         discard actSettings.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen6) { chosen6(appcore.VariantFrom(value)) })
-        self.base().AddAction(actSettings)
-        self.base().SetAccelsForAction("app.new", ["<Control>n"])
-        self.base().SetAccelsForAction("app.new-from-template", ["<Control><Shift>t"])
-        self.base().SetAccelsForAction("app.open", ["<Control>o"])
-        self.base().SetAccelsForAction("app.save", ["<Control>s"])
-        self.base().SetAccelsForAction("app.save-as", ["<Control><Shift>s", "F12"])
-        self.base().SetAccelsForAction("app.print", ["<Control>p"])
-        self.base().SetAccelsForAction("app.undo", ["<Control>z"])
-        self.base().SetAccelsForAction("app.redo", ["<Control>y", "<Control><Shift>z"])
-        self.base().SetAccelsForAction("app.cut", ["<Control>x"])
-        self.base().SetAccelsForAction("app.copy", ["<Control>c"])
-        self.base().SetAccelsForAction("app.paste", ["<Control>v"])
-        self.base().SetAccelsForAction("app.select-all", ["<Control>a"])
-        self.base().SetAccelsForAction("app.find", ["<Control>f"])
-        self.base().SetAccelsForAction("app.find-replace", ["<Control>h"])
-        self.base().SetAccelsForAction("app.find-next", ["F3"])
-        self.base().SetAccelsForAction("app.fullscreen", ["F11"])
-        self.base().SetAccelsForAction("app.settings", ["<Control>comma"])
-        self.base().SetAccelsForAction("win.close", ["<Control>w"])
+        self.base().Native.AddAction(actSettings)
+        self.base().SetAccels("app.new", ["<Control>n"])
+        self.base().SetAccels("app.new-from-template", ["<Control><Shift>t"])
+        self.base().SetAccels("app.open", ["<Control>o"])
+        self.base().SetAccels("app.save", ["<Control>s"])
+        self.base().SetAccels("app.save-as", ["<Control><Shift>s", "F12"])
+        self.base().SetAccels("app.print", ["<Control>p"])
+        self.base().SetAccels("app.undo", ["<Control>z"])
+        self.base().SetAccels("app.redo", ["<Control>y", "<Control><Shift>z"])
+        self.base().SetAccels("app.cut", ["<Control>x"])
+        self.base().SetAccels("app.copy", ["<Control>c"])
+        self.base().SetAccels("app.paste", ["<Control>v"])
+        self.base().SetAccels("app.select-all", ["<Control>a"])
+        self.base().SetAccels("app.find", ["<Control>f"])
+        self.base().SetAccels("app.find-replace", ["<Control>h"])
+        self.base().SetAccels("app.find-next", ["F3"])
+        self.base().SetAccels("app.fullscreen", ["F11"])
+        self.base().SetAccels("app.settings", ["<Control>comma"])
+        self.base().SetAccels("win.close", ["<Control>w"])
         const owner6 = self.Clone()
         discard self.MainWindow().base().Window.OnNotify("fullscreened", fn() void capture($owner6) { discard owner6.SyncActions() })
         const owner7 = self.Clone()
@@ -1001,13 +1067,22 @@ struct WriteApp implements cells.Handle<WriteApp> {
         self.RefreshRecentMenu()
     }
 
-    fn AddSimple(self, name String, cb Unported_GLib_Func_GLib_SimpleAction_) void {
+    fn AddSimple(self, name String, $run fn() void) void {
         const act = sit.NewSimpleAction(name, .None)
-        const chosen = fn(parameter appcore.Variant) void {
-            unported("app:1057", "call through Singularity.Apps.WriteApp.add_simple.cb")
+        discard act.OnActivate(fn(_value Option<gvariant.Variant>) void capture($run) { run() })
+        self.base().Native.AddAction(act)
+    }
+
+    fn FindAgain(self, forward bool) void {
+        if self.InRich() {
+            self.Rich().Run("find", appcore.NoVariant())
+            return
         }
-        discard act.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantFrom(value)) })
-        self.base().AddAction(act)
+        if self.LastSearchQuery() != "" {
+            self.DoFind(self.LastSearchQuery(), forward)
+        } else {
+            self.FindBar().OpenFind()
+        }
     }
 
     fn RefreshRecentMenu(self) void {
@@ -1086,9 +1161,19 @@ struct WriteApp implements cells.Handle<WriteApp> {
     }
 
     fn WatchBuffer(self, buf sit.TextBuffer) void {
-        unported("app:1122", "signal GLib.Object.notify")
-        unported("app:1123", "signal GLib.Object.notify")
-        unported("app:1124", "signal GLib.Object.notify")
+        const owner = self.Clone()
+        discard buf.OnUndoStateChanged(fn() void capture($owner) { owner.SyncActions() })
+        const second = self.Clone()
+        discard buf.OnMarkSet(fn(_place sit.TextIter, _mark sit.TextMark) void capture($second) { second.selectionMoved() })
+        const third = self.Clone()
+        discard buf.OnChanged(fn() void capture($third) { third.selectionMoved() })
+    }
+
+    fn selectionMoved(self) void {
+        const any = sinty.TextSelection(self.MdBuffer()).Any
+        if any == self.SelectionSeen() return
+        self.SetSelectionSeen(any)
+        self.SyncActions()
     }
 
     fn NewMarkdownNote(self) void {
@@ -1318,7 +1403,14 @@ struct WriteApp implements cells.Handle<WriteApp> {
         const shareBtn = self.MainWindow().base().AddBubbleIcon("singularity-share-symbolic", i18n.TrIn("singularity-write", "Share"), fn() void capture($owner18) {
             owner18.base().Native.ActivateAction("share", .None)
         })
-        unported("app:1291", "call GLib.Object.bind_property on GLib.Action?")
+        match self.base().Native.LookupAction("share") {
+            Some(share): {
+                const shares = share.AsSimpleAction()
+                shareBtn.SetSensitive(shares.GetEnabled())
+                discard shares.OnEnabledNotify(fn() void capture(shares, shareBtn) { shareBtn.SetSensitive(shares.GetEnabled()) })
+            }
+            None: {}
+        }
         self.TrackBubble(shareBtn.AsWidget())
         self.SetWordCountLabel(self.MainWindow().base().AddBubbleLabel(i18n.TrIn("singularity-write", "0 words"), self.MainWindow().base().ForceSsd()))
         self.TrackBubble(self.WordCountLabel().AsWidget())
@@ -1762,7 +1854,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
         return sinty.NewSourceViewWithBuffer(self.MdBuffer()).View
     }
 
-    fn MakeMdPreviewStack(self, viewValue Unported_Sit_WebView) sit.Stack {
+    fn MakeMdPreviewStack(self, viewValue webview.WebView) sit.Stack {
         const empty = sinty.NewStatusPage("", "", "")
         empty.SetIconName("dev.sinty.write")
         empty.SetTitle(i18n.TrIn("singularity-write", "Nothing to Preview"))
@@ -1770,107 +1862,45 @@ struct WriteApp implements cells.Handle<WriteApp> {
         const stack = sit.NewStack()
         stack.SetHexpand(true)
         stack.SetVexpand(true)
-        discard stack.AddNamed(unported("app:1695", "widget from Sit.WebView"), "preview")
+        discard stack.AddNamed(viewValue.AsWidget(), "preview")
         discard stack.AddNamed(empty.Root, "empty")
         stack.SetVisibleChildName("empty")
         return stack
     }
 
-    fn MakeMdWebview(self) Unported_Sit_WebView {
-        const wv = unported("app:1702", "new Sit.WebView (Sit.WebView)")
-        unported("app:1703", "assignment to Sit.Widget.hexpand")
-        unported("app:1704", "assignment to Sit.Widget.vexpand")
+    fn MakeMdWebview(self) webview.WebView {
+        const wv = webview.NewWebView()
+        wv.Widget().SetHexpand(true)
+        wv.Widget().SetVexpand(true)
         return wv
     }
 
     fn UpdateMdColorScheme(self) void {
-        if self.MdBuffer().IsNull() return
+        if !self.HasBuffer() return
         var schemeId = self.Settings().GetString("md-color-scheme") if !self.Settings().IsNull() else "classic"
-        if schemeId == "" {
-            schemeId = "classic"
-        }
-        const sintyTheme = unported("app:1713", "function Singularity.Core.TerminalThemes.get_by_id")
-        if !sintyTheme.IsNone() {
-            const xml = unported("app:1715", "function Singularity.Core.TerminalThemes.get_source_scheme_xml")
-            if !false {
-                var failure Option<values.Fault> = .None
-                while true {
-                    const sm bool = 0
-                    unported("app:1719", "call GtkSource.StyleSchemeManager.append_search_path on GtkSource.StyleSchemeManager")
-                    const cacheDir = values.JoinPath([values.UserCacheDirectory(), "singularity", "schemes"])
-                    discard values.MakeDirectories(cacheDir)
-                    const schemePath = values.JoinPath([strings.Copy(cacheDir), schemeId + ".xml"])
-                    const done = values.WriteFile(schemePath, values.OctetsOfText(xml)) else fault {
-                        failure = .Some(fault)
-                        break
-                    }
-                    discard done
-                    const customDir = values.JoinPath([values.UserDataDirectory(), "gtksourceview-5", "styles"])
-                    discard values.MakeDirectories(customDir)
-                    unported("app:1729", "call GtkSource.StyleSchemeManager.force_rescan on GtkSource.StyleSchemeManager")
-                    const scheme = sinty.SourceStyleSchemeName(schemeId)
-                    if !scheme.IsNone() {
-                        self.SetMdScheme(cells.OrEmpty(scheme))
-                        return
-                    }
-                    break
-                }
-                match failure {
-                    Some(e): {
-                        values.Warn("WriteApp: failed to apply theme " + schemeId + ": " + e.Message)
-                    }
-                    None: {}
-                }
-            }
-        }
-        const sm bool = 0
-        var scheme = sinty.SourceStyleSchemeName(schemeId)
-        if scheme.IsNone() {
-            scheme = sinty.SourceStyleSchemeName("classic")
-        }
-        if !scheme.IsNone() {
-            self.SetMdScheme(cells.OrEmpty(scheme))
+        if schemeId == "" { schemeId = "classic" }
+        if sinty.SourceStyleSchemeById(schemeId).IsNone() { schemeId = "classic" }
+        match sinty.SourceStyleSchemeById(schemeId) {
+            Some(scheme): { self.SetMdScheme(scheme) }
+            None: {}
         }
     }
 
-    fn SetMdScheme(self, scheme String) void {
+    fn HasBuffer(self) bool { cells.Read(self.cell, fn(data writeAppData) bool { data.mdBuffer.IsSome() }) }
+
+    fn SetMdScheme(self, scheme sinty.SourceStyleScheme) void {
         const accent = sinty.CurrentAccentHex()
-        const id = "write-accent-" + unported("app:1749", "member GtkSource.StyleScheme.id of GtkSource.StyleScheme")
-        const dir = values.JoinPath([values.UserCacheDirectory(), "singularity", "schemes"])
+        const id = "write-accent-" + scheme.Id
         const xml = cells.NewWriter()
-        xml.Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<style-scheme id=\"" + id + "\" name=\"" + cells.EscapeMarkup(unported("app:1754", "member GtkSource.StyleScheme.name of GtkSource.StyleScheme")) + "\" parent-scheme=\"" + unported("app:1754", "member GtkSource.StyleScheme.id of GtkSource.StyleScheme") + "\" version=\"1.0\">\n")
-        for style in cells.TextsOf(["def:underlined", "def:link-text", "def:link-destination", "markdown:url", "markdown:link-text", "markdown:link-destination", "markdown:image-marker", "markdown:email-address"]).Items() {
+        xml.Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<style-scheme id=\"" + id + "\" name=\"" + cells.EscapeMarkup(scheme.Name) + "\" parent-scheme=\"" + scheme.Id + "\" version=\"1.0\">\n")
+        for style in ["def:underlined", "def:link-text", "def:link-destination", "markdown:url", "markdown:link-text", "markdown:link-destination", "markdown:image-marker", "markdown:email-address"] {
             xml.Append("  <style name=\"" + style + "\" foreground=\"" + accent + "\"/>\n")
         }
         xml.Append("</style-scheme>\n")
-        var failure Option<values.Fault> = .None
-        while true {
-            discard values.MakeDirectories(dir)
-            const done = values.WriteFile(values.JoinPath([strings.Copy(dir), id + ".xml"]), values.OctetsOfText(xml.Text())) else fault {
-                failure = .Some(fault)
-                break
-            }
-            discard done
-            const sm bool = 0
-            var known = false
-            for path in unported("app:1766", "call GtkSource.StyleSchemeManager.get_search_path on GtkSource.StyleSchemeManager").Items() {
-                if path == dir {
-                    known = true
-                }
-            }
-            if !known {
-                unported("app:1767", "call GtkSource.StyleSchemeManager.append_search_path on GtkSource.StyleSchemeManager")
-            }
-            unported("app:1768", "call GtkSource.StyleSchemeManager.force_rescan on GtkSource.StyleSchemeManager")
-            const derived = sinty.SourceStyleSchemeName(id)
-            sinty.SetSourceBufferStyleScheme(self.MdBuffer(), cells.OrEmpty(cells.CopyOption(derived) if !derived.IsNone() else .Some(strings.Copy(scheme))))
-            break
-        }
-        match failure {
-            Some(e): {
-                sinty.SetSourceBufferStyleScheme(self.MdBuffer(), cells.OrEmpty(.Some(strings.Copy(scheme))))
-            }
-            None: {}
+        if sinty.SourceStyleSchemeFromXml(xml.Text()).IsSome() {
+            sinty.SetSourceBufferStyleSchemeXml(self.MdBuffer(), xml.Text())
+        } else {
+            sinty.SetSourceBufferStyleScheme(self.MdBuffer(), scheme.Id)
         }
     }
 
@@ -1932,25 +1962,31 @@ struct WriteApp implements cells.Handle<WriteApp> {
     }
 
     fn UpdateMdPreview(self) void {
-        if self.MdPreviewS().IsNull() && self.MdPreviewV().IsNull() return
+        const beside = self.MdPreviewSKept()
+        const whole = self.MdPreviewVKept()
+        if beside.IsNone() && whole.IsNone() return
         const mdText = sit.TextBufferText(self.MdBuffer())
         const parser = NewParser()
-        const found = self.MdPreviewS()
-        const ink = unported("app:1824", "call Sit.Widget.get_color on Sit.WebView")
+        const shownPage = values.Must(beside) if beside.IsSome() else values.Must(whole)
+        const ink = shownPage.Widget().GetColor()
         const dark = 0.2126 * ink.Red + 0.7152 * ink.Green + 0.0722 * ink.Blue > 0.5
         const html = parser.ToFullHtml(mdText, sinty.CurrentAccentHex(), dark, 60 if self.MainWindow().base().FloatingBubbles() else 24)
         const shown = "empty" if cells.Strip(mdText) == "" else "preview"
-        if !self.MdPreviewStackS().IsNull() {
-            self.MdPreviewStackS().SetVisibleChildName(shown)
+        match self.MdPreviewStackSKept() {
+            Some(stack): { stack.SetVisibleChildName(shown) }
+            None: {}
         }
-        if !self.MdPreviewStackV().IsNull() {
-            self.MdPreviewStackV().SetVisibleChildName(shown)
+        match self.MdPreviewStackVKept() {
+            Some(stack): { stack.SetVisibleChildName(shown) }
+            None: {}
         }
-        if !self.MdPreviewS().IsNull() {
-            unported("app:1830", "call WebKit.WebView.load_html on WebKit.WebView")
+        match beside {
+            Some(page): { page.LoadHtml(html, .None) }
+            None: {}
         }
-        if !self.MdPreviewV().IsNull() {
-            unported("app:1831", "call WebKit.WebView.load_html on WebKit.WebView")
+        match whole {
+            Some(page): { page.LoadHtml(html, .None) }
+            None: {}
         }
     }
 
@@ -1962,7 +1998,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
     }
 
     fn UpdateWordCount(self) void {
-        if self.MdBuffer().IsNull() return
+        if !self.HasBuffer() return
         const txt = sit.TextBufferText(self.MdBuffer())
         var cnt = 0
         for w in values.SplitSet(txt, " \t\n\r").Items() {
@@ -1974,7 +2010,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
     }
 
     fn AddMdHeading(self) void {
-        if self.MdBuffer().IsNull() return
+        if !self.HasBuffer() return
         var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
         it = sit.TextBufferIterAtMark(self.MdBuffer(), self.MdBuffer().GetInsert())
         it = sit.TextIterSetLineOffset(it, 0)
@@ -2000,7 +2036,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
             self.OutlineBox().Remove(values.Must(self.OutlineBox().GetFirstChild()))
         }
         self.OutlineBox().Append(self.MdOutlineEmpty())
-        if self.MdBuffer().IsNull() return
+        if !self.HasBuffer() return
         const lines = cells.Split(sit.TextBufferText(self.MdBuffer()), "\n", 0)
         var lineNo = 0
         for raw in lines.Items() {
@@ -2079,17 +2115,13 @@ struct WriteApp implements cells.Handle<WriteApp> {
             if what == "select-all" {
                 values.Must(text).SelectRegion(0, -1)
             } else {
-                unported("app:1925", "function GLib.Signal.emit_by_name")
+                editText(values.Must(text).AsWidget(), what)
             }
             return true
         }
         const viewValue = values.Must(focus).AsTextView()
-        if viewValue.IsNone() || win.Same(self.MainWindow()) return false
-        if what == "select-all" {
-            unported("app:1930", "function GLib.Signal.emit_by_name")
-        } else {
-            unported("app:1931", "function GLib.Signal.emit_by_name")
-        }
+        if viewValue.IsNone() || self.isMainWindow(values.Must(win)) return false
+        editText(values.Must(viewValue).AsWidget(), what)
         return true
     }
 
@@ -2099,69 +2131,43 @@ struct WriteApp implements cells.Handle<WriteApp> {
     }
 
     fn DoFind(self, q String, fwd bool) void {
-        if q == "" || self.MdBuffer().IsNull() return
+        if q == "" || !self.HasBuffer() return
         const buf = self.MdBuffer()
-        const viewValue = self.ActiveView()
-        var start = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var ms = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var me = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        start = sit.TextBufferIterAtMark(buf, buf.GetInsert())
+        const shown = self.ActiveView()
+        const matches = findInText(sit.TextBufferText(buf), q)
+        const cursor = sit.TextBufferIterAtMark(buf, buf.GetInsert())
+        var found = -1
         if fwd {
-            const step = sit.TextIterForwardChar(start)
-            start = step.At
+            found = matchAfter(matches, sit.TextIterOffset(sit.TextIterForwardChar(cursor).At))
+            if found < 0 && matches.Size() > 0 { found = 0 }
         } else {
-            const step = sit.TextIterBackwardChar(start)
-            start = step.At
+            found = matchBefore(matches, sit.TextIterOffset(sit.TextIterBackwardChar(cursor).At))
+            if found < 0 && matches.Size() > 0 { found = matches.Size() - 2 }
         }
-        var found = false
-        const flags = unported("app:1949", "operator | on Sit.TextSearchFlags and Sit.TextSearchFlags")
-        if fwd {
-            found = unported("app:1951", "call Sit.TextIter.forward_search on Sit.TextIter")
-            if !found {
-                start = sit.TextBufferIterAtOffset(buf, 0)
-                found = unported("app:1954", "call Sit.TextIter.forward_search on Sit.TextIter")
-            }
-        } else {
-            found = unported("app:1957", "call Sit.TextIter.backward_search on Sit.TextIter")
-            if !found {
-                start = sit.TextBufferIterAtOffset(buf, -1)
-                found = unported("app:1960", "call Sit.TextIter.backward_search on Sit.TextIter")
-            }
-        }
-        if found {
-            sit.TextBufferSelectRange(buf, ms, me)
-            viewValue.ScrollToMark(buf.GetInsert(), 0.1, true, 0.0, 0.5)
+        if found >= 0 {
+            sit.TextBufferSelectRange(buf, sit.TextBufferIterAtOffset(buf, matches.At(found)), sit.TextBufferIterAtOffset(buf, matches.At(found + 1)))
+            shown.ScrollToMark(buf.GetInsert(), 0.1, true, 0.0, 0.5)
         }
         self.CountMatches(q)
     }
 
     fn CountMatches(self, q String) void {
-        if q == "" || self.MdBuffer().IsNull() {
+        if q == "" || !self.HasBuffer() {
             self.FindBar().SetMatchInfo(0, 0)
             return
         }
         const buf = self.MdBuffer()
-        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var ms = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var me = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var cursor = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        it = sit.TextBufferIterAtOffset(buf, 0)
-        cursor = sit.TextBufferIterAtMark(buf, buf.GetInsert())
-        var total = 0
+        const matches = findInText(sit.TextBufferText(buf), q)
+        const cursor = sit.TextIterOffset(sit.TextBufferIterAtMark(buf, buf.GetInsert()))
         var cur = 0
-        const flags = unported("app:1980", "operator | on Sit.TextSearchFlags and Sit.TextSearchFlags")
-        while unported("app:1981", "call Sit.TextIter.forward_search on Sit.TextIter") {
-            total += 1
-            if sit.TextIterCompare(ms, cursor) <= 0 {
-                cur = total
-            }
-            it = me
+        for at in range(0, matches.Size() / 2, 1) {
+            if matches.At(at * 2) <= cursor { cur = at + 1 }
         }
-        self.FindBar().SetMatchInfo(cur, total)
+        self.FindBar().SetMatchInfo(cur, matches.Size() / 2)
     }
 
     fn DoReplaceOne(self, q String, rep String) void {
-        if self.MdBuffer().IsNull() return
+        if !self.HasBuffer() return
         const buf = self.MdBuffer()
         var s = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
         var e = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
@@ -2187,31 +2193,18 @@ struct WriteApp implements cells.Handle<WriteApp> {
     }
 
     fn DoReplaceAll(self, q String, rep String) void {
-        if q == "" || self.MdBuffer().IsNull() return
+        if q == "" || !self.HasBuffer() return
         const buf = self.MdBuffer()
-        var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var ms = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        var me = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
-        it = sit.TextBufferIterAtOffset(buf, 0)
-        const flags = unported("app:2010", "operator | on Sit.TextSearchFlags and Sit.TextSearchFlags")
-        var cnt = 0
+        const matches = findInText(sit.TextBufferText(buf), q)
         buf.BeginUserAction()
-        while unported("app:2013", "call Sit.TextIter.forward_search on Sit.TextIter") {
-            const offset = sit.TextIterOffset(ms)
-            sit.TextBufferDeleteRange(buf, ms, me)
-            ms = sit.TextBufferIterAtOffset(buf, offset)
-            me = sit.TextBufferIterAtOffset(buf, offset)
-            const offset2 = sit.TextIterOffset(ms)
-            const inserted = rep
-            sit.TextBufferInsertAt(buf, ms, inserted)
-            ms = sit.TextBufferIterAtOffset(buf, offset2 + cells.CharCount(inserted))
-            it = ms
-            const step = sinty.TextIterMoved(it, cells.CharCount(rep))
-            it = step.At
-            cnt += 1
+        var at = matches.Size() - 2
+        while at >= 0 {
+            sit.TextBufferDeleteRange(buf, sit.TextBufferIterAtOffset(buf, matches.At(at)), sit.TextBufferIterAtOffset(buf, matches.At(at + 1)))
+            sit.TextBufferInsertAt(buf, sit.TextBufferIterAtOffset(buf, matches.At(at)), rep)
+            at -= 2
         }
         buf.EndUserAction()
-        self.FindBar().SetMatchInfo(cnt, 0)
+        self.FindBar().SetMatchInfo(matches.Size() / 2, 0)
     }
 
     fn UpdateTitle(self) void {
@@ -2269,8 +2262,8 @@ struct WriteApp implements cells.Handle<WriteApp> {
         self.Rich().Nav().Refresh()
         self.UpdateTitle()
         if self.Rich().HasDocumentScripts() {
-            const dlg = sinty.NewConfirmDialog(unported("app:2066", "cast from Singularity.Apps.WriteApp to Sit.Application"), i18n.TrIn("singularity-write", "Enable Scripts?"), "dialog-warning-symbolic", i18n.TrIn("singularity-write", "This document contains scripts that can change it when it is opened, saved or printed. Enable them only if you trust where the document comes from."), i18n.TrIn("singularity-write", "Enable Scripts"), sinty.ConfirmActionStyle.Suggested)
-            dlg.Dialog.Window.SetTransientFor(self.MainWindow())
+            const dlg = sinty.NewConfirmDialog(self.base().Native, i18n.TrIn("singularity-write", "Enable Scripts?"), "dialog-warning-symbolic", i18n.TrIn("singularity-write", "This document contains scripts that can change it when it is opened, saved or printed. Enable them only if you trust where the document comes from."), i18n.TrIn("singularity-write", "Enable Scripts"), sinty.ConfirmActionStyle.Suggested)
+            dlg.Dialog.Window.SetTransientFor(self.MainWindow().base().Window)
             const owner2 = self.Clone()
             discard dlg.OnResponse(fn(r sinty.ConfirmResponse) void capture($owner2) {
                 if !r.Same(sinty.ConfirmResponse.Primary) return
@@ -2287,7 +2280,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
     }
 
     fn AgentNew(self) WriteRichEditor {
-        unported("app:2085", "emission of GLib.Application.activate")
+        self.Activate()
         self.NewDocument()
         return self.Rich()
     }
@@ -2317,7 +2310,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
         self.SetDocumentsFolder(fd)
         fd.SetTitle(i18n.TrIn("singularity-write", "Open Document"))
         const flist = sinty.NewFileFilters()
-        flist.Append(WriteFilesAllDocuments())
+        flist.Add(WriteFilesAllDocuments())
         const items = cells.NewList<FileFormat>(fn(value FileFormat) FileFormat { value }, fn(left FileFormat, right FileFormat) bool { left == right })
         items.Add(FileFormat.Docx)
         items.Add(FileFormat.Odt)
@@ -2328,15 +2321,17 @@ struct WriteApp implements cells.Handle<WriteApp> {
         items.Add(FileFormat.Markdown)
         items.Add(FileFormat.Text)
         for f in items.Items() {
-            flist.Append(WriteFilesFilterFor(f))
+            flist.Add(WriteFilesFilterFor(f))
         }
-        fd.SetFilters(flist)
+        flist.Apply(fd)
         const owner = self.Clone()
         fibers.Start(fn() void capture(fd, $owner) {
-            const outcome = fd.Open(.Some(owner.MainWindow()), .None)
             var failure Option<values.Fault> = .None
             while true {
-                const file = outcome
+                const file = appcore.ChooseOpen(.Some(owner.MainWindow().base().Window), fd) else fault {
+                    failure = .Some(fault)
+                    break
+                }
                 if !file.IsNull() {
                     owner.DoOpen(file)
                 }
@@ -2378,9 +2373,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
         }
         const fmt = FormatsSniff(data, cells.OrEmpty(file.GetBasename()))
         if fmt == FileFormat.Pdf {
-            fibers.Start(fn() void {
-                unported("app:2144", "function GLib.AppInfo.launch_default_for_uri_async")
-            })
+            appcore.LaunchUri(file.GetUri())
             return
         }
         if fmt == FileFormat.Markdown || fmt == FileFormat.Text {
@@ -2570,8 +2563,8 @@ struct WriteApp implements cells.Handle<WriteApp> {
         const def = values.NewVar<FileFormat>(FileFormat.Docx, fn(value FileFormat) FileFormat { value })
         if self.InMarkdown() {
             def.Set(FileFormat.Markdown)
-            flist.Append(WriteFilesFilterFor(FileFormat.Markdown))
-            flist.Append(WriteFilesFilterFor(FileFormat.Text))
+            flist.Add(WriteFilesFilterFor(FileFormat.Markdown))
+            flist.Add(WriteFilesFilterFor(FileFormat.Text))
         } else {
             def.Set(FileFormat.Dotx if template else (self.Rich().Format() if self.Rich().Format().Writable() && self.Rich().Format().Rich() else self.DefaultFormat()))
             var chosen cells.List<FileFormat> = cells.NullList<FileFormat>()
@@ -2595,29 +2588,32 @@ struct WriteApp implements cells.Handle<WriteApp> {
             }
             const kinds = chosen.Clone()
             for k in kinds.Items() {
-                flist.Append(WriteFilesFilterFor(k))
+                flist.Add(WriteFilesFilterFor(k))
             }
         }
-        fd.SetFilters(flist)
-        fd.SetDefaultFilter(unported("app:2289", "cast from #sit.ModelItem? to Sit.FileFilter"))
-        var i u32 = 0
-        while i < flist.GetNItems() {
-            const ff = unported("app:2291", "cast from #sit.ModelItem? to Sit.FileFilter")
-            if ff.GetName() == WriteFilesFormatFilterName(def.Get()) {
-                fd.SetDefaultFilter(ff)
+        flist.Apply(fd)
+        match fd.GetFilters() {
+            Some(offered): {
+                for at in range(0, offered.Len()) {
+                    const one = offered.At(at, fn(value sit.FileFilter) sit.FileFilter { value }) else { break }
+                    if at == 0 || one.GetName() == WriteFilesFormatFilterName(def.Get()) { fd.SetDefaultFilter(one) }
+                }
             }
-            i = values.AddU32(i, 1)
+            None: {}
         }
         fd.SetInitialName(self.BaseName() + "." + def.Get().Extension())
         const owner = self.Clone()
         const after2 = after.Clone()
         const def2 = def.Clone()
         fibers.Start(fn() void capture(fd, $owner, $after2, $def2, template) {
-            const outcome = fd.Save(.Some(owner.MainWindow()), .None)
             var file = platform.NoFile()
             var failure Option<values.Fault> = .None
             while true {
-                file = outcome
+                const answer = appcore.ChooseSave(.Some(owner.MainWindow().base().Window), fd) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                file = answer.Clone()
                 break
             }
             match failure {
@@ -2764,18 +2760,21 @@ struct WriteApp implements cells.Handle<WriteApp> {
         const ff = sit.NewFileFilter()
         ff.SetName(fmt.Label() + " (." + fmt.Extension() + ")")
         ff.AddSuffix(fmt.Extension())
-        flist.Append(ff)
-        fd.SetFilters(flist)
+        flist.Add(ff)
+        flist.Apply(fd)
         fd.SetDefaultFilter(ff)
         fd.SetInitialName(self.BaseName() + "." + fmt.Extension())
         const owner = self.Clone()
         const doc2 = doc.Clone()
         fibers.Start(fn() void capture(fd, $owner, fmt, $doc2) {
-            const outcome = fd.Save(.Some(owner.MainWindow()), .None)
             var file = platform.NoFile()
             var failure Option<values.Fault> = .None
             while true {
-                file = outcome
+                const answer = appcore.ChooseSave(.Some(owner.MainWindow().base().Window), fd) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                file = answer.Clone()
                 break
             }
             match failure {
@@ -2848,12 +2847,10 @@ struct WriteApp implements cells.Handle<WriteApp> {
                     sel.Body().Add(b)
                 }
                 src.SetSelectionDoc(sel.Clone())
-                unported("app:2427", "assignment to Singularity.Print.PageSource.has_selection")
+                src.base().SetHasSelection(true)
             }
         }
-        fibers.Start(fn() void {
-            unported("app:2430", "function Singularity.Print.run_source")
-        })
+        discard printing.RunSource(.Some(self.MainWindow().base().Window), src.base(), printing.NewJobOptions())
     }
 
     fn SetupStyles(self) void {
@@ -2896,7 +2893,7 @@ fn writeAppFields() writeAppData {
         pendingTemplateGallery = false
         suggestedName = .None
         startGallery = NoWriteTemplateGallery()
-        collabBusId = 0
+        selectionSeen = false
         recentMenu = .Some(sit.NewMenu())
         docBubbles = cells.NewList<sit.WidgetRef>(fn(value sit.WidgetRef) sit.WidgetRef { value }, fn(left sit.WidgetRef, right sit.WidgetRef) bool { false })
         outlineBubble = .None
@@ -2907,20 +2904,20 @@ fn writeAppFields() writeAppData {
     }
 }
 
-fn freshWriteApp() WriteApp {
-    const base = unported("app.vala", "base widget Singularity.Application")
-    WriteApp { native = .Some(base) cell = cells.NewCell(writeAppFields()) }
+fn freshWriteApp(host sinty.AppHost) WriteApp { WriteApp { native = .Some(host) cell = cells.NewCell(writeAppFields()) } }
+
+fn NewWriteApp(host sinty.AppHost) WriteApp {
+    const made = freshWriteApp(host)
+    WriteIntentsInstall(made)
+    made
 }
 
-fn NewWriteApp() WriteApp {
-    const made = freshWriteApp()
-    unported("app:49", "property application_id")
-    made.base().Native.SetFlags(unported("app:50", "enum value GLib.ApplicationFlags.HANDLES_OPEN"))
-    WriteIntentsInstall(made)
-    unported("app:52", "call GLib.Application.add_main_option")
-    unported("app:54", "call GLib.Application.add_main_option")
-    unported("app:56", "call GLib.Application.add_main_option")
-    made
+/// Runs an editing command on the text of a field.
+fn editText(target sit.WidgetRef, what String) void {
+    if what == "cut-clipboard" { discard target.ActivateActionVariant("clipboard.cut", .None) }
+    if what == "copy-clipboard" { discard target.ActivateActionVariant("clipboard.copy", .None) }
+    if what == "paste-clipboard" { discard target.ActivateActionVariant("clipboard.paste", .None) }
+    if what == "select-all" { discard target.ActivateActionVariant("selection.select-all", .None) }
 }
 
 fn WriteAppWriteCss() String { "\n.write-sidebar-actions button:checked {\n    background-color: alpha(@accent_color, 0.18);\n    color: @accent_color;\n}\npopover.context-menu.write-menu .menu-row.checked {\n    font-weight: 600;\n}\npopover.context-menu.write-menu button.write-swatch {\n    min-width: 0;\n    min-height: 0;\n    padding: 2px;\n    border-radius: 999px;\n}\npopover.context-menu.write-menu searchentry {\n    min-height: 30px;\n}\n.write-ruler {\n    border-bottom: 1px solid alpha(currentColor, 0.08);\n    min-height: 24px;\n}\n.write-docview {\n    background-color: @surface_mid;\n}\n.write-statusbar {\n    border-top: 1px solid alpha(currentColor, 0.08);\n    padding: 2px 10px;\n    min-height: 26px;\n}\n.write-statusbar button {\n    min-height: 22px;\n    padding: 0 6px;\n}\n.write-sidebar-actions {\n    border-top: 1px solid alpha(currentColor, 0.08);\n    padding: 6px 10px;\n}\n.write-nav-sidebar .write-outline label {\n    padding: 0;\n}\n.write-pane {\n    background-color: @surface_bg;\n    border-left: 1px solid alpha(@text_color, 0.07);\n    border-right: 1px solid alpha(@text_color, 0.07);\n}\n.write-comment-card {\n    border-radius: 8px;\n    padding: 8px 10px;\n    margin: 4px 8px;\n    background-color: alpha(@text_color, 0.04);\n    border-left: 3px solid #e0b020;\n}\n.write-comment-card.active {\n    background-color: alpha(#e0b020, 0.14);\n}\n.write-comment-card.resolved {\n    opacity: 0.6;\n}\n.write-comment-text {\n    font-size: 0.95em;\n}\n.write-comment-editor {\n    border-radius: 6px;\n    padding: 6px;\n}\n.write-page-thumb {\n    border-radius: 2px;\n    box-shadow: 0 0 0 1px alpha(@shadow_color, 0.25), 0 1px 4px alpha(@shadow_color, 0.3);\n    background-color: white;\n}\n.write-check-context {\n    font-style: italic;\n    padding: 6px 8px;\n    border-radius: 6px;\n    background-color: alpha(@text_color, 0.05);\n}\nbutton.write-symbol {\n    min-width: 34px;\n    min-height: 34px;\n    font-size: 1.3em;\n    padding: 0;\n}\n.write-chart-data, .write-props-custom {\n    border-radius: 6px;\n    padding: 6px;\n    background-color: alpha(@text_color, 0.05);\n}\n.write-find-bar {\n    background-color: transparent;\n}\n.write-find-bar-inner {\n    background-color: @surface_bg;\n    border-top: 1px solid alpha(@text_color, 0.08);\n    padding: 2px 0;\n}\n.write-outline-list button.write-outline-row {\n    border-radius: 8px;\n    padding: 6px 10px;\n}\n.write-outline-list button.write-outline-row:hover {\n    background-color: alpha(@text_color, 0.08);\n    color: @fg_color;\n}\n.write-outline-h1 { font-weight: 700; }\n.write-outline-h2 { font-weight: 600; }\n.write-outline-h3 { font-weight: 500; }\n.write-outline-h4 { font-weight: 400; }\n.write-recent-list {\n    border-radius: 10px;\n    border: 1px solid alpha(@borders, 0.4);\n}\n.write-recent-row {\n    border-radius: 0;\n    background-color: transparent;\n    transition: background-color 0.1s ease;\n}\n.write-recent-row:hover {\n    background-color: alpha(@accent_color, 0.08);\n}\n.write-recent-row + .write-recent-row {\n    border-top: 1px solid alpha(@borders, 0.3);\n}\n.write-template-card {\n    padding: 6px;\n    border-radius: 12px;\n}\n.write-template-thumb {\n    border-radius: 6px;\n    background-color: @card_bg_color;\n    box-shadow: 0 0 0 1px alpha(@borders, 0.7), 0 1px 4px alpha(@shadow_color, 0.25);\n}\n" }

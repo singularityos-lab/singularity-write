@@ -266,27 +266,47 @@ fn writeIntentsFormat(app WriteApp, args jsondoc.Object) Result<jsondoc.Node, va
     const value = WriteIntentsText(args, "value")
     r.Ed().Checkpoint("Format", false)
     for it in p.Inlines().Items() {
-        if !writeIntentsFormat(it.Props(), what, on, value) return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "unknown format \"" + what + "\""))
+        if !writeIntentsApply(it.Props(), what, on, value) return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "unknown format \"" + what + "\""))
     }
     p.base.Touch()
     WriteIntentsCommit(r)
     .Ok(WriteIntentsVerified(WriteIntentsParaNode(r.Doc(), p, index), p.Inlines().Size() > 0))
 }
 
-fn writeIntentsFormat(props CharProps, what String, on bool, value String) bool {
-    var known = true
-    match what {
-        "bold": { props.SetBold(TriOf(on)) }
-        "italic": { props.SetItalic(TriOf(on)) }
-        "underline": { props.SetUnderline(Underline.Single if on else Underline.None) }
-        "strike": { props.SetStrike(TriOf(on)) }
-        "color": { props.SetColor(.Some(strings.Copy(value))) }
-        "highlight": { props.SetHighlight(.Some(strings.Copy(value))) }
-        "size": { props.SetSize(values.ParseReal(value)) }
-        "font": { props.SetFont(.Some(strings.Copy(value))) }
-        _: { known = false }
+fn writeIntentsApply(props CharProps, what String, on bool, value String) bool {
+    if what == "bold" {
+        props.SetBold(TriOf(on))
+        return true
     }
-    known
+    if what == "italic" {
+        props.SetItalic(TriOf(on))
+        return true
+    }
+    if what == "underline" {
+        props.SetUnderline(Underline.Single if on else Underline.None)
+        return true
+    }
+    if what == "strike" {
+        props.SetStrike(TriOf(on))
+        return true
+    }
+    if what == "color" {
+        props.SetColor(.Some(strings.Copy(value)))
+        return true
+    }
+    if what == "highlight" {
+        props.SetHighlight(.Some(strings.Copy(value)))
+        return true
+    }
+    if what == "size" {
+        props.SetSize(values.ParseReal(value))
+        return true
+    }
+    if what == "font" {
+        props.SetFont(.Some(strings.Copy(value)))
+        return true
+    }
+    false
 }
 
 fn writeIntentsSetText(app WriteApp, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {

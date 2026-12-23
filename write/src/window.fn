@@ -46,14 +46,20 @@ fn writeWindowFields() writeWindowData {
     }
 }
 
-fn freshWriteWindow() WriteWindow {
-    const base = sinty.NoAppWindow()
+fn freshWriteWindow(app WriteApp) WriteWindow {
+    const base = app.Host().NewWindow(i18n.TrIn("singularity-write", "Write"), 1140, 860)
     WriteWindow { native = .Some(base) cell = cells.NewCell(writeWindowFields()) }
 }
 
-fn NewWriteWindow(app sit.Application) WriteWindow {
-    const made = freshWriteWindow()
-    made.base().Window.SetApplication(app)
+fn NewWriteWindow(app WriteApp) WriteWindow {
+    const made = freshWriteWindow(app)
+    const root = sit.NewBox(.Vertical, 0)
+    const across = sit.NewBox(.Horizontal, 0)
+    across.SetHexpand(true)
+    across.SetVexpand(true)
+    root.Append(across)
+    made.SetRoot(root)
+    made.SetContentHbox(across)
     made.base().SetTitle(i18n.TrIn("singularity-write", "Write"))
     made.base().Window.SetDefaultSize(1140, 860)
     const closeAct = sit.NewSimpleAction("close", .None)

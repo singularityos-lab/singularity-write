@@ -1,21 +1,126 @@
 package write
 
+import sinty
+import sinty.appcore
 import sinty.cells
+import sinty.i18n
+import sinty.platform
 import sinty.values
+import sit
+import texts
 
-fn Main(args cells.List<String>) i32 {
-    values.UseLocale()
-    var localeDir = "/usr/share/locale"
-    var failure Option<values.Fault> = .None
-    while true {
-        const exe = unported("main:12", "function GLib.FileUtils.read_link")
-        localeDir = values.JoinPath([values.DirectoryName(values.DirectoryName(exe)), "share", "locale"])
-        break
+/// The state that the application host serves.
+struct writeState implements sinty.AppState<writeState> {
+    app WriteApp
+    search WriteSearchProvider
+
+    fn Startup(&self, _host sinty.AppHost) void { exportWriteCollab(self.app) }
+
+    fn CommandLine(&self, arguments texts.List, directory String) Option<sinty.StartupRequest> {
+        const parsed = writeOptions().Parse(arguments) else problem {
+            values.PrintError(problem + "\n")
+            return .None
+        }
+        const template = parsed.Has("new-from-template")
+        const document = parsed.Has("new-document")
+        if template || document || parsed.Has("new-note") {
+            if self.app.base().Native.GetActiveWindow().IsSome() {
+                self.app.Activate()
+                self.app.base().Native.ActivateAction("new-from-template" if template else ("new" if document else "new-markdown"), .None)
+                return .None
+            }
+            self.app.Ask(!template && !document, document, template)
+        }
+        var files = texts.NewList()
+        files.Append("singularity-write")
+        files.Append("--")
+        for i in range(0, parsed.Rest.Len(), 1) { files.Append(parsed.Rest.At(i)) }
+        sinty.CommandLineRequest(files, directory)
     }
-    unported("main:15", "function GLib.Intl.bindtextdomain")
-    unported("main:16", "function GLib.Intl.bind_textdomain_codeset")
-    unported("main:17", "function GLib.Intl.textdomain")
-    const app = NewWriteApp()
-    unported("main:20", "call Singularity.SearchProviderService.export on Singularity.SearchProviderService")
-    return app.base().Native.Run(args.Clone())
+
+    fn BuildPlan(&self, $request sinty.StartupRequest) sinty.StartupPlan<writeState> {
+        if sinty.IsServiceRequest(request) return sinty.ServicePlan<writeState>("write-1")
+        var plan = sinty.NewStartupPlan<writeState>(.Structured)
+        plan.Version = "write-1"
+        const opening = sinty.IsOpenRequest(request)
+        const files = writeFiles(request)
+        plan.Add($sinty.MainTask<writeState>("window", .Shell, fn(&state writeState, context sinty.StartupContext) Result<void, sinty.StartupError> capture(opening, $files) {
+            if opening { state.app.OpenFiles(files) } else { state.app.ShowWindow() }
+            context.SetWindow(.Some(state.app.MainWindow().base().Window))
+            .Ok
+        }).Reaches(.ShellReady).Reaches(.ContentReady).Reaches(.Interactive))
+        plan
+    }
+
+    fn HandleRequest(&self, $request sinty.StartupRequest) void {
+        if sinty.IsOpenRequest(request) {
+            self.app.OpenFiles(writeFiles(request))
+        } else {
+            self.app.ShowWindow()
+        }
+    }
+
+    fn HasSearch(self) bool { true }
+
+    fn Search(&self, call sinty.SearchCall) void { self.search.Answer(call) }
+
+    fn SaveModel(&self) sinty.Variant { sinty.NewVariantBuilder("a{sv}").End() }
+
+    fn RestoreModel(&self, _model sinty.Variant) Result<void, sinty.MigrationError> { .Ok }
+
+    fn PrepareMove(&self) Result<void, sinty.MigrationError> {
+        match self.app.PrepareMove() {
+            Ok(_): .Ok
+            Err(fault): .Err(sinty.MigrationError { Failure = .Unsupported Message = fault.Message })
+        }
+    }
+
+    fn WindowKind(&self, window sit.Window) String { self.app.WindowKind(window) }
+
+    fn SaveWindow(&self, window sit.Window) sinty.Variant { appcore.SintyVariant(self.app.SaveWindow(window)) }
+
+    fn MigrationFiles(&self) texts.List {
+        var all = texts.NewList()
+        for f in self.app.Files().Items() { all.Append(f) }
+        all
+    }
+
+    fn RebuildWindow(&self, kind String, data sinty.Variant) Option<sit.Window> {
+        match self.app.RebuildWindow(kind, appcore.VariantFromSinty(data)) {
+            Ok(window): window
+            Err(fault): {
+                values.Warn("write: " + fault.Message)
+                .None
+            }
+        }
+    }
+}
+
+fn writeFiles(request sinty.StartupRequest) cells.List<platform.File> {
+    const files = cells.Handles<platform.File>()
+    const uris = request.Files()
+    for i in range(0, uris.Len(), 1) { files.Add(platform.FileForUri(uris.At(i))) }
+    files
+}
+
+fn writeOptions() sinty.AppOptions {
+    var options = sinty.NewAppOptions("singularity-write")
+    options.Add("new-note", "", i18n.TrIn("singularity-write", "Start a new Markdown note"), "")
+    options.Add("new-document", "", i18n.TrIn("singularity-write", "Start a new document"), "")
+    options.Add("new-from-template", "", i18n.TrIn("singularity-write", "Choose a template for a new document"), "")
+    options
+}
+
+/// Runs the application.
+fn RunWrite(args [String]) i32 {
+    cells.UseThreads()
+    i18n.SetLocale("singularity-write", i18n.ProgramLocaleDirectory())
+    match writeOptions().Settle(args) {
+        Some(status): { return status }
+        None: {}
+    }
+    sinty.RunApp<writeState>("dev.sinty.write", "singularity-write", "Write", true, args, fn(host sinty.AppHost) writeState {
+        const app = NewWriteApp(host)
+        writeState { app = app search = NewWriteSearchProvider(app) }
+    })
 }

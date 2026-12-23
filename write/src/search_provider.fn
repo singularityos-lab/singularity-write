@@ -36,12 +36,11 @@ struct WriteSearchProvider implements cells.Handle<WriteSearchProvider> {
 
     fn GetInitialResults(self, terms cells.List<String>) cells.List<String> {
         const needles = WriteSearchProviderNormalize(terms)
-        if needles.Size() == 0 return .Ok(cells.Texts())
+        if needles.Size() == 0 return cells.Texts()
         self.SetLastNeedles(needles.Copy())
         var hits = cells.Texts()
         var bodyHits = cells.Texts()
         for uri in WriteSearchProviderCandidates().Items() {
-            if !cancellable.IsNull() && cancellable.IsCancelled() break
             const file = platform.FileForUri(uri)
             const name = values.Down(WriteSearchProviderDisplayName(file))
             if WriteSearchProviderAllIn(name, needles) {
@@ -86,20 +85,17 @@ struct WriteSearchProvider implements cells.Handle<WriteSearchProvider> {
     /// Answers one call of the desktop search.
     fn Answer(self, call sinty.SearchCall) void {
         const method = strings.Copy(call.Method)
-        match method {
-            "GetInitialResultSet": { self.replyResults(call) }
-            "GetSubsearchResultSet": { self.replyResults(call) }
-            "GetResultMetas": { self.ReplyMetas(call) }
-            "ActivateResult": {
-                self.App().OpenDocument(platform.FileForUri(call.Id))
-                sinty.ReplySearchDone(call)
-            }
-            "LaunchSearch": {
-                self.App().Activate()
-                sinty.ReplySearchDone(call)
-            }
-            _: { sinty.ReplySearchDone(call) }
+        if method == "GetInitialResultSet" || method == "GetSubsearchResultSet" {
+            self.replyResults(call)
+            return
         }
+        if method == "GetResultMetas" {
+            self.ReplyMetas(call)
+            return
+        }
+        if method == "ActivateResult" { self.App().OpenDocument(platform.FileForUri(call.Id)) }
+        if method == "LaunchSearch" { self.App().Activate() }
+        sinty.ReplySearchDone(call)
     }
 
     fn replyResults(self, call sinty.SearchCall) void {

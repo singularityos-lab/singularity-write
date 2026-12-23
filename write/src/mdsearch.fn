@@ -1,0 +1,53 @@
+package write
+
+import sinty.cells
+import sit.gio
+
+/// Finds a text whatever its case, as pairs of character offsets, without overlaps.
+fn findInText(value String, query String) cells.List<i32> {
+    const found = cells.Ints()
+    if query == "" return found
+    const regex = gio.NewRegex(gio.RegexEscapeString(query), gio.RegexCompileFlagsCaseless(), gio.RegexMatchFlagsDefault()) else problem {
+        discard problem
+        return found
+    }
+    const subject = gio.NewRegexSubject(value)
+    const length = cells.Length(value)
+    var at = 0
+    var bytes = 0
+    var chars = 0
+    while at <= length {
+        const hit = regex.MatchAt(subject, at) else { break }
+        const from = hit.Start()
+        const to = hit.End()
+        if to <= from break
+        chars += cells.CharCount(cells.Substring(value, bytes, from - bytes))
+        found.Add(chars)
+        chars += cells.CharCount(cells.Substring(value, from, to - from))
+        found.Add(chars)
+        bytes = to
+        at = to
+    }
+    found
+}
+
+/// Finds the first match that starts at an offset or after it; gives -1 without one.
+fn matchAfter(matches cells.List<i32>, offset i32) i32 {
+    var at = 0
+    while at < matches.Size() {
+        if matches.At(at) >= offset return at
+        at += 2
+    }
+    -1
+}
+
+/// Finds the last match that ends at an offset or before it; gives -1 without one.
+fn matchBefore(matches cells.List<i32>, offset i32) i32 {
+    var at = matches.Size() - 2
+    while at >= 0 {
+        if matches.At(at + 1) <= offset return at
+        at -= 2
+    }
+    -1
+}
+

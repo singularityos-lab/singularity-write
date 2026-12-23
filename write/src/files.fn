@@ -1,5 +1,6 @@
 package write
 
+import sinty.appcore
 import sinty.cells
 import sinty.i18n
 import sinty.platform
@@ -316,7 +317,10 @@ fn WriteFilesFinishMerge(r WriteRichEditor, mode String) void {
         fd.SetTitle(i18n.TrIn("singularity-write", "Choose a Folder for the PDF Files"))
         var failure Option<values.Fault> = .None
         while true {
-            const folder = fd.SelectFolder(.Some(r.Window()), .None)
+            const folder = appcore.ChooseFolder(.Some(r.Window()), fd) else fault {
+                failure = .Some(fault)
+                break
+            }
             if folder.IsNull() return
             var n = 0
             var i = 0
@@ -353,7 +357,7 @@ fn WriteFilesFinishMerge(r WriteRichEditor, mode String) void {
     const merged = MailMergeMergeAll(r.Doc(), r.MergeDs(), 0, -1)
     if mode == "print" {
         const src = NewWritePageSource(merged, i18n.TrIn("singularity-write", "Merged Letters"))
-        discard printing.RunSource(r.Window(), src.base(), printing.NewJobOptions())
+        discard printing.RunSource(.Some(r.Window()), src.base(), printing.NewJobOptions())
         return
     }
     r.SetFile(platform.NoFile())

@@ -32,4 +32,11 @@ dependency sit 1.0.0 path ../../libsinty-own/sit/foundation/sit
 dependency sit.gio 1.0.0 path ../../libsinty-own/sit/foundation/gio
 dependency sinty.collections ^0.1.1 registry foundation
 dependency sit.glib ^0.1.0 registry foundation
+dependency gvariant ^0.1.0 registry foundation
+dependency sinty.media 0.1.0 path ../../libsinty-own/repo/media
+dependency sinty.webview 0.1.0 path ../../libsinty-own/repo/webview
+dependency sinty.imaging 0.1.2 path ../../libsinty-own/repo/imaging
+dependency sinty.websockets 0.1.0 path ../../libsinty-own/repo/websockets
+dependency sinty.chartdoc 0.1.0 path ../../libsinty-own/repo/chartdoc
+dependency sinty.charts 0.1.1 path ../../libsinty-own/repo/charts
 dependency texts ^0.1.15 registry foundation
