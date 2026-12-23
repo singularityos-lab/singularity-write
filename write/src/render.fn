@@ -1,0 +1,744 @@
+package write
+
+import sinty.cells
+import sinty.drawing
+import sinty.i18n
+import sinty.numeric
+import sinty.typeset
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct imageCacheData {
+    made bool
+}
+
+struct ImageCache implements cells.Handle<ImageCache> {
+    cell cells.Cell<imageCacheData>
+
+    fn Clone(self) ImageCache { ImageCache { cell = self.cell.Clone() } }
+
+    fn Same(self, other ImageCache) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoImageCache() ImageCache { ImageCache { cell = cells.NullCell<imageCacheData>() } }
+
+fn imageCacheFields() imageCacheData {
+
+    imageCacheData {
+        made = true
+    }
+}
+
+fn freshImageCache() ImageCache {
+
+    ImageCache { cell = cells.NewCell(imageCacheFields()) }
+}
+
+fn NewImageCache() ImageCache {
+    const made = freshImageCache()
+    made
+}
+
+@threadlocal
+var imageCacheCacheKept cells.Map<values.Octets, drawing.Picture> = cells.NullMap<values.Octets, drawing.Picture>()
+
+fn ImageCacheCache() cells.Map<values.Octets, drawing.Picture> { imageCacheCacheKept.With(fn(value cells.Map<values.Octets, drawing.Picture>) cells.Map<values.Octets, drawing.Picture> { value.Clone() }) }
+
+fn SetImageCacheCache(fresh cells.Map<values.Octets, drawing.Picture>) void {
+    imageCacheCacheKept.Edit(fn(&value cells.Map<values.Octets, drawing.Picture>) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn ImageCacheGetSurface(data values.Octets) drawing.Picture {
+    if ImageCacheCache().IsNull() {
+        SetImageCacheCache(cells.NewMap<values.Octets, drawing.Picture>(fn(value values.Octets) values.Octets { value.Clone() }, fn(left values.Octets, right values.Octets) bool { left.Same(right) }, fn(value values.Octets) u64 { value.Id() }, fn(value drawing.Picture) drawing.Picture { value.Clone() }))
+    }
+    if ImageCacheCache().Has(data) return values.ValueOr<drawing.Picture>(ImageCacheCache().Get(data), drawing.NoPicture())
+    var s = ImageCacheFromPng(data)
+    if s.IsNull() {
+        var failure Option<values.Fault> = .None
+        while true {
+            const loader = drawing.NewPictureLoader()
+            loader.Write(data)
+            const done = loader.Close() else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            const pb = loader.Picture()
+            if !pb.IsNull() {
+                s = drawing.NewPicture(pb.Width(), pb.Height())
+                const cr = s.Canvas()
+                cr.SetSourceSurface(pb.Surface(), 0.0, 0.0)
+                cr.Paint()
+            }
+            break
+        }
+    }
+    if ImageCacheCache().Size() > 200 {
+        ImageCacheCache().Clear()
+    }
+    ImageCacheCache().Set(data.Clone(), s.Clone())
+    return s
+}
+
+fn ImageCacheFromPng(data values.Octets) drawing.Picture {
+    const raw = data.Clone()
+    if raw.Size() < 8 || i32.From(raw.At(0)) != 0x89 || i32.From(raw.At(1)) != 80 || i32.From(raw.At(2)) != 78 || i32.From(raw.At(3)) != 71 return drawing.NoPicture()
+    return drawing.DecodePicture(data)
+}
+
+struct rendererData {
+    doc Document
+    opts ViewOptions
+    dimBody bool
+    dimHeaders bool
+    tagged bool
+    pctx bool
+}
+
+struct Renderer implements cells.Handle<Renderer> {
+    cell cells.Cell<rendererData>
+
+    fn Clone(self) Renderer { Renderer { cell = self.cell.Clone() } }
+
+    fn Same(self, other Renderer) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Doc(self) Document { cells.Read(self.cell, fn(data rendererData) Document { data.doc.Clone() }) }
+
+    fn SetDoc(self, value Document) void { self.cell.Edit(fn(&data rendererData) void capture(value) { data.doc = value.Clone() }) }
+
+    fn Opts(self) ViewOptions { cells.Read(self.cell, fn(data rendererData) ViewOptions { data.opts.Clone() }) }
+
+    fn SetOpts(self, value ViewOptions) void { self.cell.Edit(fn(&data rendererData) void capture(value) { data.opts = value.Clone() }) }
+
+    fn DimBody(self) bool { cells.Read(self.cell, fn(data rendererData) bool { data.dimBody }) }
+
+    fn SetDimBody(self, value bool) void { self.cell.Edit(fn(&data rendererData) void capture(value) { data.dimBody = value }) }
+
+    fn DimHeaders(self) bool { cells.Read(self.cell, fn(data rendererData) bool { data.dimHeaders }) }
+
+    fn SetDimHeaders(self, value bool) void { self.cell.Edit(fn(&data rendererData) void capture(value) { data.dimHeaders = value }) }
+
+    fn Tagged(self) bool { cells.Read(self.cell, fn(data rendererData) bool { data.tagged }) }
+
+    fn SetTagged(self, value bool) void { self.cell.Edit(fn(&data rendererData) void capture(value) { data.tagged = value }) }
+
+    fn Pctx(self) bool { cells.Read(self.cell, fn(data rendererData) bool { data.pctx }) }
+
+    fn SetPctx(self, value bool) void { self.cell.Edit(fn(&data rendererData) void capture(value) { data.pctx = value }) }
+
+    fn DrawPage(self, cr sit.Canvas, p PageBox) void {
+        cr.Save()
+        RendererSetColor(cr, .Some(cells.Or(self.Doc().PageColor(), "#ffffff")), 1.0)
+        cr.Rectangle(0.0, 0.0, p.Width(), p.Height())
+        cr.Fill()
+        if !self.Doc().Watermark().IsNull() && !self.Opts().Draft() {
+            self.DrawWatermark(cr, p)
+        }
+        self.DrawPageBorder(cr, p)
+        for d in p.Decos().Items() {
+            if d.Kind() == DecoKind.Fill {
+                self.DrawDeco(cr, d)
+            }
+        }
+        for o in p.Objects().Items() {
+            if RendererBehind(o) {
+                self.DrawObject(cr, o)
+            }
+        }
+        for d2 in p.Decos().Items() {
+            if d2.Kind() == DecoKind.Stroke {
+                self.DrawDeco(cr, d2)
+            }
+        }
+        var openPara = NoParagraph()
+        var openTag = ""
+        for lb in p.Lines().Items() {
+            if self.Tagged() && !lb.Para().Same(openPara) {
+                if !openPara.IsNull() {
+                    cr.TagEnd(openTag)
+                }
+                openTag = "Artifact" if lb.Region() == Region.Header || lb.Region() == Region.Footer else self.StructTag(lb.Para())
+                cr.TagBegin(openTag, "")
+                openPara = lb.Para()
+            }
+            self.DrawLine(cr, lb)
+        }
+        if self.Tagged() && !openPara.IsNull() {
+            cr.TagEnd(openTag)
+        }
+        for d3 in p.Decos().Items() {
+            if d3.Kind() != DecoKind.Fill && d3.Kind() != DecoKind.Stroke {
+                self.DrawDeco(cr, d3)
+            }
+        }
+        for o2 in p.Objects().Items() {
+            if !RendererBehind(o2) {
+                self.DrawObject(cr, o2)
+            }
+        }
+        if p.Section().LineNumbers() && !self.Opts().Draft() {
+            self.DrawLineNumbers(cr, p)
+        }
+        if self.Opts().Markup() == ViewMarkup.All || self.Opts().Markup() == ViewMarkup.Simple {
+            self.DrawChangeBars(cr, p)
+        }
+        cr.Restore()
+    }
+
+    fn DrawChangeBars(self, cr sit.Canvas, p PageBox) void {
+        const changed = cells.NewMap<Paragraph, bool>(fn(value Paragraph) Paragraph { value.Clone() }, fn(left Paragraph, right Paragraph) bool { left.Same(right) }, fn(value Paragraph) u64 { value.Id() }, fn(value bool) bool { value })
+        for lb in p.Lines().Items() {
+            if !changed.Has(lb.Para()) {
+                changed.Set(lb.Para(), RendererParaChanged(lb.Para()))
+            }
+            if !values.ValueOr<bool>(changed.Get(lb.Para()), false) continue
+            if self.Opts().Markup() == ViewMarkup.Simple {
+                cr.SetSourceRgb(0.85, 0.15, 0.15)
+            } else {
+                cr.SetSourceRgba(0.45, 0.45, 0.45, 0.9)
+            }
+            const x = numeric.Max(6.0, p.BodyLeft() - 14.0)
+            cr.Rectangle(x, lb.Top(), 1.2, lb.Height())
+            cr.Fill()
+        }
+    }
+
+    fn StructTag(self, p Paragraph) String {
+        const level = self.Doc().Styles().OutlineLevel(p)
+        if level >= 0 && level < 6 && strings.StartsWith(p.Style(), "Heading") return "H" + format.I32(level + 1)
+        if strings.StartsWith(p.Style(), "TOC") return "TOCI"
+        if p.Props().NumId() > 0 return "LI"
+        return "P"
+    }
+
+    fn DrawWatermark(self, cr sit.Canvas, p PageBox) void {
+        const wm = self.Doc().Watermark()
+        cr.Save()
+        cr.Translate(p.Width() / 2.0, p.Height() / 2.0)
+        if !wm.Image().IsNull() {
+            const s = ImageCacheGetSurface(wm.Image())
+            if !s.IsNull() {
+                const sc = numeric.Min(p.Width() * 0.6 / f64.From(s.Width()), p.Height() * 0.6 / f64.From(s.Height()))
+                cr.Scale(sc, sc)
+                cr.SetSourceSurface(s.Surface(), f64.From(-s.Width()) / 2.0, f64.From(-s.Height()) / 2.0)
+                cr.PaintWithAlpha(0.25 if wm.Washout() else 1.0)
+            }
+            cr.Restore()
+            return
+        }
+        if wm.Diagonal() {
+            cr.Rotate(-numeric.Pi() / 4.0)
+        }
+        const l = typeset.NewParagraph(self.Pctx())
+        l.SetFont(drawing.ParseFontSpec(wm.Font() + " 72"))
+        l.SetText(wm.Text())
+        var ink = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+        var logical = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+        const extents = l.Extents()
+        ink = extents.Ink
+        logical = extents.Logical
+        const w = f64.From(logical.Width) / f64.From(1024)
+        const h = f64.From(logical.Height) / f64.From(1024)
+        const maxw = p.Width() * 0.9
+        if w > maxw {
+            const sc = maxw / w
+            cr.Scale(sc, sc)
+        }
+        RendererSetColor(cr, .Some(wm.Color()), 0.45)
+        cr.MoveTo(-w / 2.0, -h / 2.0)
+        l.Show(cr)
+        cr.Restore()
+    }
+
+    fn DrawPageBorder(self, cr sit.Canvas, p PageBox) void {
+        const s = p.Section()
+        const pad = 24.0
+        const x0 = p.BodyLeft() - pad
+        const x1 = p.BodyRight() + pad
+        const y0 = p.BodyTop() - pad
+        const y1 = p.BodyBottom() + pad
+        self.StrokeBorder(cr, s.PageBorderTop(), x0, y0, x1, y0)
+        self.StrokeBorder(cr, s.PageBorderBottom(), x0, y1, x1, y1)
+        self.StrokeBorder(cr, s.PageBorderLeft(), x0, y0, x0, y1)
+        self.StrokeBorder(cr, s.PageBorderRight(), x1, y0, x1, y1)
+    }
+
+    fn StrokeBorder(self, cr sit.Canvas, b Border, x0 f64, y0 f64, x1 f64, y1 f64) void {
+        if b.IsNull() || !b.Visible() return
+        const d = NewDeco(DecoKind.Line, x0, y0, x1 - x0, y1 - y0)
+        d.SetColor(b.Color())
+        d.SetWidth(b.Width())
+        d.SetStyle(b.Style())
+        self.DrawDeco(cr, d)
+    }
+
+    fn DrawDeco(self, cr sit.Canvas, d Deco) void {
+        const subject = d.Kind()
+        if subject == DecoKind.Fill {
+            RendererSetColor(cr, .Some(d.Color()), 1.0)
+            cr.Rectangle(d.X(), d.Y(), d.W(), d.H())
+            cr.Fill()
+        }
+        if subject == DecoKind.Stroke {
+            while true {
+                if d.Style() == "gridline" && self.Opts().Print() break
+                RendererSetColor(cr, .Some(d.Color()), 1.0)
+                cr.SetLineWidth(d.Width())
+                if d.Style() == "gridline" {
+                    const dash = cells.RealsOf([1.5, 1.5])
+                    drawing.SetDash(cr, dash, 0.0)
+                }
+                cr.Rectangle(d.X(), d.Y(), d.W(), d.H())
+                cr.Stroke()
+                cr.SetSolid()
+                break
+            }
+        }
+        if subject == DecoKind.Line {
+            RendererSetColor(cr, .Some(d.Color()), 1.0)
+            const w = numeric.Max(0.25, d.Width())
+            cr.SetLineWidth(w)
+            if d.Style() == "dotted" {
+                const dash = cells.RealsOf([w, w * 2.0])
+                drawing.SetDash(cr, dash, 0.0)
+            } else {
+                if d.Style() == "dashed" {
+                    const dash = cells.RealsOf([w * 4.0, w * 2.0])
+                    drawing.SetDash(cr, dash, 0.0)
+                }
+            }
+            if d.Style() == "double" {
+                const horiz = numeric.Abs(d.H()) < numeric.Abs(d.W())
+                const off = w * 1.5
+                cr.MoveTo(d.X() + (0.0 if horiz else -off), d.Y() + (-off if horiz else 0.0))
+                cr.LineTo(d.X() + d.W() + (0.0 if horiz else -off), d.Y() + d.H() + (-off if horiz else 0.0))
+                cr.MoveTo(d.X() + (0.0 if horiz else off), d.Y() + (off if horiz else 0.0))
+                cr.LineTo(d.X() + d.W() + (0.0 if horiz else off), d.Y() + d.H() + (off if horiz else 0.0))
+            } else {
+                cr.MoveTo(d.X(), d.Y())
+                cr.LineTo(d.X() + d.W(), d.Y() + d.H())
+            }
+            cr.Stroke()
+            cr.SetSolid()
+        }
+        if subject == DecoKind.Leader {
+            const l = typeset.NewParagraph(self.Pctx())
+            l.SetFont(drawing.ParseFontSpec("Liberation Serif 10"))
+            l.SetText(d.Text())
+            var ink = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+            var logical = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+            const extents = l.Extents()
+            ink = extents.Ink
+            logical = extents.Logical
+            const cw = numeric.Max(1.0, f64.From(logical.Width) / f64.From(1024))
+            const n = values.IntOfF64(d.W() / cw)
+            const sb = cells.NewWriter()
+            for i in range(0, n, 1) {
+                sb.Append(d.Text())
+            }
+            l.SetText(sb.Text())
+            RendererSetColor(cr, .Some("#000000"), 1.0)
+            cr.MoveTo(d.X() + d.W() - f64.From(n) * cw, d.Y())
+            l.Line(0).Show(cr)
+        }
+        if subject == DecoKind.Separator {
+            if strings.StartsWith(d.Text(), "notemark:") {
+                const nl = typeset.NewParagraph(self.Pctx())
+                nl.SetFont(drawing.ParseFontSpec("Liberation Serif 7"))
+                nl.SetText(cells.Substring(d.Text(), 9, -1))
+                RendererSetColor(cr, .Some("#000000"), 1.0)
+                var ink2 = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+                var lg2 = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+                const extents = nl.Extents()
+                ink2 = extents.Ink
+                lg2 = extents.Logical
+                cr.MoveTo(d.X() - f64.From(lg2.Width) / f64.From(1024) - 1.0, d.Y() - 4.0)
+                nl.Line(0).Show(cr)
+            } else {
+                if strings.StartsWith(d.Text(), "outline-") {
+                    cr.SetSourceRgb(0.45, 0.5, 0.6)
+                    cr.SetLineWidth(1.0)
+                    if d.Text() == "outline-body" {
+                        cr.Arc(d.X() + d.W() / 2.0, d.Y() + d.H() / 2.0, 2.0, 0.0, 2.0 * numeric.Pi())
+                        cr.Fill()
+                    } else {
+                        cr.Arc(d.X() + d.W() / 2.0, d.Y() + d.H() / 2.0, d.W() / 2.0 - 1.0, 0.0, 2.0 * numeric.Pi())
+                        cr.Stroke()
+                        cr.MoveTo(d.X() + 2.5, d.Y() + d.H() / 2.0)
+                        cr.LineTo(d.X() + d.W() - 2.5, d.Y() + d.H() / 2.0)
+                        if d.Text() == "outline-collapsed" {
+                            cr.MoveTo(d.X() + d.W() / 2.0, d.Y() + 2.5)
+                            cr.LineTo(d.X() + d.W() / 2.0, d.Y() + d.H() - 2.5)
+                        }
+                        cr.Stroke()
+                    }
+                } else {
+                    if d.Text() == "dropcap" && !d.Data().IsNull() {
+                        const pl = d.Data()
+                        if !pl.Dropcap().IsNull() {
+                            RendererSetColor(cr, .Some(cells.Or(pl.Text().FirstProps().Color(), "#000000")), 1.0)
+                            var ink3 = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+                            var lg3 = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+                            const extents = pl.Dropcap().Extents()
+                            ink3 = extents.Ink
+                            lg3 = extents.Logical
+                            cr.MoveTo(d.X(), d.Y() - f64.From(ink3.Y) / f64.From(1024))
+                            pl.Dropcap().Show(cr)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn DrawLine(self, cr sit.Canvas, lb LineBox) void {
+        const line = lb.Line()
+        if line.IsNull() return
+        const dim = self.DimBody() && lb.Region() == Region.Body || self.DimHeaders() && (lb.Region() == Region.Header || lb.Region() == Region.Footer)
+        cr.Save()
+        if dim {
+            cr.PushGroup()
+        }
+        if lb.First() && !lb.Pl().LabelLayout().IsNull() {
+            RendererSetColor(cr, .Some(cells.Or(lb.Pl().Text().FirstProps().Color(), "#000000")), 1.0)
+            cr.MoveTo(lb.X() + lb.Pl().LabelX(), lb.Baseline())
+            lb.Pl().LabelLayout().Line(0).Show(cr)
+        }
+        RendererSetColor(cr, .Some(cells.Or(lb.Pl().Text().MarkProps().Color(), "#000000")), 1.0)
+        cr.MoveTo(lb.X() + lb.Info().X(), lb.Baseline())
+        line.Show(cr)
+        if self.Opts().FormattingMarks() && !self.Opts().Print() {
+            self.DrawMarks(cr, lb)
+        }
+        if dim {
+            cr.PopGroupToSource()
+            cr.PaintWithAlpha(0.45)
+        }
+        cr.Restore()
+    }
+
+    fn DrawMarks(self, cr sit.Canvas, lb LineBox) void {
+        const ml = typeset.NewParagraph(self.Pctx())
+        ml.SetFont(drawing.ParseFontSpec("Liberation Sans 8"))
+        cr.SetSourceRgba(0.35, 0.45, 0.7, 0.9)
+        const t = lb.Pl().Text().Text()
+        var i = lb.Info().StartByte()
+        while i < lb.Info().EndByte() && i < cells.Length(t) {
+            const prev = i
+            var c u32 = 0
+            discard cells.NextChar(t, &i, &c)
+            if c == 32 || c == 9 || c == 0xA0 {
+                const x0 = lb.CaretX(prev)
+                const x1 = lb.CaretX(i)
+                ml.SetText("→" if c == 9 else ("°" if c == 0xA0 else "·"))
+                var ink = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+                var lg = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+                const extents = ml.Extents()
+                ink = extents.Ink
+                lg = extents.Logical
+                cr.MoveTo((x0 + x1) / 2.0 - f64.From(lg.Width) / (2.0 * f64.From(1024)), lb.Baseline())
+                ml.Line(0).Show(cr)
+            } else {
+                if c == 0x2028 {
+                    ml.SetText("↵")
+                    cr.MoveTo(lb.CaretX(prev) + 1.0, lb.Baseline())
+                    ml.Line(0).Show(cr)
+                }
+            }
+        }
+        if lb.Last() {
+            ml.SetText("¶")
+            cr.MoveTo(lb.CaretX(lb.Info().EndByte()) + 1.0, lb.Baseline())
+            ml.Line(0).Show(cr)
+        }
+    }
+
+    fn DrawLineNumbers(self, cr sit.Canvas, p PageBox) void {
+        var n = 0
+        const ml = typeset.NewParagraph(self.Pctx())
+        ml.SetFont(drawing.ParseFontSpec("Liberation Serif 8"))
+        cr.SetSourceRgb(0.4, 0.4, 0.4)
+        for lb in p.Lines().Items() {
+            if lb.Region() != Region.Body continue
+            n += 1
+            ml.SetText(format.I32(n))
+            var ink = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+            var lg = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+            const extents = ml.Extents()
+            ink = extents.Ink
+            lg = extents.Logical
+            cr.MoveTo(p.BodyLeft() - 18.0 - f64.From(lg.Width) / f64.From(1024), lb.Baseline())
+            ml.Line(0).Show(cr)
+        }
+    }
+
+    fn DrawObject(self, cr sit.Canvas, o ObjBox) void {
+        cr.Save()
+        if o.Item().IsImageRun() {
+            self.DrawImage(cr, o.Item().AsImageRun(), o.X(), o.Y(), o.W(), o.H())
+        } else {
+            if o.Item().IsShapeRun() {
+                self.DrawShape(cr, o.Item().AsShapeRun(), o)
+            } else {
+                if o.Item().IsEquationRun() {
+                    self.DrawEquation(cr, o.Item().AsEquationRun(), o)
+                } else {
+                    if o.Item().IsChartRun() {
+                        const ch = o.Item().AsChartRun()
+                        const ph = NewOpaqueRun("chart", "", i18n.TrIn("singularity-write", "Chart"))
+                        ph.SetPreview(ch.Preview())
+                        self.DrawOpaque(cr, ph, o)
+                    } else {
+                        if o.Item().IsOpaqueRun() {
+                            self.DrawOpaque(cr, o.Item().AsOpaqueRun(), o)
+                        }
+                    }
+                }
+            }
+        }
+        cr.Restore()
+    }
+
+    fn DrawOpaque(self, cr sit.Canvas, op OpaqueRun, o ObjBox) void {
+        if !op.Preview().IsNull() {
+            const s = ImageCacheGetSurface(op.Preview())
+            if !s.IsNull() {
+                cr.Save()
+                cr.Rectangle(o.X(), o.Y(), o.W(), o.H())
+                cr.Clip()
+                cr.Translate(o.X(), o.Y())
+                cr.Scale(o.W() / f64.From(s.Width()), o.H() / f64.From(s.Height()))
+                cr.SetSourceSurface(s.Surface(), 0.0, 0.0)
+                cr.Paint()
+                cr.Restore()
+                return
+            }
+        }
+        cr.SetSourceRgb(0.93, 0.93, 0.95)
+        cr.Rectangle(o.X(), o.Y(), o.W(), o.H())
+        cr.FillPreserve()
+        cr.SetSourceRgb(0.6, 0.6, 0.65)
+        cr.SetLineWidth(0.75)
+        cr.Stroke()
+        const l = typeset.NewParagraph(self.Pctx())
+        l.SetFont(drawing.ParseFontSpec("Liberation Sans 9"))
+        l.SetWidth(values.IntOfF64((o.W() - 8.0) * f64.From(1024)))
+        l.SetAlignment(sit.LayoutAlignment.Center)
+        l.SetText(op.Description())
+        cr.SetSourceRgb(0.3, 0.3, 0.35)
+        cr.MoveTo(o.X() + 4.0, o.Y() + o.H() / 2.0 - 6.0)
+        l.Show(cr)
+    }
+
+    fn DrawImage(self, cr sit.Canvas, img ImageRun, x f64, y f64, w f64, h f64) void {
+        const s = ImageCacheGetSurface(img.Data())
+        if s.IsNull() {
+            cr.SetSourceRgb(0.9, 0.9, 0.9)
+            cr.Rectangle(x, y, w, h)
+            cr.Fill()
+            return
+        }
+        const sw = f64.From(s.Width())
+        const sh = f64.From(s.Height())
+        const cl = img.CropL() * sw
+        const ct = img.CropT() * sh
+        const cw = sw * (1.0 - img.CropL() - img.CropR())
+        const ch = sh * (1.0 - img.CropT() - img.CropB())
+        if cw <= 0.0 || ch <= 0.0 return
+        cr.Save()
+        cr.Rectangle(x, y, w, h)
+        cr.Clip()
+        cr.Translate(x, y)
+        cr.Scale(w / cw, h / ch)
+        cr.SetSourceSurface(s.Surface(), -cl, -ct)
+        drawing.SourceOf(cr).SetFilter(sit.CanvasFilter.Good)
+        cr.Paint()
+        if img.Grayscale() {
+            cr.SetOperator(sit.CanvasOperator.HslSaturation)
+            cr.SetSourceRgb(0.5, 0.5, 0.5)
+            cr.Paint()
+        }
+        if img.Brightness() != 0.0 {
+            cr.SetOperator(sit.CanvasOperator.Over)
+            if img.Brightness() > 0.0 {
+                cr.SetSourceRgba(1.0, 1.0, 1.0, numeric.Clamp(img.Brightness(), 0.0, 1.0))
+            } else {
+                cr.SetSourceRgba(0.0, 0.0, 0.0, numeric.Clamp(-img.Brightness(), 0.0, 1.0))
+            }
+            cr.Paint()
+        }
+        cr.Restore()
+        if !img.OutlineBorder().IsNull() && img.OutlineBorder().Visible() {
+            RendererSetColor(cr, .Some(img.OutlineBorder().Color()), 1.0)
+            cr.SetLineWidth(img.OutlineBorder().Width())
+            cr.Rectangle(x, y, w, h)
+            cr.Stroke()
+        }
+    }
+
+    fn DrawShape(self, cr sit.Canvas, s ShapeRun, o ObjBox) void {
+        cr.Save()
+        if s.Rotation() != 0.0 {
+            cr.Translate(o.X() + o.W() / 2.0, o.Y() + o.H() / 2.0)
+            cr.Rotate(s.Rotation() * numeric.Pi() / 180.0)
+            cr.Translate(-(o.X() + o.W() / 2.0), -(o.Y() + o.H() / 2.0))
+        }
+        RendererShapePath(cr, s.Kind(), o.X(), o.Y(), o.W(), o.H())
+        if !s.Fill().IsNone() && s.Kind() != ShapeKind.Line {
+            RendererSetColor(cr, s.Fill(), 1.0)
+            cr.FillPreserve()
+        }
+        if !s.Stroke().IsNone() {
+            RendererSetColor(cr, s.Stroke(), 1.0)
+            cr.SetLineWidth(s.StrokeWidth())
+            cr.Stroke()
+        } else {
+            cr.NewPath()
+        }
+        if !o.Inner().IsNull() {
+            cr.Rectangle(o.X(), o.Y(), o.W(), o.H())
+            cr.Clip()
+            for d in o.Inner().Decos().Items() {
+                self.DrawDeco(cr, d)
+            }
+            for lb in o.Inner().Lines().Items() {
+                self.DrawLine(cr, lb)
+            }
+            for io in o.Inner().Objects().Items() {
+                self.DrawObject(cr, io)
+            }
+        }
+        cr.Restore()
+    }
+
+    fn DrawEquation(self, cr sit.Canvas, e EquationRun, o ObjBox) void {
+        if !e.Preview().IsNull() {
+            const s = ImageCacheGetSurface(e.Preview())
+            if !s.IsNull() {
+                cr.Save()
+                cr.Translate(o.X(), o.Y())
+                cr.Scale(o.W() / f64.From(s.Width()), o.H() / f64.From(s.Height()))
+                cr.SetSourceSurface(s.Surface(), 0.0, 0.0)
+                drawing.SourceOf(cr).SetFilter(sit.CanvasFilter.Good)
+                cr.Paint()
+                cr.Restore()
+                return
+            }
+        }
+        const l = typeset.NewParagraph(self.Pctx())
+        l.SetFont(drawing.ParseFontSpec("Liberation Serif Italic 11"))
+        l.SetText(e.LinearText())
+        cr.SetSourceRgb(0.1, 0.1, 0.2)
+        cr.MoveTo(o.X(), o.Y() + o.H() - 4.0)
+        l.Line(0).Show(cr)
+        if !self.Opts().Print() {
+            cr.SetSourceRgba(0.2, 0.3, 0.8, 0.25)
+            cr.SetLineWidth(0.5)
+            cr.Rectangle(o.X() - 1.0, o.Y() - 1.0, o.W() + 2.0, o.H() + 2.0)
+            cr.Stroke()
+        }
+    }
+}
+
+fn NoRenderer() Renderer { Renderer { cell = cells.NullCell<rendererData>() } }
+
+fn rendererFields() rendererData {
+
+    rendererData {
+        doc = NoDocument()
+        opts = NoViewOptions()
+        dimBody = false
+        dimHeaders = false
+        tagged = false
+        pctx = false
+    }
+}
+
+fn freshRenderer() Renderer {
+
+    Renderer { cell = cells.NewCell(rendererFields()) }
+}
+
+fn NewRenderer(doc Document, opts ViewOptions, pctx bool) Renderer {
+    const made = freshRenderer()
+    made.SetDoc(doc.Clone())
+    made.SetOpts(opts.Clone())
+    made.SetPctx(pctx)
+    made
+}
+
+fn RendererSetColor(cr sit.Canvas, hex Option<String>, alpha f64) void {
+    var r = 0.0
+    var g = 0.0
+    var b = 0.0
+    PaletteRgbd(.Some(cells.Or(hex, "#000000")), &r, &g, &b)
+    cr.SetSourceRgba(r, g, b, alpha)
+}
+
+fn RendererBehind(o ObjBox) bool {
+    const f = o.Item().AsFloatingInline()
+    return o.Floating() && !f.IsNull() && f.Wrap() == Wrap.Behind
+}
+
+fn RendererParaChanged(para Paragraph) bool {
+    if !para.PropsRev().IsNull() || !para.MarkRev().IsNull() return true
+    for i in para.Inlines().Items() {
+        if !i.Rev().IsNull() || !i.FmtRev().IsNull() return true
+    }
+    return false
+}
+
+fn RendererShapePath(cr sit.Canvas, kind ShapeKind, x f64, y f64, w f64, h f64) void {
+    match kind {
+        Ellipse: {
+            cr.Save()
+            cr.Translate(x + w / 2.0, y + h / 2.0)
+            cr.Scale(numeric.Max(0.1, w / 2.0), numeric.Max(0.1, h / 2.0))
+            cr.Arc(0.0, 0.0, 1.0, 0.0, 2.0 * numeric.Pi())
+            cr.Restore()
+        }
+        RoundRect: {
+            const r = numeric.Min(w, h) * 0.16
+            cr.NewSubPath()
+            cr.Arc(x + w - r, y + r, r, -numeric.Pi() / 2.0, 0.0)
+            cr.Arc(x + w - r, y + h - r, r, 0.0, numeric.Pi() / 2.0)
+            cr.Arc(x + r, y + h - r, r, numeric.Pi() / 2.0, numeric.Pi())
+            cr.Arc(x + r, y + r, r, numeric.Pi(), 1.5 * numeric.Pi())
+            cr.ClosePath()
+        }
+        Triangle: {
+            cr.MoveTo(x + w / 2.0, y)
+            cr.LineTo(x + w, y + h)
+            cr.LineTo(x, y + h)
+            cr.ClosePath()
+        }
+        Arrow: {
+            cr.MoveTo(x, y + h * 0.25)
+            cr.LineTo(x + w * 0.75, y + h * 0.25)
+            cr.LineTo(x + w * 0.75, y)
+            cr.LineTo(x + w, y + h / 2.0)
+            cr.LineTo(x + w * 0.75, y + h)
+            cr.LineTo(x + w * 0.75, y + h * 0.75)
+            cr.LineTo(x, y + h * 0.75)
+            cr.ClosePath()
+        }
+        Line: {
+            cr.MoveTo(x, y)
+            cr.LineTo(x + w, y + h)
+        }
+        _: {
+            cr.Rectangle(x, y, w, h)
+        }
+    }
+}

@@ -1,0 +1,1736 @@
+package write
+
+import sinty.cells
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import std.format
+import std.text as strings
+
+struct charMutatorData {
+    run fn(CharProps) void
+}
+
+struct CharMutator implements cells.Handle<CharMutator> {
+    cell cells.Cell<charMutatorData>
+
+    fn Clone(self) CharMutator { CharMutator { cell = self.cell.Clone() } }
+
+    fn Same(self, other CharMutator) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, c CharProps) void { self.cell.With(fn(data charMutatorData) void capture(c) { runCharMutator(data.run, c) }) }
+}
+
+fn NoCharMutator() CharMutator { CharMutator { cell = cells.NullCell<charMutatorData>() } }
+
+fn NewCharMutator($run fn(CharProps) void) CharMutator { CharMutator { cell = cells.NewCell<charMutatorData>(charMutatorData { run = run }) } }
+
+fn runCharMutator(call fn(CharProps) void, c CharProps) void { call(c) }
+
+struct paraMutatorData {
+    run fn(Paragraph) void
+}
+
+struct ParaMutator implements cells.Handle<ParaMutator> {
+    cell cells.Cell<paraMutatorData>
+
+    fn Clone(self) ParaMutator { ParaMutator { cell = self.cell.Clone() } }
+
+    fn Same(self, other ParaMutator) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, p Paragraph) void { self.cell.With(fn(data paraMutatorData) void capture(p) { runParaMutator(data.run, p) }) }
+}
+
+fn NoParaMutator() ParaMutator { ParaMutator { cell = cells.NullCell<paraMutatorData>() } }
+
+fn NewParaMutator($run fn(Paragraph) void) ParaMutator { ParaMutator { cell = cells.NewCell<paraMutatorData>(paraMutatorData { run = run }) } }
+
+fn runParaMutator(call fn(Paragraph) void, p Paragraph) void { call(p) }
+
+struct posData {
+    para Paragraph
+    offset i32
+}
+
+struct Pos implements cells.Handle<Pos> {
+    cell cells.Cell<posData>
+
+    fn Clone(self) Pos { Pos { cell = self.cell.Clone() } }
+
+    fn Same(self, other Pos) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Para(self) Paragraph { cells.Read(self.cell, fn(data posData) Paragraph { data.para.Clone() }) }
+
+    fn SetPara(self, value Paragraph) void { self.cell.Edit(fn(&data posData) void capture(value) { data.para = value.Clone() }) }
+
+    fn Offset(self) i32 { cells.Read(self.cell, fn(data posData) i32 { data.offset }) }
+
+    fn SetOffset(self, value i32) void { self.cell.Edit(fn(&data posData) void capture(value) { data.offset = value }) }
+
+    fn Copy(self) Pos {
+        return NewPos(self.Para(), self.Offset())
+    }
+
+    fn SameValue(self, o Pos) bool {
+        return self.Para().Same(o.Para()) && self.Offset() == o.Offset()
+    }
+}
+
+fn NoPos() Pos { Pos { cell = cells.NullCell<posData>() } }
+
+fn posFields() posData {
+
+    posData {
+        para = NoParagraph()
+        offset = 0
+    }
+}
+
+fn freshPos() Pos {
+
+    Pos { cell = cells.NewCell(posFields()) }
+}
+
+fn NewPos(para Paragraph, offset i32) Pos {
+    const made = freshPos()
+    made.SetPara(para.Clone())
+    made.SetOffset(numeric.ClampInt(offset, 0, para.Length()))
+    made
+}
+
+struct storyData {
+    made bool
+}
+
+struct Story implements cells.Handle<Story> {
+    cell cells.Cell<storyData>
+
+    fn Clone(self) Story { Story { cell = self.cell.Clone() } }
+
+    fn Same(self, other Story) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoStory() Story { Story { cell = cells.NullCell<storyData>() } }
+
+fn storyFields() storyData {
+
+    storyData {
+        made = true
+    }
+}
+
+fn freshStory() Story {
+
+    Story { cell = cells.NewCell(storyFields()) }
+}
+
+fn NewStory() Story {
+    const made = freshStory()
+    made
+}
+
+fn StoryRootOf(doc Document, p Paragraph) BlockList {
+    var list = p.base.Parent()
+    var guard = 0
+    while true {
+        var holds = !list.IsNull()
+        if holds {
+            const before = guard
+            guard += 1
+            holds = before < 64
+        }
+        if !holds break
+        const owner = list.Owner()
+        const held = owner.AsTableCell()
+        if !held.IsNull() {
+            const t = doc.FindTableOf(held)
+            if t.IsNull() || t.base.Parent().IsNull() return list.Clone()
+            list = t.base.Parent()
+            continue
+        }
+        const fb = owner.AsFieldBlock()
+        if !fb.IsNull() {
+            if fb.base.Parent().IsNull() return list.Clone()
+            list = fb.base.Parent()
+            continue
+        }
+        return list.Clone()
+    }
+    return doc.Body()
+}
+
+fn StoryParagraphs(root BlockList) cells.List<Paragraph> {
+    const list = cells.Handles<Paragraph>()
+    StoryCollect(root, list)
+    return list
+}
+
+fn StoryCollect(l BlockList, into cells.List<Paragraph>) void {
+    for b in l.Items().Items() {
+        if b.IsParagraph() {
+            into.Add(b.AsParagraph())
+        } else {
+            if b.IsTable() {
+                for r in b.AsTable().Rows().Items() {
+                    for c in r.Cells().Items() {
+                        StoryCollect(c.Blocks(), into)
+                    }
+                }
+            } else {
+                if b.IsFieldBlock() {
+                    StoryCollect(b.AsFieldBlock().Result(), into)
+                }
+            }
+        }
+    }
+}
+
+fn StoryCompare(doc Document, a Pos, b Pos) i32 {
+    if a.Para().Same(b.Para()) return a.Offset() - b.Offset()
+    const list = StoryParagraphs(StoryRootOf(doc, a.Para()))
+    const ia = list.IndexOf(a.Para())
+    const ib = list.IndexOf(b.Para())
+    return ia - ib
+}
+
+fn StoryBetween(doc Document, a Pos, b Pos) cells.List<Paragraph> {
+    const result = cells.Handles<Paragraph>()
+    if a.Para().Same(b.Para()) {
+        result.Add(a.Para())
+        return result
+    }
+    const list = StoryParagraphs(StoryRootOf(doc, a.Para()))
+    var ia = list.IndexOf(a.Para())
+    var ib = list.IndexOf(b.Para())
+    if ia < 0 || ib < 0 {
+        result.Add(a.Para())
+        return result
+    }
+    if ia > ib {
+        const t = ia
+        ia = ib
+        ib = t
+    }
+    for i in range(ia, ib + 1, 1) {
+        result.Add(list.At(i))
+    }
+    return result
+}
+
+fn StoryAll(doc Document) cells.List<Paragraph> {
+    const list = StoryParagraphs(doc.Body())
+    for hf in doc.HeaderFooters().Items() {
+        list.AddAll(StoryParagraphs(hf.Blocks()))
+    }
+    for n in doc.Notes(.None).Items() {
+        list.AddAll(StoryParagraphs(n.Blocks()))
+    }
+    for c in doc.Comments().Items() {
+        list.AddAll(StoryParagraphs(c.Blocks()))
+    }
+    const shapes = cells.Handles<ShapeRun>()
+    for p in StoryParagraphs(doc.Body()).Items() {
+        for i in p.Inlines().Items() {
+            if i.IsShapeRun() {
+                shapes.Add(i.AsShapeRun())
+            }
+        }
+    }
+    for s in shapes.Items() {
+        list.AddAll(StoryParagraphs(s.Text()))
+    }
+    return list
+}
+
+struct snapshotData {
+    doc Document
+    anchorPara i32
+    anchorOff i32
+    focusPara i32
+    focusOff i32
+    label String
+}
+
+struct Snapshot implements cells.Handle<Snapshot> {
+    cell cells.Cell<snapshotData>
+
+    fn Clone(self) Snapshot { Snapshot { cell = self.cell.Clone() } }
+
+    fn Same(self, other Snapshot) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Doc(self) Document { cells.Read(self.cell, fn(data snapshotData) Document { data.doc.Clone() }) }
+
+    fn SetDoc(self, value Document) void { self.cell.Edit(fn(&data snapshotData) void capture(value) { data.doc = value.Clone() }) }
+
+    fn AnchorPara(self) i32 { cells.Read(self.cell, fn(data snapshotData) i32 { data.anchorPara }) }
+
+    fn SetAnchorPara(self, value i32) void { self.cell.Edit(fn(&data snapshotData) void capture(value) { data.anchorPara = value }) }
+
+    fn AnchorOff(self) i32 { cells.Read(self.cell, fn(data snapshotData) i32 { data.anchorOff }) }
+
+    fn SetAnchorOff(self, value i32) void { self.cell.Edit(fn(&data snapshotData) void capture(value) { data.anchorOff = value }) }
+
+    fn FocusPara(self) i32 { cells.Read(self.cell, fn(data snapshotData) i32 { data.focusPara }) }
+
+    fn SetFocusPara(self, value i32) void { self.cell.Edit(fn(&data snapshotData) void capture(value) { data.focusPara = value }) }
+
+    fn FocusOff(self) i32 { cells.Read(self.cell, fn(data snapshotData) i32 { data.focusOff }) }
+
+    fn SetFocusOff(self, value i32) void { self.cell.Edit(fn(&data snapshotData) void capture(value) { data.focusOff = value }) }
+
+    fn Label(self) String { cells.Read(self.cell, fn(data snapshotData) String { strings.Copy(data.label) }) }
+
+    fn SetLabel(self, value String) void { self.cell.Edit(fn(&data snapshotData) void capture(value) { data.label = strings.Copy(value) }) }
+}
+
+fn NoSnapshot() Snapshot { Snapshot { cell = cells.NullCell<snapshotData>() } }
+
+fn snapshotFields() snapshotData {
+
+    snapshotData {
+        doc = NoDocument()
+        anchorPara = 0
+        anchorOff = 0
+        focusPara = 0
+        focusOff = 0
+        label = ""
+    }
+}
+
+fn freshSnapshot() Snapshot {
+
+    Snapshot { cell = cells.NewCell(snapshotFields()) }
+}
+
+fn NewSnapshot() Snapshot {
+    const made = freshSnapshot()
+    made
+}
+
+struct undoStackData {
+    undoList cells.List<Snapshot>
+    redoList cells.List<Snapshot>
+    limit i32
+    changedEvent cells.Signal<bool>
+    noticeEvent cells.Signal<String>
+}
+
+struct UndoStack implements cells.Handle<UndoStack> {
+    cell cells.Cell<undoStackData>
+
+    fn Clone(self) UndoStack { UndoStack { cell = self.cell.Clone() } }
+
+    fn Same(self, other UndoStack) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn UndoList(self) cells.List<Snapshot> { cells.Read(self.cell, fn(data undoStackData) cells.List<Snapshot> { data.undoList.Clone() }) }
+
+    fn SetUndoList(self, value cells.List<Snapshot>) void { self.cell.Edit(fn(&data undoStackData) void capture(value) { data.undoList = value.Clone() }) }
+
+    fn RedoList(self) cells.List<Snapshot> { cells.Read(self.cell, fn(data undoStackData) cells.List<Snapshot> { data.redoList.Clone() }) }
+
+    fn SetRedoList(self, value cells.List<Snapshot>) void { self.cell.Edit(fn(&data undoStackData) void capture(value) { data.redoList = value.Clone() }) }
+
+    fn Limit(self) i32 { cells.Read(self.cell, fn(data undoStackData) i32 { data.limit }) }
+
+    fn SetLimit(self, value i32) void { self.cell.Edit(fn(&data undoStackData) void capture(value) { data.limit = value }) }
+
+    fn OnChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data undoStackData) cells.Signal<bool> { data.changedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitChanged(self) void { cells.Read(self.cell, fn(data undoStackData) cells.Signal<bool> { data.changedEvent.Clone() }).Emit(true) }
+
+    fn ForgetChanged(self, id u64) void { cells.Read(self.cell, fn(data undoStackData) cells.Signal<bool> { data.changedEvent.Clone() }).Disconnect(id) }
+
+    fn OnNotice(self, $handler fn(String) void) u64 { cells.Read(self.cell, fn(data undoStackData) cells.Signal<String> { data.noticeEvent.Clone() }).Connect($handler) }
+
+    fn EmitNotice(self, property String) void { cells.Read(self.cell, fn(data undoStackData) cells.Signal<String> { data.noticeEvent.Clone() }).Emit(property) }
+
+    fn ForgetNotice(self, id u64) void { cells.Read(self.cell, fn(data undoStackData) cells.Signal<String> { data.noticeEvent.Clone() }).Disconnect(id) }
+
+    /// Calls the handler each time this property is set.
+    fn OnNotify(self, name String, $handler fn() void) u64 {
+        const wanted = strings.Copy(name)
+        self.OnNotice(fn(property String) void capture($handler, $wanted) { if property == wanted { handler() } })
+    }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data undoStackData) cells.Signal<bool> { data.changedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data undoStackData) cells.Signal<String> { data.noticeEvent.Clone() }).Disconnect(id)
+    }
+
+    fn CanUndo(self) bool {
+        return self.UndoList().Size() > 0
+    }
+
+    fn CanRedo(self) bool {
+        return self.RedoList().Size() > 0
+    }
+
+    fn Push(self, s Snapshot) void {
+        self.UndoList().Add(s.Clone())
+        if self.UndoList().Size() > self.Limit() {
+            discard self.UndoList().RemoveAt(0)
+        }
+        self.RedoList().Clear()
+        self.EmitChanged()
+    }
+
+    fn Clear(self) void {
+        self.UndoList().Clear()
+        self.RedoList().Clear()
+        self.EmitChanged()
+    }
+}
+
+fn NoUndoStack() UndoStack { UndoStack { cell = cells.NullCell<undoStackData>() } }
+
+fn undoStackFields() undoStackData {
+
+    undoStackData {
+        undoList = cells.Handles<Snapshot>()
+        redoList = cells.Handles<Snapshot>()
+        limit = 200
+        changedEvent = cells.NewSignal<bool>()
+        noticeEvent = cells.NewSignal<String>()
+    }
+}
+
+fn freshUndoStack() UndoStack {
+
+    UndoStack { cell = cells.NewCell(undoStackFields()) }
+}
+
+fn NewUndoStack() UndoStack {
+    const made = freshUndoStack()
+    made
+}
+
+fn UndoStackTake(doc Document, anchor Pos, focus Pos, label String) Snapshot {
+    const s = NewSnapshot()
+    const all = StoryAll(doc)
+    s.SetDoc(doc.Copy())
+    s.SetAnchorPara(all.IndexOf(anchor.Para()))
+    s.SetAnchorOff(anchor.Offset())
+    s.SetFocusPara(all.IndexOf(focus.Para()))
+    s.SetFocusOff(focus.Offset())
+    s.SetLabel(strings.Copy(label))
+    return s
+}
+
+struct editorData {
+    doc Document
+    author String
+    undo UndoStack
+    anchor Pos
+    focus Pos
+    groupLabel String
+    groupTime i64
+    groupPara Paragraph
+    changedEvent cells.Signal<bool>
+    selectionChangedEvent cells.Signal<bool>
+    noticeEvent cells.Signal<String>
+}
+
+struct Editor implements cells.Handle<Editor> {
+    cell cells.Cell<editorData>
+
+    fn Clone(self) Editor { Editor { cell = self.cell.Clone() } }
+
+    fn Same(self, other Editor) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Doc(self) Document { cells.Read(self.cell, fn(data editorData) Document { data.doc.Clone() }) }
+
+    fn SetDoc(self, value Document) void { self.cell.Edit(fn(&data editorData) void capture(value) { data.doc = value.Clone() }) }
+
+    fn Author(self) String { cells.Read(self.cell, fn(data editorData) String { strings.Copy(data.author) }) }
+
+    fn SetAuthor(self, value String) void { self.cell.Edit(fn(&data editorData) void capture(value) { data.author = strings.Copy(value) }) }
+
+    fn Undo(self) UndoStack { cells.Read(self.cell, fn(data editorData) UndoStack { data.undo.Clone() }) }
+
+    fn SetUndo(self, value UndoStack) void { self.cell.Edit(fn(&data editorData) void capture(value) { data.undo = value.Clone() }) }
+
+    fn Anchor(self) Pos { cells.Read(self.cell, fn(data editorData) Pos { data.anchor.Clone() }) }
+
+    fn SetAnchor(self, value Pos) void { self.cell.Edit(fn(&data editorData) void capture(value) { data.anchor = value.Clone() }) }
+
+    fn Focus(self) Pos { cells.Read(self.cell, fn(data editorData) Pos { data.focus.Clone() }) }
+
+    fn SetFocus(self, value Pos) void { self.cell.Edit(fn(&data editorData) void capture(value) { data.focus = value.Clone() }) }
+
+    fn GroupLabel(self) String { cells.Read(self.cell, fn(data editorData) String { strings.Copy(data.groupLabel) }) }
+
+    fn SetGroupLabel(self, value String) void { self.cell.Edit(fn(&data editorData) void capture(value) { data.groupLabel = strings.Copy(value) }) }
+
+    fn GroupTime(self) i64 { cells.Read(self.cell, fn(data editorData) i64 { data.groupTime }) }
+
+    fn SetGroupTime(self, value i64) void { self.cell.Edit(fn(&data editorData) void capture(value) { data.groupTime = value }) }
+
+    fn GroupPara(self) Paragraph { cells.Read(self.cell, fn(data editorData) Paragraph { data.groupPara.Clone() }) }
+
+    fn SetGroupPara(self, value Paragraph) void { self.cell.Edit(fn(&data editorData) void capture(value) { data.groupPara = value.Clone() }) }
+
+    fn OnChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data editorData) cells.Signal<bool> { data.changedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitChanged(self) void { cells.Read(self.cell, fn(data editorData) cells.Signal<bool> { data.changedEvent.Clone() }).Emit(true) }
+
+    fn ForgetChanged(self, id u64) void { cells.Read(self.cell, fn(data editorData) cells.Signal<bool> { data.changedEvent.Clone() }).Disconnect(id) }
+
+    fn OnSelectionChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data editorData) cells.Signal<bool> { data.selectionChangedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitSelectionChanged(self) void { cells.Read(self.cell, fn(data editorData) cells.Signal<bool> { data.selectionChangedEvent.Clone() }).Emit(true) }
+
+    fn ForgetSelectionChanged(self, id u64) void { cells.Read(self.cell, fn(data editorData) cells.Signal<bool> { data.selectionChangedEvent.Clone() }).Disconnect(id) }
+
+    fn OnNotice(self, $handler fn(String) void) u64 { cells.Read(self.cell, fn(data editorData) cells.Signal<String> { data.noticeEvent.Clone() }).Connect($handler) }
+
+    fn EmitNotice(self, property String) void { cells.Read(self.cell, fn(data editorData) cells.Signal<String> { data.noticeEvent.Clone() }).Emit(property) }
+
+    fn ForgetNotice(self, id u64) void { cells.Read(self.cell, fn(data editorData) cells.Signal<String> { data.noticeEvent.Clone() }).Disconnect(id) }
+
+    /// Calls the handler each time this property is set.
+    fn OnNotify(self, name String, $handler fn() void) u64 {
+        const wanted = strings.Copy(name)
+        self.OnNotice(fn(property String) void capture($handler, $wanted) { if property == wanted { handler() } })
+    }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data editorData) cells.Signal<bool> { data.changedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data editorData) cells.Signal<bool> { data.selectionChangedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data editorData) cells.Signal<String> { data.noticeEvent.Clone() }).Disconnect(id)
+    }
+
+    fn HasSelection(self) bool {
+        return !self.Anchor().SameValue(self.Focus())
+    }
+
+    fn Tracking(self) bool {
+        return self.Doc().TrackChanges()
+    }
+
+    fn Reset(self) void {
+        self.Undo().Clear()
+        var first = self.Doc().Body().FirstParagraph()
+        if first.IsNull() {
+            first = NewParagraph("Normal")
+            self.Doc().Body().Add(first.base)
+        }
+        self.SetAnchor(NewPos(first, 0))
+        self.SetFocus(NewPos(first, 0))
+        self.SetGroupPara(NoParagraph())
+    }
+
+    fn Ordered(self, &a Pos, &b Pos) void {
+        if StoryCompare(self.Doc(), self.Anchor(), self.Focus()) <= 0 {
+            a = self.Anchor().Copy()
+            b = self.Focus().Copy()
+        } else {
+            a = self.Focus().Copy()
+            b = self.Anchor().Copy()
+        }
+    }
+
+    fn SetCaret(self, p Pos, extend bool) void {
+        self.SetFocus(p.Copy())
+        if !extend {
+            self.SetAnchor(p.Copy())
+        }
+        self.EmitSelectionChanged()
+    }
+
+    fn Select(self, a Pos, b Pos) void {
+        self.SetAnchor(a.Copy())
+        self.SetFocus(b.Copy())
+        self.EmitSelectionChanged()
+    }
+
+    fn NewRev(self, k RevKind) Revision {
+        const r = NewRevision(k, self.Author(), "")
+        r.SetIdValue(self.Doc().NextId())
+        return r
+    }
+
+    fn TypingRev(self, p Paragraph, offset i32) Revision {
+        var pos = 0
+        for it in p.Inlines().Items() {
+            pos += it.Length()
+            if pos < offset continue
+            if pos == offset && it.IsTextRun() && !it.Rev().IsNull() && it.Rev().Kind() == RevKind.Insert && it.Rev().Author() == self.Author() return it.Rev().Copy()
+            break
+        }
+        return self.NewRev(RevKind.Insert)
+    }
+
+    fn Checkpoint(self, label String, coalesce bool) void {
+        const now = values.MonotonicMicros()
+        if coalesce && self.GroupLabel() == label && self.GroupPara().Same(self.Focus().Para()) && now - self.GroupTime() < 1500000 {
+            self.SetGroupTime(now)
+            return
+        }
+        self.Undo().Push(UndoStackTake(self.Doc(), self.Anchor(), self.Focus(), label))
+        self.SetGroupLabel(strings.Copy(label))
+        self.SetGroupTime(now)
+        self.SetGroupPara(self.Focus().Para() if coalesce else NoParagraph())
+    }
+
+    fn BreakGroup(self) void {
+        self.SetGroupPara(NoParagraph())
+        self.SetGroupLabel("")
+    }
+
+    fn Restore(self, s Snapshot) void {
+        self.Doc().Assign(s.Doc().Copy())
+        const all = StoryAll(self.Doc())
+        const fallback = self.Doc().Body().FirstParagraph()
+        const ap = all.At(s.AnchorPara()) if s.AnchorPara() >= 0 && s.AnchorPara() < all.Size() else fallback.Clone()
+        const fp = all.At(s.FocusPara()) if s.FocusPara() >= 0 && s.FocusPara() < all.Size() else fallback.Clone()
+        self.SetAnchor(NewPos(ap, s.AnchorOff()))
+        self.SetFocus(NewPos(fp, s.FocusOff()))
+        for p in all.Items() {
+            p.base.Touch()
+        }
+    }
+
+    fn DoUndo(self) bool {
+        if !self.Undo().CanUndo() return false
+        const s = self.Undo().UndoList().RemoveAt(self.Undo().UndoList().Size() - 1)
+        self.Undo().RedoList().Add(UndoStackTake(self.Doc(), self.Anchor(), self.Focus(), s.Label()))
+        self.Restore(s)
+        self.BreakGroup()
+        self.Undo().EmitChanged()
+        self.EmitChanged()
+        return true
+    }
+
+    fn DoRedo(self) bool {
+        if !self.Undo().CanRedo() return false
+        const s = self.Undo().RedoList().RemoveAt(self.Undo().RedoList().Size() - 1)
+        self.Undo().UndoList().Add(UndoStackTake(self.Doc(), self.Anchor(), self.Focus(), s.Label()))
+        self.Restore(s)
+        self.BreakGroup()
+        self.Undo().EmitChanged()
+        self.EmitChanged()
+        return true
+    }
+
+    fn PropsForInsert(self) CharProps {
+        const c = self.Focus().Para().PropsAt(self.Focus().Offset())
+        c.SetLink(.None)
+        const fr = self.Focus().Para().InlineAt(self.Focus().Offset() - 1 if self.Focus().Offset() > 0 else 0)
+        if !fr.IsNull() && !fr.Props().Link().IsNone() && self.Focus().Offset() > 0 {
+            const nx = self.Focus().Para().InlineAt(self.Focus().Offset())
+            if !nx.IsNull() && cells.SameOption(nx.Props().Link(), fr.Props().Link()) {
+                c.SetLink(fr.Props().Link())
+            }
+        }
+        return c
+    }
+
+    fn InsertText(self, text String, props CharProps) void {
+        if text == "" return
+        if self.HasSelection() {
+            self.DeleteSelectionRaw()
+        }
+        var p = self.Focus().Para()
+        const found = props.Clone()
+        const cp = found.Clone() if !found.IsNull() else self.PropsForInsert()
+        const parts = cells.Split(values.Replaced(values.Replaced(text, "\r\n", "\n"), "\r", "\n"), "\n", 0)
+        for i in range(0, parts.Size(), 1) {
+            if i > 0 {
+                self.SplitRaw()
+            }
+            const part = parts.At(i)
+            if part == "" continue
+            p = self.Focus().Para()
+            if strings.Contains(part, "\t") {
+                const segs = cells.Split(part, "\t", 0)
+                for k in range(0, segs.Size(), 1) {
+                    if k > 0 {
+                        const tab = NewTab()
+                        tab.base.SetProps(cp.Copy())
+                        if self.Tracking() {
+                            tab.base.SetRev(self.NewRev(RevKind.Insert))
+                        }
+                        p.InsertInline(self.Focus().Offset(), tab.base)
+                        self.SetFocus(NewPos(p, self.Focus().Offset() + 1))
+                    }
+                    if segs.At(k) != "" {
+                        p.InsertText(self.Focus().Offset(), segs.At(k), cp, self.TypingRev(p, self.Focus().Offset()) if self.Tracking() else NoRevision())
+                        self.SetFocus(NewPos(p, self.Focus().Offset() + cells.CharCount(segs.At(k))))
+                    }
+                }
+            } else {
+                p.InsertText(self.Focus().Offset(), part, cp, self.TypingRev(p, self.Focus().Offset()) if self.Tracking() else NoRevision())
+                self.SetFocus(NewPos(p, self.Focus().Offset() + cells.CharCount(part)))
+            }
+            p.base.Touch()
+        }
+        self.SetAnchor(self.Focus().Copy())
+        self.EmitChanged()
+    }
+
+    fn InsertInline(self, item Inline) void {
+        if self.HasSelection() {
+            self.DeleteSelectionRaw()
+        }
+        if self.Tracking() && item.Rev().IsNull() {
+            item.SetRev(self.NewRev(RevKind.Insert))
+        }
+        if item.Props().IsEmpty() {
+            item.SetProps(self.PropsForInsert())
+        }
+        self.Focus().Para().InsertInline(self.Focus().Offset(), item)
+        self.Focus().Para().base.Touch()
+        self.SetFocus(NewPos(self.Focus().Para(), self.Focus().Offset() + item.Length()))
+        self.SetAnchor(self.Focus().Copy())
+        self.EmitChanged()
+    }
+
+    fn SplitParagraph(self) void {
+        if self.HasSelection() {
+            self.DeleteSelectionRaw()
+        }
+        self.SplitRaw()
+        self.SetAnchor(self.Focus().Copy())
+        self.EmitChanged()
+    }
+
+    fn SplitRaw(self) void {
+        const p = self.Focus().Para()
+        const list = p.base.Parent()
+        if list.IsNull() return
+        const atEnd = self.Focus().Offset() >= p.Length()
+        const tail = p.Split(self.Focus().Offset())
+        if atEnd {
+            const st = self.Doc().Styles().Get(.Some(p.Style()))
+            if !st.IsNull() && !st.Next().IsNone() && !self.Doc().Styles().Get(st.Next()).IsNull() {
+                tail.SetStyle(cells.OrEmpty(st.Next()))
+                if !cells.IsText(st.Next(), p.Style()) {
+                    tail.Props().SetNumId(-1)
+                    tail.Props().SetNumLevel(-1)
+                }
+            }
+            tail.Props().SetPageBreakBefore(Tri.Inherit)
+        }
+        if self.Tracking() {
+            p.SetMarkRev(self.NewRev(RevKind.Insert))
+        }
+        list.Insert(list.Items().IndexOf(p.base) + 1, tail.base)
+        p.base.Touch()
+        tail.base.Touch()
+        self.SetFocus(NewPos(tail, 0))
+    }
+
+    fn DeleteSelection(self) void {
+        if !self.HasSelection() return
+        self.DeleteSelectionRaw()
+        self.EmitChanged()
+    }
+
+    fn DeleteSelectionRaw(self) void {
+        var a = NoPos()
+        var b = NoPos()
+        self.Ordered(&a, &b)
+        const r = self.DeleteRange(a, b)
+        self.SetFocus(r.Clone())
+        self.SetAnchor(r.Copy())
+    }
+
+    fn DeleteRange(self, a Pos, b Pos) Pos {
+        if a.Para().Same(b.Para()) {
+            self.DeleteInPara(a.Para(), a.Offset(), b.Offset())
+            a.Para().base.Touch()
+            return NewPos(a.Para(), a.Offset())
+        }
+        const paras = StoryBetween(self.Doc(), a, b)
+        if self.Tracking() {
+            for i in range(0, paras.Size(), 1) {
+                const p = paras.At(i)
+                const s = a.Offset() if p.Same(a.Para()) else 0
+                const e = b.Offset() if p.Same(b.Para()) else p.Length()
+                self.DeleteInPara(p, s, e)
+                if !p.Same(b.Para()) {
+                    if !p.MarkRev().IsNull() && p.MarkRev().Kind() == RevKind.Insert && p.MarkRev().Author() == self.Author() {
+                        self.MergeNext(p)
+                    } else {
+                        p.SetMarkRev(self.NewRev(RevKind.Delete))
+                    }
+                }
+                p.base.Touch()
+            }
+            return NewPos(a.Para(), a.Offset())
+        }
+        if a.Para().base.Parent().Same(b.Para().base.Parent()) && !a.Para().base.Parent().IsNull() {
+            const list = a.Para().base.Parent()
+            const ia = list.Items().IndexOf(a.Para().base)
+            const ib = list.Items().IndexOf(b.Para().base)
+            discard a.Para().Cut(a.Offset(), a.Para().Length())
+            discard b.Para().Cut(0, b.Offset())
+            for i in range(ib - 1, ia, -1) {
+                list.RemoveAt(i)
+            }
+            if !b.Para().Section().IsNull() && a.Para().Section().IsNull() {
+                a.Para().SetSection(NoSection())
+            }
+            a.Para().AppendFrom(b.Para())
+            list.RemoveAt(list.Items().IndexOf(b.Para().base))
+            a.Para().base.Touch()
+            return NewPos(a.Para(), a.Offset())
+        }
+        for p in paras.Items() {
+            const s = a.Offset() if p.Same(a.Para()) else 0
+            const e = b.Offset() if p.Same(b.Para()) else p.Length()
+            discard p.Cut(s, e)
+            p.base.Touch()
+        }
+        const root = a.Para().base.Parent()
+        if !root.IsNull() {
+            for i in range(root.Size() - 1, 0 - 1, -1) {
+                const t = root.Get(i).AsTable()
+                if t.IsNull() continue
+                var inside = true
+                for r in t.Rows().Items() {
+                    for c in r.Cells().Items() {
+                        for cp in StoryParagraphs(c.Blocks()).Items() {
+                            if !paras.Contains(cp) || cp.Same(b.Para()) {
+                                inside = false
+                            }
+                        }
+                    }
+                }
+                if inside {
+                    root.RemoveAt(i)
+                }
+            }
+        }
+        return NewPos(a.Para(), a.Offset())
+    }
+
+    fn MergeNext(self, p Paragraph) void {
+        const list = p.base.Parent()
+        if list.IsNull() return
+        const i = list.Items().IndexOf(p.base)
+        if i + 1 >= list.Size() return
+        const n = list.Get(i + 1).AsParagraph()
+        if n.IsNull() return
+        p.AppendFrom(n)
+        list.RemoveAt(i + 1)
+        p.SetMarkRev(NoRevision())
+    }
+
+    fn DeleteInPara(self, p Paragraph, s i32, e i32) void {
+        if e <= s return
+        if !self.Tracking() {
+            discard p.Cut(s, e)
+            return
+        }
+        const a = p.SplitAt(s)
+        const b = p.SplitAt(e)
+        const rev = self.NewRev(RevKind.Delete)
+        for i in range(b - 1, a - 1, -1) {
+            const it = p.Inlines().At(i)
+            if it.Length() == 0 continue
+            if !it.Rev().IsNull() && it.Rev().Kind() == RevKind.Insert && it.Rev().Author() == self.Author() {
+                discard p.Inlines().RemoveAt(i)
+                continue
+            }
+            if !it.Rev().IsNull() && it.Rev().Kind() == RevKind.Delete continue
+            it.SetRev(rev.Copy())
+        }
+        p.Normalize()
+    }
+
+    fn DeleteBackward(self, word bool) void {
+        if self.HasSelection() {
+            self.DeleteSelection()
+            return
+        }
+        const p = self.Focus().Para()
+        if self.Focus().Offset() > 0 {
+            const start = EditorWordStart(p, self.Focus().Offset()) if word else EditorPrevChar(p, self.Focus().Offset())
+            self.DeleteInPara(p, start, self.Focus().Offset())
+            p.base.Touch()
+            self.SetFocus(NewPos(p, start if self.Tracking() else start))
+            self.SetAnchor(self.Focus().Copy())
+            self.EmitChanged()
+            return
+        }
+        const pp = self.Doc().Styles().ResolvePara(p)
+        if pp.NumId() > 0 {
+            p.Props().SetNumId(0)
+            p.base.Touch()
+            self.EmitChanged()
+            return
+        }
+        const list = p.base.Parent()
+        if list.IsNull() return
+        const idx = list.Items().IndexOf(p.base)
+        if idx <= 0 return
+        const prev = list.Get(idx - 1).AsParagraph()
+        if prev.IsNull() {
+            if p.IsEmpty() && list.Size() > 1 {
+                list.RemoveAt(idx)
+                self.EmitChanged()
+            }
+            return
+        }
+        const off = prev.Length()
+        if self.Tracking() {
+            prev.SetMarkRev(self.NewRev(RevKind.Delete))
+            prev.base.Touch()
+            self.SetFocus(NewPos(prev, off))
+        } else {
+            prev.AppendFrom(p)
+            list.RemoveAt(idx)
+            prev.base.Touch()
+            self.SetFocus(NewPos(prev, off))
+        }
+        self.SetAnchor(self.Focus().Copy())
+        self.EmitChanged()
+    }
+
+    fn DeleteForward(self, word bool) void {
+        if self.HasSelection() {
+            self.DeleteSelection()
+            return
+        }
+        const p = self.Focus().Para()
+        if self.Focus().Offset() < p.Length() {
+            const end = EditorWordEnd(p, self.Focus().Offset()) if word else EditorNextChar(p, self.Focus().Offset())
+            self.DeleteInPara(p, self.Focus().Offset(), end)
+            p.base.Touch()
+            if self.Tracking() {
+                self.SetFocus(NewPos(p, end))
+            }
+            self.SetAnchor(self.Focus().Copy())
+            self.EmitChanged()
+            return
+        }
+        const list = p.base.Parent()
+        if list.IsNull() return
+        const idx = list.Items().IndexOf(p.base)
+        if idx + 1 >= list.Size() return
+        const next = list.Get(idx + 1).AsParagraph()
+        if next.IsNull() return
+        if self.Tracking() {
+            p.SetMarkRev(self.NewRev(RevKind.Delete))
+        } else {
+            p.AppendFrom(next)
+            list.RemoveAt(idx + 1)
+        }
+        p.base.Touch()
+        self.EmitChanged()
+    }
+
+    fn WordAt(self, p Pos, &s i32, &e i32) void {
+        const t = p.Para().Text()
+        const n = p.Para().Length()
+        s = p.Offset()
+        e = p.Offset()
+        while s > 0 && EditorIsWord(cells.CharAt(t, cells.CharOffset(t, s - 1))) {
+            s -= 1
+        }
+        while e < n && EditorIsWord(cells.CharAt(t, cells.CharOffset(t, e))) {
+            e += 1
+        }
+    }
+
+    fn SelectedText(self) String {
+        if !self.HasSelection() return ""
+        var a = NoPos()
+        var b = NoPos()
+        self.Ordered(&a, &b)
+        const sb = cells.NewWriter()
+        const paras = StoryBetween(self.Doc(), a, b)
+        for i in range(0, paras.Size(), 1) {
+            const p = paras.At(i)
+            const s = a.Offset() if p.Same(a.Para()) else 0
+            const e = b.Offset() if p.Same(b.Para()) else p.Length()
+            const tmp = NewParagraph("Normal")
+            for it in p.Slice(s, e).Items() {
+                tmp.Inlines().Add(it.Clone())
+            }
+            if i > 0 {
+                sb.AppendChar(10)
+            }
+            sb.Append(tmp.PlainText(false))
+        }
+        return sb.Text()
+    }
+
+    fn SelectedParagraphs(self) cells.List<Paragraph> {
+        var a = NoPos()
+        var b = NoPos()
+        self.Ordered(&a, &b)
+        return StoryBetween(self.Doc(), a, b)
+    }
+
+    fn FormatChars(self, fnValue CharMutator) void {
+        var a = NoPos()
+        var b = NoPos()
+        self.Ordered(&a, &b)
+        if !self.HasSelection() return
+        for p in StoryBetween(self.Doc(), a, b).Items() {
+            const s = a.Offset() if p.Same(a.Para()) else 0
+            const e = b.Offset() if p.Same(b.Para()) else p.Length()
+            if e <= s continue
+            const owner = self.Clone()
+            const fnValue2 = fnValue.Clone()
+            p.ForRange(s, e, NewInlineFunc(fn(it Inline) void capture($owner, $fnValue2) {
+                if owner.Tracking() && it.FmtRev().IsNull() {
+                    it.SetFmtOld(it.Props().Copy())
+                    it.SetFmtRev(owner.NewRev(RevKind.Format))
+                }
+                fnValue2.Call(it.Props())
+            }))
+            p.base.Touch()
+        }
+        self.EmitChanged()
+    }
+
+    fn FormatParagraphs(self, fnValue ParaMutator) void {
+        for p in self.SelectedParagraphs().Items() {
+            fnValue.Call(p)
+            p.base.Touch()
+        }
+        self.EmitChanged()
+    }
+
+    fn CopySelection(self) BlockList {
+        const outl = NewBlockList(NoOwner())
+        if !self.HasSelection() return outl
+        var a = NoPos()
+        var b = NoPos()
+        self.Ordered(&a, &b)
+        const paras = StoryBetween(self.Doc(), a, b)
+        if a.Para().base.Parent().Same(b.Para().base.Parent()) && !a.Para().base.Parent().IsNull() && paras.Size() > 1 {
+            const list = a.Para().base.Parent()
+            const ia = list.Items().IndexOf(a.Para().base)
+            const ib = list.Items().IndexOf(b.Para().base)
+            for i in range(ia, ib + 1, 1) {
+                const blk = list.Get(i)
+                const p = blk.AsParagraph()
+                if !p.IsNull() {
+                    const s = a.Offset() if p.Same(a.Para()) else 0
+                    const e = b.Offset() if p.Same(b.Para()) else p.Length()
+                    const np = p.Shell()
+                    for it in p.Slice(s, e).Items() {
+                        np.Inlines().Add(it.Clone())
+                    }
+                    outl.Add(np.base)
+                } else {
+                    outl.Add(blk.Copy())
+                }
+            }
+            return outl
+        }
+        for p in paras.Items() {
+            const s = a.Offset() if p.Same(a.Para()) else 0
+            const e = b.Offset() if p.Same(b.Para()) else p.Length()
+            const np = p.Shell()
+            for it in p.Slice(s, e).Items() {
+                np.Inlines().Add(it.Clone())
+            }
+            outl.Add(np.base)
+        }
+        return outl
+    }
+
+    fn InsertBlocks(self, frag BlockList, keepFormatting bool) void {
+        if frag.Size() == 0 return
+        if self.HasSelection() {
+            self.DeleteSelectionRaw()
+        }
+        const p = self.Focus().Para()
+        const list = p.base.Parent()
+        if frag.Size() == 1 && frag.Get(0).IsParagraph() {
+            const src = frag.Get(0).AsParagraph()
+            var off = self.Focus().Offset()
+            for it in src.Inlines().Items() {
+                const c = it.Copy()
+                if !keepFormatting {
+                    c.SetProps(self.PropsForInsert())
+                }
+                if self.Tracking() {
+                    c.SetRev(self.NewRev(RevKind.Insert))
+                }
+                p.InsertInline(off, c)
+                off += c.Length()
+            }
+            p.Normalize()
+            p.base.Touch()
+            self.SetFocus(NewPos(p, off))
+            self.SetAnchor(self.Focus().Copy())
+            self.EmitChanged()
+            return
+        }
+        if list.IsNull() return
+        const tail = p.Split(self.Focus().Offset())
+        const idx = list.Items().IndexOf(p.base)
+        list.Insert(idx + 1, tail.base)
+        const first = frag.Get(0).AsParagraph()
+        var start = 0
+        if !first.IsNull() {
+            if keepFormatting && p.Length() == 0 {
+                p.SetStyle(first.Style())
+                p.SetProps(first.Props().Copy())
+            }
+            for it in first.Inlines().Items() {
+                const c = it.Copy()
+                if self.Tracking() {
+                    c.SetRev(self.NewRev(RevKind.Insert))
+                }
+                p.Inlines().Add(c.Clone())
+            }
+            p.Normalize()
+            start = 1
+        }
+        var insertAt = idx + 1
+        var lastPara = NoParagraph()
+        for i in range(start, frag.Size(), 1) {
+            const blk = frag.Get(i).Copy()
+            if i == frag.Size() - 1 && blk.IsParagraph() {
+                const lp = blk.AsParagraph()
+                const len = lp.Length()
+                for k in range(lp.Inlines().Size() - 1, 0 - 1, -1) {
+                    const c = lp.Inlines().At(k)
+                    if self.Tracking() {
+                        c.SetRev(self.NewRev(RevKind.Insert))
+                    }
+                    tail.Inlines().Insert(0, c.Clone())
+                }
+                tail.SetStyle(lp.Style())
+                tail.SetProps(lp.Props().Copy())
+                tail.Normalize()
+                lastPara = tail.Clone()
+                self.SetFocus(NewPos(tail, len))
+                break
+            }
+            const before = insertAt
+            insertAt += 1
+            list.Insert(before, blk)
+        }
+        if lastPara.IsNull() {
+            self.SetFocus(NewPos(tail, 0))
+        }
+        p.base.Touch()
+        tail.base.Touch()
+        self.SetAnchor(self.Focus().Copy())
+        self.EmitChanged()
+    }
+
+    fn SetStyle(self, id String) void {
+        const st = self.Doc().Styles().Get(.Some(strings.Copy(id)))
+        if st.IsNull() return
+        if st.Kind() == StyleType.Character {
+            const id2 = strings.Copy(id)
+            self.FormatChars(NewCharMutator(fn(c CharProps) void capture($id2) {
+                c.SetStyle(.Some(strings.Copy(id2)))
+            }))
+            return
+        }
+        const id2 = strings.Copy(id)
+        self.FormatParagraphs(NewParaMutator(fn(p Paragraph) void capture($id2) {
+            p.SetStyle(strings.Copy(id2))
+        }))
+    }
+
+    fn ToggleList(self, numbered bool) void {
+        const paras = self.SelectedParagraphs()
+        if paras.Size() == 0 return
+        const first = self.Doc().Styles().ResolvePara(paras.At(0))
+        const has = first.NumId() > 0
+        const existing = self.Doc().Numbering().DefFor(first.NumId()) if has else NoListDef()
+        const sameKind = !existing.IsNull() && existing.IsBullet() != numbered
+        var id = 0
+        if !has || !sameKind {
+            const prevId = self.FindAdjacentList(paras.At(0), numbered)
+            if prevId > 0 {
+                id = prevId
+            } else {
+                const d = self.Doc().Numbering().MakeNumbers(cells.NullList<NumFormat>()) if numbered else self.Doc().Numbering().MakeBullets(cells.NullList<String>())
+                id = self.Doc().Numbering().AddInstance(d)
+            }
+        }
+        for p in paras.Items() {
+            if has && sameKind {
+                p.Props().SetNumId(0)
+                p.Props().SetNumLevel(-1)
+                if p.Style() == "ListParagraph" {
+                    p.SetStyle("Normal")
+                }
+            } else {
+                p.Props().SetNumId(id)
+                if p.Props().NumLevel() < 0 {
+                    p.Props().SetNumLevel(0)
+                }
+                if p.Style() == "Normal" {
+                    p.SetStyle("ListParagraph")
+                }
+            }
+            p.base.Touch()
+        }
+        self.EmitChanged()
+    }
+
+    fn FindAdjacentList(self, p Paragraph, numbered bool) i32 {
+        const list = p.base.Parent()
+        if list.IsNull() return 0
+        const i = list.Items().IndexOf(p.base) - 1
+        if i < 0 return 0
+        const prev = list.Get(i).AsParagraph()
+        if prev.IsNull() return 0
+        const pp = self.Doc().Styles().ResolvePara(prev)
+        if pp.NumId() <= 0 return 0
+        const d = self.Doc().Numbering().DefFor(pp.NumId())
+        if d.IsNull() || d.IsBullet() == numbered return 0
+        return pp.NumId()
+    }
+
+    fn ApplyListDef(self, d ListDef) void {
+        const id = self.Doc().Numbering().AddInstance(d)
+        self.FormatParagraphs(NewParaMutator(fn(p Paragraph) void capture(id) {
+            p.Props().SetNumId(id)
+            if p.Props().NumLevel() < 0 {
+                p.Props().SetNumLevel(0)
+            }
+            if p.Style() == "Normal" {
+                p.SetStyle("ListParagraph")
+            }
+        }))
+    }
+
+    fn ChangeLevel(self, delta i32) void {
+        const owner = self.Clone()
+        self.FormatParagraphs(NewParaMutator(fn(p Paragraph) void capture($owner, delta) {
+            const pp = owner.Doc().Styles().ResolvePara(p)
+            if pp.NumId() > 0 {
+                p.Props().SetNumLevel(numeric.ClampInt(numeric.MaxInt(0, pp.NumLevel()) + delta, 0, 8))
+            } else {
+                const l = 0.0 if numeric.IsNaN(pp.IndLeft()) else pp.IndLeft()
+                p.Props().SetIndLeft(numeric.Max(0.0, l + f64.From(delta * 36)))
+            }
+        }))
+    }
+
+    fn RestartNumbering(self) void {
+        const paras = self.SelectedParagraphs()
+        if paras.Size() == 0 return
+        const pp = self.Doc().Styles().ResolvePara(paras.At(0))
+        if pp.NumId() <= 0 return
+        const old = pp.NumId()
+        const fresh = self.Doc().Numbering().Restart(old)
+        const all = StoryParagraphs(StoryRootOf(self.Doc(), paras.At(0)))
+        var on = false
+        for p in all.Items() {
+            if p.Same(paras.At(0)) {
+                on = true
+            }
+            if !on continue
+            const q = self.Doc().Styles().ResolvePara(p)
+            if q.NumId() == old {
+                p.Props().SetNumId(fresh)
+                p.base.Touch()
+            } else {
+                if q.NumId() <= 0 && !p.IsEmpty() break
+            }
+        }
+        self.EmitChanged()
+    }
+
+    fn TableAt(self, p Pos) Table {
+        const list = p.Para().base.Parent()
+        if list.IsNull() || list.Owner().AsTableCell().IsNull() return NoTable()
+        return self.Doc().FindTableOf(list.Owner().AsTableCell())
+    }
+
+    fn CellAt(self, p Pos) TableCell {
+        const list = p.Para().base.Parent()
+        return list.Owner().AsTableCell() if !list.IsNull() else NoTableCell()
+    }
+
+    fn InsertTable(self, rows i32, cols i32) void {
+        const s = self.Doc().SectionFor(self.Focus().Para().base)
+        const width = s.ColumnWidth() - 1.0
+        const t = TableCreate(rows, cols, width)
+        if self.HasSelection() {
+            self.DeleteSelectionRaw()
+        }
+        const p = self.Focus().Para()
+        const list = p.base.Parent()
+        if list.IsNull() return
+        const idx = list.Items().IndexOf(p.base)
+        if self.Focus().Offset() > 0 && self.Focus().Offset() < p.Length() {
+            const tail = p.Split(self.Focus().Offset())
+            list.Insert(idx + 1, tail.base)
+            list.Insert(idx + 1, t.base)
+        } else {
+            if self.Focus().Offset() == 0 && !p.IsEmpty() {
+                list.Insert(idx, t.base)
+            } else {
+                list.Insert(idx + 1, t.base)
+                if idx + 2 >= list.Size() || !list.Get(idx + 2).IsParagraph() {
+                    list.Insert(idx + 2, NewParagraph("Normal").base)
+                }
+            }
+        }
+        p.base.Touch()
+        self.SetFocus(NewPos(t.Rows().At(0).Cells().At(0).Blocks().Get(0).AsParagraph(), 0))
+        self.SetAnchor(self.Focus().Copy())
+        self.EmitChanged()
+    }
+
+    fn TableOp(self, op String) bool {
+        const cell = self.CellAt(self.Focus())
+        const t = self.TableAt(self.Focus()) if !cell.IsNull() else NoTable()
+        if t.IsNull() return false
+        var r = 0
+        var c = 0
+        t.LocateCell(cell, &r, &c)
+        if r < 0 return false
+        const gc = t.GridCol(t.Rows().At(r), cell)
+        if op == "row-above" || op == "row-below" {
+            const src = t.Rows().At(r)
+            const nr = NewTableRow()
+            for cc in src.Cells().Items() {
+                const n = NewTableCell()
+                n.SetSpan(cc.Span())
+                n.SetWidth(cc.Width())
+                n.SetShading(cc.Shading())
+                const np = NewParagraph("Normal")
+                const fp = cc.Blocks().FirstParagraph()
+                if !fp.IsNull() {
+                    np.SetStyle(fp.Style())
+                    np.SetProps(fp.Props().Copy())
+                }
+                n.Blocks().Add(np.base)
+                nr.Cells().Add(n.Clone())
+            }
+            if self.Tracking() {
+                nr.SetRev(self.NewRev(RevKind.Insert))
+            }
+            t.Rows().Insert(r if op == "row-above" else r + 1, nr.Clone())
+        }
+        if op == "col-left" || op == "col-right" {
+            const at = gc if op == "col-left" else gc + cell.Span()
+            var g = cells.Reals()
+            const w = t.Grid().At(gc) if gc < t.Grid().Size() else 72.0
+            for i in range(0, t.Grid().Size(), 1) {
+                if i == at {
+                    g.Add(w)
+                }
+                g.Add(t.Grid().At(i))
+            }
+            if at >= t.Grid().Size() {
+                g.Add(w)
+            }
+            var total = 0.0
+            for x in t.Grid().Items() {
+                total += x
+            }
+            var nt = 0.0
+            for x2 in g.Items() {
+                nt += x2
+            }
+            for i in range(0, g.Size(), 1) {
+                g.Set(i, g.At(i) * total / nt)
+            }
+            t.SetGrid(g.Copy())
+            for row in t.Rows().Items() {
+                var colValue = 0
+                var insertIdx = row.Cells().Size()
+                for i in range(0, row.Cells().Size(), 1) {
+                    if colValue >= at {
+                        insertIdx = i
+                        break
+                    }
+                    colValue += row.Cells().At(i).Span()
+                }
+                const n = NewTableCell()
+                n.Blocks().Add(NewParagraph("Normal").base)
+                row.Cells().Insert(insertIdx, n.Clone())
+            }
+        }
+        if op == "delete-row" {
+            if t.Rows().Size() <= 1 return self.TableOp("delete-table")
+            if self.Tracking() {
+                t.Rows().At(r).SetRev(self.NewRev(RevKind.Delete))
+            } else {
+                discard t.Rows().RemoveAt(r)
+                const nr2 = numeric.MinInt(r, t.Rows().Size() - 1)
+                self.SetFocus(NewPos(t.Rows().At(nr2).Cells().At(0).Blocks().FirstParagraph(), 0))
+            }
+        }
+        if op == "delete-col" {
+            if t.Grid().Size() <= 1 return self.TableOp("delete-table")
+            for row in t.Rows().Items() {
+                const target = t.CellAtGrid(row, gc)
+                if target.IsNull() continue
+                if target.Span() > 1 {
+                    target.SetSpan(target.Span() - 1)
+                } else {
+                    discard row.Cells().Remove(target)
+                }
+            }
+            var g2 = cells.Reals()
+            const removed = t.Grid().At(gc)
+            for i in range(0, t.Grid().Size(), 1) {
+                if i != gc {
+                    g2.Add(t.Grid().At(i))
+                }
+            }
+            for i in range(0, g2.Size(), 1) {
+                g2.Set(i, g2.At(i) + removed / f64.From(g2.Size()))
+            }
+            t.SetGrid(g2.Copy())
+            const row0 = t.Rows().At(r)
+            self.SetFocus(NewPos(row0.Cells().At(numeric.MinInt(c, row0.Cells().Size() - 1)).Blocks().FirstParagraph(), 0))
+        }
+        if op == "delete-table" {
+            const list = t.base.Parent()
+            if list.IsNull() return false
+            const ti = list.Items().IndexOf(t.base)
+            list.RemoveAt(ti)
+            if list.Size() == 0 {
+                list.Add(NewParagraph("Normal").base)
+            }
+            var after = list.Get(ti).AsParagraph() if ti < list.Size() else NoParagraph()
+            if after.IsNull() {
+                after = NewParagraph("Normal")
+                list.Insert(ti, after.base)
+            }
+            self.SetFocus(NewPos(after, 0))
+        }
+        if op == "merge-right" {
+            if c + 1 >= t.Rows().At(r).Cells().Size() return false
+            const right = t.Rows().At(r).Cells().At(c + 1)
+            cell.SetSpan(cell.Span() + right.Span())
+            for b in right.Blocks().Items().Items() {
+                const bp = b.AsParagraph()
+                if !bp.IsNull() && bp.IsEmpty() continue
+                cell.Blocks().Add(b.Copy())
+            }
+            discard t.Rows().At(r).Cells().RemoveAt(c + 1)
+        }
+        if op == "merge-down" {
+            if r + 1 >= t.Rows().Size() return false
+            const below = t.CellAtGrid(t.Rows().At(r + 1), gc)
+            if below.IsNull() return false
+            if cell.Vmerge() == VMerge.None {
+                cell.SetVmerge(VMerge.Restart)
+            }
+            for b in below.Blocks().Items().Items() {
+                const bp = b.AsParagraph()
+                if !bp.IsNull() && bp.IsEmpty() continue
+                cell.Blocks().Add(b.Copy())
+            }
+            below.Blocks().Clear()
+            below.Blocks().Add(NewParagraph("Normal").base)
+            below.SetVmerge(VMerge.Continue)
+            below.SetSpan(cell.Span())
+        }
+        if op == "split" {
+            if cell.Span() > 1 {
+                const extra = cell.Span() - 1
+                cell.SetSpan(1)
+                for i in range(0, extra, 1) {
+                    const n = NewTableCell()
+                    n.Blocks().Add(NewParagraph("Normal").base)
+                    t.Rows().At(r).Cells().Insert(c + 1, n.Clone())
+                }
+            } else {
+                if cell.Vmerge() == VMerge.Restart {
+                    cell.SetVmerge(VMerge.None)
+                    var k = r + 1
+                    while k < t.Rows().Size() {
+                        const bc = t.CellAtGrid(t.Rows().At(k), gc)
+                        if bc.IsNull() || bc.Vmerge() != VMerge.Continue break
+                        bc.SetVmerge(VMerge.None)
+                        k += 1
+                    }
+                } else {
+                    const w0 = t.Grid().At(gc) if gc < t.Grid().Size() else 72.0
+                    var g = cells.Reals()
+                    for i in range(0, t.Grid().Size(), 1) {
+                        if i == gc {
+                            g.Add(w0 / 2.0)
+                            g.Add(w0 / 2.0)
+                        } else {
+                            g.Add(t.Grid().At(i))
+                        }
+                    }
+                    t.SetGrid(g.Copy())
+                    for row in t.Rows().Items() {
+                        const tc = t.CellAtGrid(row, gc)
+                        if tc.IsNull() continue
+                        if row.Same(t.Rows().At(r)) {
+                            const n = NewTableCell()
+                            n.Blocks().Add(NewParagraph("Normal").base)
+                            row.Cells().Insert(row.Cells().IndexOf(tc) + 1, n.Clone())
+                        } else {
+                            tc.SetSpan(tc.Span() + 1)
+                        }
+                    }
+                }
+            }
+        }
+        if op == "distribute" {
+            var total = 0.0
+            for x in t.Grid().Items() {
+                total += x
+            }
+            const g3 = values.RealsFilled(t.Grid().Size(), 0.0)
+            for i in range(0, g3.Size(), 1) {
+                g3.Set(i, total / f64.From(g3.Size()))
+            }
+            t.SetGrid(g3.Copy())
+        }
+        if op == "header-row" {
+            t.Rows().At(r).SetHeader(!t.Rows().At(r).Header())
+        }
+        if op != "row-above" && op != "row-below" && op != "col-left" && op != "col-right" && op != "delete-row" && op != "delete-col" && op != "delete-table" && op != "merge-right" && op != "merge-down" && op != "split" && op != "distribute" && op != "header-row" {
+            return false
+        }
+        for row in t.Rows().Items() {
+            for cc in row.Cells().Items() {
+                for p in StoryParagraphs(cc.Blocks()).Items() {
+                    p.base.Touch()
+                }
+            }
+        }
+        self.Focus().Para().base.Touch()
+        self.SetAnchor(self.Focus().Copy())
+        self.EmitChanged()
+        return true
+    }
+
+    fn SortTable(self, colValue i32, descending bool, numericValue bool) void {
+        const t = self.TableAt(self.Focus())
+        if t.IsNull() return
+        var first = 0
+        while first < t.Rows().Size() && t.Rows().At(first).Header() {
+            first += 1
+        }
+        const body = cells.Handles<TableRow>()
+        for i in range(first, t.Rows().Size(), 1) {
+            body.Add(t.Rows().At(i))
+        }
+        body.Sort(fn(a TableRow, b TableRow) i32 capture(t, colValue, numericValue, descending) {
+            const ca = t.CellAtGrid(a, colValue)
+            const cb = t.CellAtGrid(b, colValue)
+            const sa = ca.PlainText() if !ca.IsNull() else ""
+            const sb = cb.PlainText() if !cb.IsNull() else ""
+            var r = 0
+            if numericValue {
+                const da = values.ParseReal(values.Replaced(sa, ",", ""))
+                const db = values.ParseReal(values.Replaced(sb, ",", ""))
+                r = -1 if da < db else (1 if da > db else 0)
+            } else {
+                r = strings.Compare(platform.CaseFold(sa), platform.CaseFold(sb))
+            }
+            return -r if descending else r
+        })
+        for i in range(0, body.Size(), 1) {
+            t.Rows().Set(first + i, body.At(i))
+        }
+        for row in t.Rows().Items() {
+            for cc in row.Cells().Items() {
+                for p in StoryParagraphs(cc.Blocks()).Items() {
+                    p.base.Touch()
+                }
+            }
+        }
+        self.EmitChanged()
+    }
+
+    fn MoveParagraphs(self, dir i32) void {
+        const paras = self.SelectedParagraphs()
+        if paras.Size() == 0 return
+        const list = paras.At(0).base.Parent()
+        if list.IsNull() return
+        for p in paras.Items() {
+            if !p.base.Parent().Same(list) return
+        }
+        const first = list.Items().IndexOf(paras.At(0).base)
+        const last = list.Items().IndexOf(paras.At(paras.Size() - 1).base)
+        if dir < 0 && first > 0 {
+            const b = list.Get(first - 1)
+            discard list.Items().RemoveAt(first - 1)
+            list.Items().Insert(last, b.Clone())
+        } else {
+            if dir > 0 && last + 1 < list.Size() {
+                const b = list.Get(last + 1)
+                discard list.Items().RemoveAt(last + 1)
+                list.Items().Insert(first, b.Clone())
+            }
+        }
+        for p2 in paras.Items() {
+            p2.base.Touch()
+        }
+        self.EmitChanged()
+    }
+
+    fn HeadingSection(self, h Paragraph) cells.List<Block> {
+        const result = cells.Handles<Block>()
+        const list = h.base.Parent()
+        if list.IsNull() return result
+        const lvl = self.Doc().Styles().OutlineLevel(h)
+        const i = list.Items().IndexOf(h.base)
+        result.Add(h.base.Clone())
+        for k in range(i + 1, list.Size(), 1) {
+            const p = list.Get(k).AsParagraph()
+            if !p.IsNull() {
+                const l2 = self.Doc().Styles().OutlineLevel(p)
+                if l2 >= 0 && l2 <= lvl break
+            }
+            result.Add(list.Get(k))
+        }
+        return result
+    }
+
+    fn MoveHeadingSection(self, h Paragraph, before Paragraph) void {
+        const list = h.base.Parent()
+        if list.IsNull() || !before.IsNull() && !before.base.Parent().Same(list) return
+        const blocks = self.HeadingSection(h)
+        if !before.IsNull() && blocks.Contains(before.base) return
+        for b in blocks.Items() {
+            discard list.Items().Remove(b)
+        }
+        var at = list.Items().IndexOf(before.base) if !before.IsNull() else list.Size()
+        for b2 in blocks.Items() {
+            const before2 = at
+            at += 1
+            list.Items().Insert(before2, b2.Clone())
+        }
+        for b3 in blocks.Items() {
+            b3.Touch()
+        }
+        self.EmitChanged()
+    }
+
+    fn Promote(self, h Paragraph, delta i32) void {
+        const lvl = self.Doc().Styles().OutlineLevel(h)
+        if lvl < 0 {
+            if delta < 0 {
+                h.SetStyle("Heading9")
+            }
+        } else {
+            var nl = lvl + delta
+            if nl < 0 {
+                nl = 0
+            }
+            if nl > 8 {
+                h.SetStyle("Normal")
+            } else {
+                h.SetStyle("Heading" + format.I32(nl + 1))
+            }
+        }
+        h.base.Touch()
+        self.EmitChanged()
+    }
+}
+
+fn NoEditor() Editor { Editor { cell = cells.NullCell<editorData>() } }
+
+fn editorFields() editorData {
+
+    editorData {
+        doc = NoDocument()
+        author = ""
+        undo = NewUndoStack()
+        anchor = NoPos()
+        focus = NoPos()
+        groupLabel = ""
+        groupTime = 0
+        groupPara = NoParagraph()
+        changedEvent = cells.NewSignal<bool>()
+        selectionChangedEvent = cells.NewSignal<bool>()
+        noticeEvent = cells.NewSignal<String>()
+    }
+}
+
+fn freshEditor() Editor {
+
+    Editor { cell = cells.NewCell(editorFields()) }
+}
+
+fn NewEditor(doc Document) Editor {
+    const made = freshEditor()
+    made.SetDoc(doc.Clone())
+    made.SetAuthor(values.RealName())
+    if made.Author() == "" || made.Author() == "Unknown" {
+        made.SetAuthor(values.UserName())
+    }
+    var first = doc.Body().FirstParagraph()
+    if first.IsNull() {
+        first = NewParagraph("Normal")
+        doc.Body().Add(first.base)
+    }
+    made.SetAnchor(NewPos(first, 0))
+    made.SetFocus(NewPos(first, 0))
+    made
+}
+
+fn EditorPrevChar(p Paragraph, off i32) i32 {
+    return numeric.MaxInt(0, off - 1)
+}
+
+fn EditorNextChar(p Paragraph, off i32) i32 {
+    return numeric.MinInt(p.Length(), off + 1)
+}
+
+fn EditorIsWord(c u32) bool {
+    return cells.IsAlphanumeric(c) || c == 95 || c == 39 || c == 0x2019
+}
+
+fn EditorWordStart(p Paragraph, off i32) i32 {
+    const t = p.Text()
+    var i = off
+    while i > 0 && !EditorIsWord(cells.CharAt(t, cells.CharOffset(t, i - 1))) {
+        i -= 1
+    }
+    while i > 0 && EditorIsWord(cells.CharAt(t, cells.CharOffset(t, i - 1))) {
+        i -= 1
+    }
+    return i
+}
+
+fn EditorWordEnd(p Paragraph, off i32) i32 {
+    const t = p.Text()
+    const n = p.Length()
+    var i = off
+    while i < n && EditorIsWord(cells.CharAt(t, cells.CharOffset(t, i))) {
+        i += 1
+    }
+    while i < n && !EditorIsWord(cells.CharAt(t, cells.CharOffset(t, i))) && cells.CharAt(t, cells.CharOffset(t, i)) == 32 {
+        i += 1
+    }
+    return i
+}

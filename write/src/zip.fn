@@ -1,0 +1,407 @@
+package write
+
+import sinty.cells
+import sinty.platform
+import sinty.streams
+import sinty.values
+import std.format
+import std.text as strings
+
+struct entryData {
+    method u16
+    flags u16
+    compressed u32
+    size u32
+    offset u32
+}
+
+struct Entry implements cells.Handle<Entry> {
+    cell cells.Cell<entryData>
+
+    fn Clone(self) Entry { Entry { cell = self.cell.Clone() } }
+
+    fn Same(self, other Entry) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Method(self) u16 { cells.Read(self.cell, fn(data entryData) u16 { data.method }) }
+
+    fn SetMethod(self, value u16) void { self.cell.Edit(fn(&data entryData) void capture(value) { data.method = value }) }
+
+    fn Flags(self) u16 { cells.Read(self.cell, fn(data entryData) u16 { data.flags }) }
+
+    fn SetFlags(self, value u16) void { self.cell.Edit(fn(&data entryData) void capture(value) { data.flags = value }) }
+
+    fn Compressed(self) u32 { cells.Read(self.cell, fn(data entryData) u32 { data.compressed }) }
+
+    fn SetCompressed(self, value u32) void { self.cell.Edit(fn(&data entryData) void capture(value) { data.compressed = value }) }
+
+    fn Size(self) u32 { cells.Read(self.cell, fn(data entryData) u32 { data.size }) }
+
+    fn SetSize(self, value u32) void { self.cell.Edit(fn(&data entryData) void capture(value) { data.size = value }) }
+
+    fn Offset(self) u32 { cells.Read(self.cell, fn(data entryData) u32 { data.offset }) }
+
+    fn SetOffset(self, value u32) void { self.cell.Edit(fn(&data entryData) void capture(value) { data.offset = value }) }
+}
+
+fn NoEntry() Entry { Entry { cell = cells.NullCell<entryData>() } }
+
+fn entryFields() entryData {
+
+    entryData {
+        method = 0
+        flags = 0
+        compressed = 0
+        size = 0
+        offset = 0
+    }
+}
+
+fn freshEntry() Entry {
+
+    Entry { cell = cells.NewCell(entryFields()) }
+}
+
+fn NewEntry() Entry {
+    const made = freshEntry()
+    made
+}
+
+struct zipReaderData {
+    data values.Octets
+    entries cells.Map<String, Entry>
+    order cells.List<String>
+}
+
+struct ZipReader implements cells.Handle<ZipReader> {
+    cell cells.Cell<zipReaderData>
+
+    fn Clone(self) ZipReader { ZipReader { cell = self.cell.Clone() } }
+
+    fn Same(self, other ZipReader) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Data(self) values.Octets { cells.Read(self.cell, fn(data zipReaderData) values.Octets { data.data.Clone() }) }
+
+    fn SetData(self, value values.Octets) void { self.cell.Edit(fn(&data zipReaderData) void capture(value) { data.data = value.Clone() }) }
+
+    fn Entries(self) cells.Map<String, Entry> { cells.Read(self.cell, fn(data zipReaderData) cells.Map<String, Entry> { data.entries.Clone() }) }
+
+    fn SetEntries(self, value cells.Map<String, Entry>) void { self.cell.Edit(fn(&data zipReaderData) void capture(value) { data.entries = value.Clone() }) }
+
+    fn Order(self) cells.List<String> { cells.Read(self.cell, fn(data zipReaderData) cells.List<String> { data.order.Clone() }) }
+
+    fn SetOrder(self, value cells.List<String>) void { self.cell.Edit(fn(&data zipReaderData) void capture(value) { data.order = value.Clone() }) }
+
+    fn U16(self, i i32) u16 {
+        return values.UshortOfI32(i32.From(self.Data().At(i)) | (i32.From(self.Data().At(i + 1)) << 8))
+    }
+
+    fn U32(self, i i32) u32 {
+        return ((u32.From(self.Data().At(i)) | (u32.From(self.Data().At(i + 1)) << 8)) | (u32.From(self.Data().At(i + 2)) << 16)) | (u32.From(self.Data().At(i + 3)) << 24)
+    }
+
+    fn Has(self, name String) bool {
+        return !self.Find(name).IsNone()
+    }
+
+    fn Names(self) cells.List<String> {
+        return self.Order()
+    }
+
+    fn Find(self, name String) Option<String> {
+        const n = cells.Substring(name, 1, -1) if strings.StartsWith(name, "/") else strings.Copy(name)
+        if self.Entries().Has(n) return .Some(strings.Copy(n))
+        const f = platform.CaseFold(n)
+        for k in self.Order().Items() {
+            if platform.CaseFold(k) == f return .Some(strings.Copy(k))
+        }
+        return .None
+    }
+
+    fn IsEncrypted(self, name String) bool {
+        const k = self.Find(name)
+        return !k.IsNone() && (i32.From(values.ValueOr<Entry>(self.Entries().Get(cells.OrEmpty(k)), NoEntry()).Flags()) & 1) != 0
+    }
+
+    fn Read(self, name String) Result<values.Octets, values.Fault> {
+        const k = self.Find(name)
+        if k.IsNone() return .Ok(values.NoOctets())
+        const e = values.ValueOr<Entry>(self.Entries().Get(cells.OrEmpty(k)), NoEntry())
+        if (i32.From(e.Flags()) & 1) != 0 {
+            return .Err(values.NewFault("Write.FormatError.ENCRYPTED", "entry " + cells.OrEmpty(k) + " is encrypted"))
+        }
+        const p = values.IntOfU32(e.Offset())
+        if p + 30 > self.Data().Size() || self.U32(p) != 0x04034b50 {
+            return .Err(values.NewFault("Write.FormatError.INVALID", "bad zip local header"))
+        }
+        const start = p + 30 + i32.From(self.U16(p + 26)) + i32.From(self.U16(p + 28))
+        const end = start + values.IntOfU32(e.Compressed())
+        if end > self.Data().Size() || start > end {
+            return .Err(values.NewFault("Write.FormatError.INVALID", "truncated zip entry"))
+        }
+        const raw = self.Data().Slice(start, end)
+        if i32.From(e.Method()) == 0 return .Ok(raw.Copy())
+        if i32.From(e.Method()) != 8 {
+            return .Err(values.NewFault("Write.FormatError.UNSUPPORTED", "zip compression method " + format.U16(e.Method())))
+        }
+        const conv = streams.ZipSettings { Format = streams.ZipFormat.Raw Level = -1 }
+        const input = streams.InputFromOctets(raw.Copy())
+        const stream = streams.InflateInput(input, conv.Format)
+        const outBuf = values.NewOctets(0)
+        const chunk = values.NewOctets(65536)
+        var n i64 = 0
+        while true {
+            const got = stream.Read(chunk, streams.NoCancellable()) else fault { return .Err(fault) }
+            n = got
+            if !(n > 0) break
+            outBuf.AddAll(chunk.Slice(0, values.IntOfI64(n)))
+        }
+        return .Ok(outBuf.Clone())
+    }
+
+    fn ReadBytes(self, name String) Result<values.Octets, values.Fault> {
+        const got = self.Read(name) else fault { return .Err(fault) }
+        const d = got.Clone()
+        return .Ok(d.Copy() if !d.IsNull() else values.NoOctets())
+    }
+
+    fn ReadText(self, name String) Result<Option<String>, values.Fault> {
+        const got = self.Read(name) else fault { return .Err(fault) }
+        const b = got.Clone()
+        if b.IsNull() return .Ok(.None)
+        const sb = cells.NewWriter()
+        sb.Append(cells.Substring(b.Text(), 0, b.Size()))
+        var s = sb.Text()
+        if strings.StartsWith(s, "﻿") {
+            s = cells.Substring(s, 3, -1)
+        }
+        return .Ok(.Some(strings.Copy(s)))
+    }
+}
+
+fn NoZipReader() ZipReader { ZipReader { cell = cells.NullCell<zipReaderData>() } }
+
+fn zipReaderFields() zipReaderData {
+
+    zipReaderData {
+        data = values.NoOctets()
+        entries = cells.TextMap<Entry>(fn(value Entry) Entry { value.Clone() })
+        order = cells.Texts()
+    }
+}
+
+fn freshZipReader() ZipReader {
+
+    ZipReader { cell = cells.NewCell(zipReaderFields()) }
+}
+
+fn NewZipReader(data values.Octets) Result<ZipReader, values.Fault> {
+    const made = freshZipReader()
+    made.SetData(data.Copy())
+    var eocd = -1
+    var i = data.Size() - 22
+    while i >= 0 && i >= data.Size() - 65557 {
+        if made.U32(i) == 0x06054b50 {
+            eocd = i
+            break
+        }
+        i -= 1
+    }
+    if eocd < 0 {
+        return .Err(values.NewFault("Write.FormatError.INVALID", "not a zip archive"))
+    }
+    const count = i32.From(made.U16(eocd + 10))
+    var pos = values.IntOfU32(made.U32(eocd + 16))
+    for n in range(0, count, 1) {
+        if pos < 0 || pos + 46 > data.Size() || made.U32(pos) != 0x02014b50 {
+            return .Err(values.NewFault("Write.FormatError.INVALID", "bad zip central directory"))
+        }
+        const e = NewEntry()
+        e.SetFlags(made.U16(pos + 8))
+        e.SetMethod(made.U16(pos + 10))
+        e.SetCompressed(made.U32(pos + 20))
+        e.SetSize(made.U32(pos + 24))
+        const nameLen = i32.From(made.U16(pos + 28))
+        const extraLen = i32.From(made.U16(pos + 30))
+        const commentLen = i32.From(made.U16(pos + 32))
+        e.SetOffset(made.U32(pos + 42))
+        if pos + 46 + nameLen > data.Size() {
+            return .Err(values.NewFault("Write.FormatError.INVALID", "bad zip entry name"))
+        }
+        const nb = cells.NewWriter()
+        nb.Append(cells.Substring(values.TextFrom(data, pos + 46), 0, nameLen))
+        const name = values.Replaced(nb.Text(), "\\", "/")
+        made.Entries().Set(strings.Copy(name), e.Clone())
+        made.Order().Add(strings.Copy(name))
+        pos += 46 + nameLen + extraLen + commentLen
+    }
+    .Ok(made)
+}
+
+fn ZipReaderIsZip(d values.Octets) bool {
+    return d.Size() > 4 && i32.From(d.At(0)) == 80 && i32.From(d.At(1)) == 75 && i32.From(d.At(2)) == 3 && i32.From(d.At(3)) == 4
+}
+
+struct zipWriterData {
+    outData values.Octets
+    central values.Octets
+    count i32
+    written cells.Set<String>
+}
+
+struct ZipWriter implements cells.Handle<ZipWriter> {
+    cell cells.Cell<zipWriterData>
+
+    fn Clone(self) ZipWriter { ZipWriter { cell = self.cell.Clone() } }
+
+    fn Same(self, other ZipWriter) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn OutData(self) values.Octets { cells.Read(self.cell, fn(data zipWriterData) values.Octets { data.outData.Clone() }) }
+
+    fn SetOutData(self, value values.Octets) void { self.cell.Edit(fn(&data zipWriterData) void capture(value) { data.outData = value.Clone() }) }
+
+    fn Central(self) values.Octets { cells.Read(self.cell, fn(data zipWriterData) values.Octets { data.central.Clone() }) }
+
+    fn SetCentral(self, value values.Octets) void { self.cell.Edit(fn(&data zipWriterData) void capture(value) { data.central = value.Clone() }) }
+
+    fn Count(self) i32 { cells.Read(self.cell, fn(data zipWriterData) i32 { data.count }) }
+
+    fn SetCount(self, value i32) void { self.cell.Edit(fn(&data zipWriterData) void capture(value) { data.count = value }) }
+
+    fn Written(self) cells.Set<String> { cells.Read(self.cell, fn(data zipWriterData) cells.Set<String> { data.written.Clone() }) }
+
+    fn SetWritten(self, value cells.Set<String>) void { self.cell.Edit(fn(&data zipWriterData) void capture(value) { data.written = value.Clone() }) }
+
+    fn Contains(self, name String) bool {
+        return self.Written().Has(name)
+    }
+
+    fn AddText(self, name String, text String, compress bool) Result<bool, values.Fault> {
+        const done = self.Add(name, values.OctetsOfText(text), compress) else fault { return .Err(fault) }
+        discard done
+        .Ok(true)
+    }
+
+    fn Add(self, name String, content values.Octets, compress bool) Result<bool, values.Fault> {
+        if self.Written().Has(name) return .Ok(true)
+        discard self.Written().Add(strings.Copy(name))
+        const crc = streams.Crc32(0, content)
+        var payload = content.Copy()
+        var method u16 = 0
+        if compress && content.Size() > 0 {
+            const conv = streams.ZipSettings { Format = streams.ZipFormat.Raw Level = 6 }
+            const mem = streams.NewMemoryOutput()
+            const stream = streams.DeflateOutput(mem, conv.Format, conv.Level)
+            var w u64 = 0
+            var count i64 = 0
+            const got = stream.WriteAll(content, &count, streams.NoCancellable()) else fault { return .Err(fault) }
+            w = values.UlongOfI64(count)
+            const got2 = stream.Close(streams.NoCancellable()) else fault { return .Err(fault) }
+            payload = mem.StealData()
+            payload.Resize(mem.DataSize())
+            method = 8
+        }
+        const offset = values.UintOfI32(self.OutData().Size())
+        ZipWriterPut32(self.OutData(), 0x04034b50)
+        ZipWriterPut16(self.OutData(), 20)
+        ZipWriterPut16(self.OutData(), 0x0800)
+        ZipWriterPut16(self.OutData(), u32.From(method))
+        ZipWriterPut16(self.OutData(), ZipWriterDosTime())
+        ZipWriterPut16(self.OutData(), ZipWriterDosDate())
+        ZipWriterPut32(self.OutData(), crc)
+        ZipWriterPut32(self.OutData(), values.UintOfI32(payload.Size()))
+        ZipWriterPut32(self.OutData(), values.UintOfI32(content.Size()))
+        ZipWriterPut16(self.OutData(), values.UintOfI32(cells.Length(name)))
+        ZipWriterPut16(self.OutData(), 0)
+        self.OutData().AddAll(values.OctetsOfText(name))
+        self.OutData().AddAll(payload)
+        ZipWriterPut32(self.Central(), 0x02014b50)
+        ZipWriterPut16(self.Central(), 20)
+        ZipWriterPut16(self.Central(), 20)
+        ZipWriterPut16(self.Central(), 0x0800)
+        ZipWriterPut16(self.Central(), u32.From(method))
+        ZipWriterPut16(self.Central(), ZipWriterDosTime())
+        ZipWriterPut16(self.Central(), ZipWriterDosDate())
+        ZipWriterPut32(self.Central(), crc)
+        ZipWriterPut32(self.Central(), values.UintOfI32(payload.Size()))
+        ZipWriterPut32(self.Central(), values.UintOfI32(content.Size()))
+        ZipWriterPut16(self.Central(), values.UintOfI32(cells.Length(name)))
+        ZipWriterPut16(self.Central(), 0)
+        ZipWriterPut16(self.Central(), 0)
+        ZipWriterPut16(self.Central(), 0)
+        ZipWriterPut16(self.Central(), 0)
+        ZipWriterPut32(self.Central(), 0)
+        ZipWriterPut32(self.Central(), offset)
+        self.Central().AddAll(values.OctetsOfText(name))
+        self.SetCount(self.Count() + 1)
+        .Ok(true)
+    }
+
+    fn Finish(self) values.Octets {
+        const cdOffset = values.UintOfI32(self.OutData().Size())
+        const cdSize = values.UintOfI32(self.Central().Size())
+        self.OutData().AddAll(self.Central())
+        ZipWriterPut32(self.OutData(), 0x06054b50)
+        ZipWriterPut16(self.OutData(), 0)
+        ZipWriterPut16(self.OutData(), 0)
+        ZipWriterPut16(self.OutData(), values.UintOfI32(self.Count()))
+        ZipWriterPut16(self.OutData(), values.UintOfI32(self.Count()))
+        ZipWriterPut32(self.OutData(), cdSize)
+        ZipWriterPut32(self.OutData(), cdOffset)
+        ZipWriterPut16(self.OutData(), 0)
+        return self.OutData().Clone()
+    }
+}
+
+fn NoZipWriter() ZipWriter { ZipWriter { cell = cells.NullCell<zipWriterData>() } }
+
+fn zipWriterFields() zipWriterData {
+
+    zipWriterData {
+        outData = values.NewOctets(0)
+        central = values.NewOctets(0)
+        count = 0
+        written = cells.TextSet()
+    }
+}
+
+fn freshZipWriter() ZipWriter {
+
+    ZipWriter { cell = cells.NewCell(zipWriterFields()) }
+}
+
+fn NewZipWriter() ZipWriter {
+    const made = freshZipWriter()
+    made
+}
+
+fn ZipWriterDosTime() u32 { 0 }
+
+fn ZipWriterDosDate() u32 { values.UintOfI32((1 << 5) | 1) }
+
+fn ZipWriterPut16(b values.Octets, v u32) void {
+    const x = values.OctetsOfInts([i32.From(values.ByteOfU32(v & 0xff)), i32.From(values.ByteOfU32((v >> 8) & 0xff))])
+    b.AddAll(x)
+}
+
+fn ZipWriterPut32(b values.Octets, v u32) void {
+    const x = values.OctetsOfInts([i32.From(values.ByteOfU32(v & 0xff)), i32.From(values.ByteOfU32((v >> 8) & 0xff)), i32.From(values.ByteOfU32((v >> 16) & 0xff)), i32.From(values.ByteOfU32((v >> 24) & 0xff))])
+    b.AddAll(x)
+}
+
+fn WriteAtomically(path String, data values.Octets) Result<bool, values.Fault> {
+    const file = platform.FileForPath(path)
+    const got = file.ReplaceContents(data) else fault { return .Err(fault) }
+    .Ok(true)
+}

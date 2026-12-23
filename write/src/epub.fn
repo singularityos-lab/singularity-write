@@ -1,0 +1,317 @@
+package write
+
+import sinty.cells
+import sinty.i18n
+import sinty.platform
+import sinty.values
+import std.format
+import std.text as strings
+
+struct epubWriterData {
+    doc Document
+    zip ZipWriter
+    manifest cells.List<String>
+    images cells.Map<values.Octets, String>
+    imageN i32
+}
+
+struct EpubWriter implements cells.Handle<EpubWriter> {
+    cell cells.Cell<epubWriterData>
+
+    fn Clone(self) EpubWriter { EpubWriter { cell = self.cell.Clone() } }
+
+    fn Same(self, other EpubWriter) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Doc(self) Document { cells.Read(self.cell, fn(data epubWriterData) Document { data.doc.Clone() }) }
+
+    fn SetDoc(self, value Document) void { self.cell.Edit(fn(&data epubWriterData) void capture(value) { data.doc = value.Clone() }) }
+
+    fn Zip(self) ZipWriter { cells.Read(self.cell, fn(data epubWriterData) ZipWriter { data.zip.Clone() }) }
+
+    fn SetZip(self, value ZipWriter) void { self.cell.Edit(fn(&data epubWriterData) void capture(value) { data.zip = value.Clone() }) }
+
+    fn Manifest(self) cells.List<String> { cells.Read(self.cell, fn(data epubWriterData) cells.List<String> { data.manifest.Clone() }) }
+
+    fn SetManifest(self, value cells.List<String>) void { self.cell.Edit(fn(&data epubWriterData) void capture(value) { data.manifest = value.Clone() }) }
+
+    fn Images(self) cells.Map<values.Octets, String> { cells.Read(self.cell, fn(data epubWriterData) cells.Map<values.Octets, String> { data.images.Clone() }) }
+
+    fn SetImages(self, value cells.Map<values.Octets, String>) void { self.cell.Edit(fn(&data epubWriterData) void capture(value) { data.images = value.Clone() }) }
+
+    fn ImageN(self) i32 { cells.Read(self.cell, fn(data epubWriterData) i32 { data.imageN }) }
+
+    fn SetImageN(self, value i32) void { self.cell.Edit(fn(&data epubWriterData) void capture(value) { data.imageN = value }) }
+
+    fn ImageSrc(self, img ImageRun) String {
+        if self.Images().Has(img.Data()) return cells.OrEmpty(self.Images().Get(img.Data()))
+        self.SetImageN(self.ImageN() + 1)
+        const name = "images/image" + format.I32(self.ImageN()) + "." + img.Extension()
+        var failure Option<values.Fault> = .None
+        while true {
+            const done = self.Zip().Add("OEBPS/" + name, img.Data(), false) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            break
+        }
+        self.Manifest().Add("<item id=\"img" + format.I32(self.ImageN()) + "\" href=\"" + name + "\" media-type=\"" + img.Mime() + "\"/>")
+        self.Images().Set(img.Data(), strings.Copy(name))
+        return name
+    }
+
+    fn Write(self) Result<values.Octets, values.Fault> {
+        const done = self.Zip().AddText("mimetype", "application/epub+zip", false) else fault { return .Err(fault) }
+        discard done
+        const done2 = self.Zip().AddText("META-INF/container.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<container version=\"1.0\" xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\"><rootfiles><rootfile full-path=\"OEBPS/content.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>\n", true) else fault { return .Err(fault) }
+        discard done2
+        const chapters = cells.Handles<cells.List<Block>>()
+        const titles = cells.Texts()
+        var current = cells.Handles<Block>()
+        var currentTitle = self.Doc().Meta().Title() if self.Doc().Meta().Title() != "" else i18n.TrIn("singularity-write", "Start")
+        for b in self.Doc().Body().Items().Items() {
+            const p = b.AsParagraph()
+            if !p.IsNull() && p.Style() == "Heading1" && current.Size() > 0 {
+                chapters.Add(current.Clone())
+                titles.Add(strings.Copy(currentTitle))
+                current = cells.Handles<Block>()
+            }
+            if !p.IsNull() && p.Style() == "Heading1" {
+                currentTitle = cells.Strip(p.PlainText(false))
+            }
+            current.Add(b.Clone())
+        }
+        if current.Size() > 0 || chapters.Size() == 0 {
+            chapters.Add(current.Clone())
+            titles.Add(strings.Copy(currentTitle))
+        }
+        const spine = cells.NewWriter()
+        const nav = cells.NewWriter()
+        for i in range(0, chapters.Size(), 1) {
+            const part = NewDocument()
+            part.SetMeta(self.Doc().Meta())
+            part.SetStyles(self.Doc().Styles())
+            part.SetNumbering(self.Doc().Numbering())
+            part.SetLang(self.Doc().Lang())
+            part.SetFinalSection(self.Doc().FinalSection())
+            for b2 in chapters.At(i).Items() {
+                part.Body().Items().Add(b2.Clone())
+            }
+            const w = NewHtmlWriter(part)
+            w.SetXhtml(true)
+            const owner = self.Clone()
+            w.SetImageSrc(NewImageSrc(fn(value1 ImageRun) String capture($owner) { owner.ImageSrc(value1) }))
+            const html = w.Write()
+            const name = "chapter" + values.PadZero(format.I32(i + 1), 3) + ".xhtml"
+            const done3 = self.Zip().AddText("OEBPS/" + name, html, true) else fault { return .Err(fault) }
+            discard done3
+            self.Manifest().Add("<item id=\"ch" + format.I32(i + 1) + "\" href=\"" + name + "\" media-type=\"application/xhtml+xml\"/>")
+            spine.Append("<itemref idref=\"ch" + format.I32(i + 1) + "\"/>")
+            nav.Append("<li><a href=\"" + name + "\">" + XEsc(titles.At(i)) + "</a>")
+            const sub = cells.NewWriter()
+            for b3 in chapters.At(i).Items() {
+                const p = b3.AsParagraph()
+                if p.IsNull() || p.Style() != "Heading2" continue
+                const anchor = cells.Or(FieldUpdaterBookmarkOf(p), "")
+                if anchor == "" continue
+                sub.Append("<li><a href=\"" + name + "#" + XEsc(anchor) + "\">" + XEsc(cells.Strip(p.PlainText(false))) + "</a></li>")
+            }
+            if sub.Len() > 0 {
+                nav.Append("<ol>" + sub.Text() + "</ol>")
+            }
+            nav.Append("</li>\n")
+        }
+        const lang = self.Doc().Lang() if self.Doc().Lang() != "" else "en"
+        const title = self.Doc().Meta().Title() if self.Doc().Meta().Title() != "" else i18n.TrIn("singularity-write", "Untitled")
+        const done3 = self.Zip().AddText("OEBPS/nav.xhtml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\" lang=\"" + XEsc(lang) + "\"><head><meta charset=\"utf-8\"/><title>" + XEsc(title) + "</title></head><body><nav epub:type=\"toc\" id=\"toc\"><h1>" + XEsc(i18n.TrIn("singularity-write", "Contents")) + "</h1><ol>\n" + nav.Text() + "</ol></nav></body></html>\n", true) else fault { return .Err(fault) }
+        discard done3
+        const uid = "urn:uuid:" + values.NewUuid()
+        const modified = platform.DateTimeNowUtc().Format("%Y-%m-%dT%H:%M:%SZ")
+        const opf = cells.NewWriter()
+        opf.Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"uid\" xml:lang=\"" + XEsc(lang) + "\">")
+        opf.Append("<metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:identifier id=\"uid\">" + uid + "</dc:identifier><dc:title>" + XEsc(title) + "</dc:title><dc:language>" + XEsc(lang) + "</dc:language>")
+        if self.Doc().Meta().Author() != "" {
+            opf.Append("<dc:creator>" + XEsc(self.Doc().Meta().Author()) + "</dc:creator>")
+        }
+        if self.Doc().Meta().Subject() != "" {
+            opf.Append("<dc:subject>" + XEsc(self.Doc().Meta().Subject()) + "</dc:subject>")
+        }
+        if self.Doc().Meta().Description() != "" {
+            opf.Append("<dc:description>" + XEsc(self.Doc().Meta().Description()) + "</dc:description>")
+        }
+        opf.Append("<meta property=\"dcterms:modified\">" + modified + "</meta></metadata><manifest>")
+        opf.Append("<item id=\"nav\" href=\"nav.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"/>")
+        for m in self.Manifest().Items() {
+            opf.Append(m)
+        }
+        opf.Append("</manifest><spine>" + spine.Text() + "</spine></package>\n")
+        const done4 = self.Zip().AddText("OEBPS/content.opf", opf.Text(), true) else fault { return .Err(fault) }
+        discard done4
+        return .Ok(self.Zip().Finish())
+    }
+}
+
+fn NoEpubWriter() EpubWriter { EpubWriter { cell = cells.NullCell<epubWriterData>() } }
+
+fn epubWriterFields() epubWriterData {
+
+    epubWriterData {
+        doc = NoDocument()
+        zip = NewZipWriter()
+        manifest = cells.Texts()
+        images = cells.NewMap<values.Octets, String>(fn(value values.Octets) values.Octets { value.Clone() }, fn(left values.Octets, right values.Octets) bool { left.Same(right) }, fn(value values.Octets) u64 { value.Id() }, fn(value String) String { strings.Copy(value) })
+        imageN = 0
+    }
+}
+
+fn freshEpubWriter() EpubWriter {
+
+    EpubWriter { cell = cells.NewCell(epubWriterFields()) }
+}
+
+fn NewEpubWriter(doc Document) EpubWriter {
+    const made = freshEpubWriter()
+    made.SetDoc(doc.Clone())
+    made
+}
+
+fn EpubWriterSave(doc Document) Result<values.Octets, values.Fault> {
+    const got = NewEpubWriter(doc).Write() else fault { return .Err(fault) }
+    return .Ok(got.Clone())
+}
+
+struct epubReaderData {
+    made bool
+}
+
+struct EpubReader implements cells.Handle<EpubReader> {
+    cell cells.Cell<epubReaderData>
+
+    fn Clone(self) EpubReader { EpubReader { cell = self.cell.Clone() } }
+
+    fn Same(self, other EpubReader) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoEpubReader() EpubReader { EpubReader { cell = cells.NullCell<epubReaderData>() } }
+
+fn epubReaderFields() epubReaderData {
+
+    epubReaderData {
+        made = true
+    }
+}
+
+fn freshEpubReader() EpubReader {
+
+    EpubReader { cell = cells.NewCell(epubReaderFields()) }
+}
+
+fn NewEpubReader() EpubReader {
+    const made = freshEpubReader()
+    made
+}
+
+fn EpubReaderLoad(data values.Octets) Result<Document, values.Fault> {
+    const got = NewZipReader(data) else fault { return .Err(fault) }
+    const zip = got.Clone()
+    const got2 = zip.ReadText("META-INF/container.xml") else fault { return .Err(fault) }
+    const container = cells.CopyOption(got2)
+    if container.IsNone() {
+        return .Err(values.NewFault("Write.FormatError.INVALID", i18n.TrIn("singularity-write", "The file is not an EPUB book.")))
+    }
+    const got3 = XParse(cells.OrEmpty(container)) else fault { return .Err(fault) }
+    const cx = got3.Clone()
+    const rf = XFindDesc(cx.Root(), "rootfile")
+    const opfPath = XVal(rf, "full-path") if !rf.IsNull() else ""
+    const got4 = zip.ReadText(opfPath) else fault { return .Err(fault) }
+    const opf = cells.CopyOption(got4)
+    if opf.IsNone() {
+        return .Err(values.NewFault("Write.FormatError.INVALID", i18n.TrIn("singularity-write", "The book has no package document.")))
+    }
+    const got5 = XParse(cells.OrEmpty(opf)) else fault { return .Err(fault) }
+    const ox = got5.Clone()
+    const root = ox.Root()
+    const doc = DocumentCreateBlank()
+    doc.Body().Clear()
+    const meta = XChild(root, "metadata")
+    if !meta.IsNull() {
+        for n in XKids(meta, .None).Items() {
+            if n.Name() == "title" {
+                doc.Meta().SetTitle(XText(n))
+            } else {
+                if n.Name() == "creator" {
+                    doc.Meta().SetAuthor(XText(n))
+                } else {
+                    if n.Name() == "language" {
+                        doc.SetLang(XText(n))
+                    } else {
+                        if n.Name() == "subject" {
+                            doc.Meta().SetSubject(XText(n))
+                        } else {
+                            if n.Name() == "description" {
+                                doc.Meta().SetDescription(XText(n))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    const items = cells.TextTable()
+    const man = XChild(root, "manifest")
+    if !man.IsNull() {
+        for it in XKids(man, .Some("item")).Items() {
+            items.Set(XVal(it, "id"), DocxReaderResolve(opfPath, XVal(it, "href")))
+        }
+    }
+    const spine = XChild(root, "spine")
+    const chapters = cells.Texts()
+    if !spine.IsNull() {
+        for ir in XKids(spine, .Some("itemref")).Items() {
+            const path = items.Get(XVal(ir, "idref"))
+            if !path.IsNone() {
+                chapters.Add(cells.OrEmpty(path))
+            }
+        }
+    }
+    const savedTitle = doc.Meta().Title()
+    for ch in chapters.Items() {
+        const got6 = zip.ReadText(ch) else fault { return .Err(fault) }
+        const html = cells.CopyOption(got6)
+        if html.IsNone() continue
+        const r = NewHtmlReader()
+        const chapter = strings.Copy(ch)
+        const zip2 = zip.Clone()
+        const chapter2 = strings.Copy(chapter)
+        r.SetResolver(NewBytesResolver(fn(src String) values.Octets capture($zip2, $chapter2) {
+            var failure Option<values.Fault> = .None
+            while true {
+                const got7 = zip2.ReadBytes(DocxReaderResolve(chapter2, cells.Or(platform.UriUnescape(src, ""), src))) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                return got7.Clone()
+            }
+            match failure {
+                Some(e): {
+                    return values.NoOctets()
+                }
+                None: {}
+            }
+        }))
+        discard r.ReadInto(cells.OrEmpty(html), doc)
+    }
+    doc.Meta().SetTitle(strings.Copy(savedTitle))
+    if doc.Body().Size() == 0 {
+        doc.Body().Add(NewParagraph("Normal").base)
+    }
+    return .Ok(doc)
+}

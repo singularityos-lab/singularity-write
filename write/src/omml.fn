@@ -1,0 +1,653 @@
+package write
+
+import sinty.cells
+import sinty.values
+import sinty.xmldoc
+import std.text as strings
+
+struct ommlData {
+    made bool
+}
+
+struct Omml implements cells.Handle<Omml> {
+    cell cells.Cell<ommlData>
+
+    fn Clone(self) Omml { Omml { cell = self.cell.Clone() } }
+
+    fn Same(self, other Omml) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoOmml() Omml { Omml { cell = cells.NullCell<ommlData>() } }
+
+fn ommlFields() ommlData {
+
+    ommlData {
+        made = true
+    }
+}
+
+fn freshOmml() Omml {
+
+    Omml { cell = cells.NewCell(ommlFields()) }
+}
+
+fn NewOmml() Omml {
+    const made = freshOmml()
+    made
+}
+
+fn OmmlMathNs() String { "http://www.w3.org/1998/Math/MathML" }
+
+fn OmmlToMathml(omml String, display bool) Option<String> {
+    var src = strings.Copy(omml)
+    if !strings.Contains(src, "xmlns:m=") {
+        const gt = cells.IndexOfChar(src, 62, 0)
+        const sp = cells.IndexOfChar(src, 32, 0)
+        const cut = sp if sp > 0 && sp < gt else gt
+        if cut > 0 {
+            src = cells.Substring(src, 0, cut) + " xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"" + cells.Substring(src, cut, -1)
+        }
+    }
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = XParse(src) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const x = got.Clone()
+        const sb = cells.NewWriter()
+        sb.Append("<math xmlns=\"" + OmmlMathNs() + "\" display=\"" + ("block" if display else "inline") + "\">")
+        const root = x.Root()
+        if root.Name() == "oMathPara" {
+            const maths = XKids(root, .Some("oMath"))
+            if maths.Size() == 1 {
+                OmmlChildren(maths.At(0), sb)
+            } else {
+                sb.Append("<mtable>")
+                for m in maths.Items() {
+                    sb.Append("<mtr><mtd>")
+                    OmmlChildren(m, sb)
+                    sb.Append("</mtd></mtr>")
+                }
+                sb.Append("</mtable>")
+            }
+        } else {
+            OmmlChildren(root, sb)
+        }
+        sb.Append("</math>")
+        return .Some(sb.Text())
+    }
+    match failure {
+        Some(e): {
+            return .None
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn OmmlEsc(s String) String {
+    return XEsc(s)
+}
+
+fn OmmlRow(n xmldoc.Node, sb cells.Writer) void {
+    if n.IsNull() {
+        sb.Append("<mrow/>")
+        return
+    }
+    sb.Append("<mrow>")
+    OmmlChildren(n, sb)
+    sb.Append("</mrow>")
+}
+
+fn OmmlChildren(n xmldoc.Node, sb cells.Writer) void {
+    var c = n.Children()
+    while !c.IsNull() {
+        if c.Kind() == xmldoc.ElementNode() {
+            OmmlNode(c, sb)
+        }
+        c = c.Next()
+    }
+}
+
+fn OmmlChrAttr(pr xmldoc.Node, name String, fallback String) String {
+    if pr.IsNull() return strings.Copy(fallback)
+    const c = XChild(pr, name)
+    if c.IsNull() return strings.Copy(fallback)
+    return cells.Or(XAttr(c, "val"), fallback)
+}
+
+fn OmmlTextRun(t String, plain bool, sb cells.Writer) void {
+    if plain {
+        sb.Append("<mtext>" + OmmlEsc(t) + "</mtext>")
+        return
+    }
+    const num = cells.NewWriter()
+    var c u32 = 0
+    var i = 0
+    while cells.NextChar(t, &i, &c) {
+        if cells.IsDigit(c) || c == 46 && num.Len() > 0 {
+            num.AppendChar(c)
+            continue
+        }
+        if num.Len() > 0 {
+            sb.Append("<mn>" + num.Text() + "</mn>")
+            num.Truncate(0)
+        }
+        if c == 32 continue
+        const s = cells.CharText(c)
+        if cells.IsLetter(c) {
+            sb.Append("<mi>" + OmmlEsc(s) + "</mi>")
+        } else {
+            sb.Append("<mo>" + OmmlEsc(s) + "</mo>")
+        }
+    }
+    if num.Len() > 0 {
+        sb.Append("<mn>" + num.Text() + "</mn>")
+    }
+}
+
+fn OmmlNode(n xmldoc.Node, sb cells.Writer) void {
+    const subject = n.Name()
+    if subject == "r" {
+        const t = cells.NewWriter()
+        for tn in XKids(n, .Some("t")).Items() {
+            t.Append(XText(tn))
+        }
+        const rpr = XChild(n, "rPr")
+        const plain = !rpr.IsNull() && !XChild(rpr, "nor").IsNull()
+        OmmlTextRun(t.Text(), plain, sb)
+    }
+    if subject == "f" {
+        const fpr = XChild(n, "fPr")
+        const typeValue = OmmlChrAttr(fpr, "type", "bar")
+        sb.Append("<mfrac bevelled=\"true\">" if typeValue == "lin" || typeValue == "skw" else ("<mfrac linethickness=\"0\">" if typeValue == "noBar" else "<mfrac>"))
+        OmmlRow(XChild(n, "num"), sb)
+        OmmlRow(XChild(n, "den"), sb)
+        sb.Append("</mfrac>")
+    }
+    if subject == "sSup" {
+        sb.Append("<msup>")
+        OmmlRow(XChild(n, "e"), sb)
+        OmmlRow(XChild(n, "sup"), sb)
+        sb.Append("</msup>")
+    }
+    if subject == "sSub" {
+        sb.Append("<msub>")
+        OmmlRow(XChild(n, "e"), sb)
+        OmmlRow(XChild(n, "sub"), sb)
+        sb.Append("</msub>")
+    }
+    if subject == "sSubSup" {
+        sb.Append("<msubsup>")
+        OmmlRow(XChild(n, "e"), sb)
+        OmmlRow(XChild(n, "sub"), sb)
+        OmmlRow(XChild(n, "sup"), sb)
+        sb.Append("</msubsup>")
+    }
+    if subject == "sPre" {
+        sb.Append("<mmultiscripts>")
+        OmmlRow(XChild(n, "e"), sb)
+        sb.Append("<mprescripts/>")
+        OmmlRow(XChild(n, "sub"), sb)
+        OmmlRow(XChild(n, "sup"), sb)
+        sb.Append("</mmultiscripts>")
+    }
+    if subject == "rad" {
+        const rpr2 = XChild(n, "radPr")
+        const deg = XChild(n, "deg")
+        const hide = !rpr2.IsNull() && !XChild(rpr2, "degHide").IsNull() && OmmlChrAttr(rpr2, "degHide", "1") != "0"
+        if deg.IsNull() || hide || deg.Children().IsNull() {
+            sb.Append("<msqrt>")
+            OmmlRow(XChild(n, "e"), sb)
+            sb.Append("</msqrt>")
+        } else {
+            sb.Append("<mroot>")
+            OmmlRow(XChild(n, "e"), sb)
+            OmmlRow(deg, sb)
+            sb.Append("</mroot>")
+        }
+    }
+    if subject == "d" {
+        const dpr = XChild(n, "dPr")
+        const beg = OmmlChrAttr(dpr, "begChr", "(")
+        const end = OmmlChrAttr(dpr, "endChr", ")")
+        const sep = OmmlChrAttr(dpr, "sepChr", "|")
+        sb.Append("<mrow>")
+        if beg != "" {
+            sb.Append("<mo fence=\"true\">" + OmmlEsc(beg) + "</mo>")
+        }
+        var first = true
+        for e in XKids(n, .Some("e")).Items() {
+            if !first {
+                sb.Append("<mo separator=\"true\">" + OmmlEsc(sep) + "</mo>")
+            }
+            OmmlRow(e, sb)
+            first = false
+        }
+        if end != "" {
+            sb.Append("<mo fence=\"true\">" + OmmlEsc(end) + "</mo>")
+        }
+        sb.Append("</mrow>")
+    }
+    if subject == "nary" {
+        const npr = XChild(n, "naryPr")
+        const op = OmmlChrAttr(npr, "chr", "∫")
+        const under = OmmlChrAttr(npr, "limLoc", "subSup" if op == "∫" else "undOvr") == "undOvr"
+        const sub = XChild(n, "sub")
+        const sup = XChild(n, "sup")
+        const hasSub = !sub.IsNull() && !sub.Children().IsNull() && !(!npr.IsNull() && !XChild(npr, "subHide").IsNull())
+        const hasSup = !sup.IsNull() && !sup.Children().IsNull() && !(!npr.IsNull() && !XChild(npr, "supHide").IsNull())
+        sb.Append("<mrow>")
+        const opm = "<mo largeop=\"true\">" + OmmlEsc(op) + "</mo>"
+        if hasSub && hasSup {
+            sb.Append("<munderover>" if under else "<msubsup>")
+            sb.Append(opm)
+            OmmlRow(sub, sb)
+            OmmlRow(sup, sb)
+            sb.Append("</munderover>" if under else "</msubsup>")
+        } else {
+            if hasSub {
+                sb.Append("<munder>" if under else "<msub>")
+                sb.Append(opm)
+                OmmlRow(sub, sb)
+                sb.Append("</munder>" if under else "</msub>")
+            } else {
+                if hasSup {
+                    sb.Append("<mover>" if under else "<msup>")
+                    sb.Append(opm)
+                    OmmlRow(sup, sb)
+                    sb.Append("</mover>" if under else "</msup>")
+                } else {
+                    sb.Append(opm)
+                }
+            }
+        }
+        OmmlRow(XChild(n, "e"), sb)
+        sb.Append("</mrow>")
+    }
+    if subject == "acc" {
+        const ac = OmmlChrAttr(XChild(n, "accPr"), "chr", "̂")
+        sb.Append("<mover accent=\"true\">")
+        OmmlRow(XChild(n, "e"), sb)
+        sb.Append("<mo>" + OmmlEsc(ac) + "</mo></mover>")
+    }
+    if subject == "bar" {
+        const top = OmmlChrAttr(XChild(n, "barPr"), "pos", "bot") == "top"
+        sb.Append("<mover>" if top else "<munder>")
+        OmmlRow(XChild(n, "e"), sb)
+        sb.Append("<mo>¯</mo></mover>" if top else "<mo>_</mo></munder>")
+    }
+    if subject == "groupChr" {
+        const gpr = XChild(n, "groupChrPr")
+        const gc = OmmlChrAttr(gpr, "chr", "⏟")
+        const gtop = OmmlChrAttr(gpr, "pos", "bot") == "top"
+        sb.Append("<mover>" if gtop else "<munder>")
+        OmmlRow(XChild(n, "e"), sb)
+        sb.Append("<mo>" + OmmlEsc(gc) + "</mo>")
+        sb.Append("</mover>" if gtop else "</munder>")
+    }
+    if subject == "limLow" {
+        sb.Append("<munder>")
+        OmmlRow(XChild(n, "e"), sb)
+        OmmlRow(XChild(n, "lim"), sb)
+        sb.Append("</munder>")
+    }
+    if subject == "limUpp" {
+        sb.Append("<mover>")
+        OmmlRow(XChild(n, "e"), sb)
+        OmmlRow(XChild(n, "lim"), sb)
+        sb.Append("</mover>")
+    }
+    if subject == "func" {
+        sb.Append("<mrow>")
+        OmmlRow(XChild(n, "fName"), sb)
+        sb.Append("<mo>⁡</mo>")
+        OmmlRow(XChild(n, "e"), sb)
+        sb.Append("</mrow>")
+    }
+    if subject == "m" {
+        sb.Append("<mtable>")
+        for mr in XKids(n, .Some("mr")).Items() {
+            sb.Append("<mtr>")
+            for e in XKids(mr, .Some("e")).Items() {
+                sb.Append("<mtd>")
+                OmmlRow(e, sb)
+                sb.Append("</mtd>")
+            }
+            sb.Append("</mtr>")
+        }
+        sb.Append("</mtable>")
+    }
+    if subject == "eqArr" {
+        sb.Append("<mtable>")
+        for e in XKids(n, .Some("e")).Items() {
+            sb.Append("<mtr><mtd>")
+            OmmlRow(e, sb)
+            sb.Append("</mtd></mtr>")
+        }
+        sb.Append("</mtable>")
+    }
+    if subject == "box" || subject == "borderBox" || subject == "phant" {
+        OmmlRow(XChild(n, "e"), sb)
+    }
+    if subject == "oMath" {
+        OmmlRow(n, sb)
+    }
+    if subject != "r" && subject != "f" && subject != "sSup" && subject != "sSub" && subject != "sSubSup" && subject != "sPre" && subject != "rad" && subject != "d" && subject != "nary" && subject != "acc" && subject != "bar" && subject != "groupChr" && subject != "limLow" && subject != "limUpp" && subject != "func" && subject != "m" && subject != "eqArr" && subject != "box" && subject != "borderBox" && subject != "phant" && subject != "oMath" {
+        while true {
+            if strings.EndsWith(n.Name(), "Pr") || n.Name() == "ctrlPr" break
+            OmmlChildren(n, sb)
+            break
+        }
+    }
+}
+
+fn OmmlFromMathml(mathml String, display bool) Option<String> {
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = XParse(mathml) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const x = got.Clone()
+        const sb = cells.NewWriter()
+        const root = x.Root()
+        sb.Append("<m:oMath xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\">")
+        OmmlMchildren(root, sb)
+        sb.Append("</m:oMath>")
+        var r = sb.Text()
+        if display {
+            r = "<m:oMathPara xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\">" + r + "</m:oMathPara>"
+        }
+        return .Some(strings.Copy(r))
+    }
+    match failure {
+        Some(e): {
+            return .None
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn OmmlMchildren(n xmldoc.Node, sb cells.Writer) void {
+    var c = n.Children()
+    while !c.IsNull() {
+        if c.Kind() == xmldoc.ElementNode() {
+            OmmlMnode(c, sb)
+        }
+        c = c.Next()
+    }
+}
+
+fn OmmlNth(n xmldoc.Node, i i32) xmldoc.Node {
+    var k = 0
+    var c = n.Children()
+    while !c.IsNull() {
+        if c.Kind() != xmldoc.ElementNode() {
+            c = c.Next()
+            continue
+        }
+        if k == i return c
+        k += 1
+        c = c.Next()
+    }
+    return xmldoc.NoNode()
+}
+
+fn OmmlMarg(tag String, n xmldoc.Node, sb cells.Writer) void {
+    sb.Append("<m:" + tag + ">")
+    if !n.IsNull() {
+        OmmlMnode(n, sb)
+    }
+    sb.Append("</m:" + tag + ">")
+}
+
+fn OmmlMrun(text String, plain bool, sb cells.Writer) void {
+    if text == "" return
+    sb.Append("<m:r>")
+    if plain {
+        sb.Append("<m:rPr><m:nor/></m:rPr>")
+    }
+    sb.Append("<m:t xml:space=\"preserve\">" + XEsc(text) + "</m:t></m:r>")
+}
+
+fn OmmlMnode(n xmldoc.Node, sb cells.Writer) void {
+    const subject = n.Name()
+    if subject == "mi" || subject == "mn" || subject == "mo" {
+        OmmlMrun(cells.Strip(XText(n)), false, sb)
+    }
+    if subject == "mtext" || subject == "ms" {
+        OmmlMrun(XText(n), true, sb)
+    }
+    if subject == "mspace" {
+        OmmlMrun(" ", false, sb)
+    }
+    if subject == "mrow" || subject == "mstyle" || subject == "mpadded" || subject == "mphantom" || subject == "math" || subject == "semantics" {
+        while true {
+            if n.Name() == "semantics" {
+                const first = OmmlNth(n, 0)
+                if !first.IsNull() {
+                    OmmlMnode(first, sb)
+                }
+                break
+            }
+            OmmlMchildren(n, sb)
+            break
+        }
+    }
+    if subject == "annotation" || subject == "annotation-xml" {
+    }
+    if subject == "mfrac" {
+        const lt = cells.Or(XAttr(n, "linethickness"), "")
+        sb.Append("<m:f>")
+        if cells.IsText(XAttr(n, "bevelled"), "true") {
+            sb.Append("<m:fPr><m:type m:val=\"skw\"/></m:fPr>")
+        } else {
+            if lt == "0" || lt == "0px" {
+                sb.Append("<m:fPr><m:type m:val=\"noBar\"/></m:fPr>")
+            }
+        }
+        OmmlMarg("num", OmmlNth(n, 0), sb)
+        OmmlMarg("den", OmmlNth(n, 1), sb)
+        sb.Append("</m:f>")
+    }
+    if subject == "msup" {
+        sb.Append("<m:sSup>")
+        OmmlMarg("e", OmmlNth(n, 0), sb)
+        OmmlMarg("sup", OmmlNth(n, 1), sb)
+        sb.Append("</m:sSup>")
+    }
+    if subject == "msub" {
+        while true {
+            if OmmlIsLargeop(OmmlNth(n, 0)) {
+                OmmlNary(n, OmmlNth(n, 1), xmldoc.NoNode(), false, sb)
+                break
+            }
+            sb.Append("<m:sSub>")
+            OmmlMarg("e", OmmlNth(n, 0), sb)
+            OmmlMarg("sub", OmmlNth(n, 1), sb)
+            sb.Append("</m:sSub>")
+            break
+        }
+    }
+    if subject == "msubsup" {
+        while true {
+            if OmmlIsLargeop(OmmlNth(n, 0)) {
+                OmmlNary(n, OmmlNth(n, 1), OmmlNth(n, 2), false, sb)
+                break
+            }
+            sb.Append("<m:sSubSup>")
+            OmmlMarg("e", OmmlNth(n, 0), sb)
+            OmmlMarg("sub", OmmlNth(n, 1), sb)
+            OmmlMarg("sup", OmmlNth(n, 2), sb)
+            sb.Append("</m:sSubSup>")
+            break
+        }
+    }
+    if subject == "munderover" {
+        while true {
+            if OmmlIsLargeop(OmmlNth(n, 0)) {
+                OmmlNary(n, OmmlNth(n, 1), OmmlNth(n, 2), true, sb)
+                break
+            }
+            sb.Append("<m:limUpp><m:e><m:limLow>")
+            OmmlMarg("e", OmmlNth(n, 0), sb)
+            OmmlMarg("lim", OmmlNth(n, 1), sb)
+            sb.Append("</m:limLow></m:e>")
+            OmmlMarg("lim", OmmlNth(n, 2), sb)
+            sb.Append("</m:limUpp>")
+            break
+        }
+    }
+    if subject == "munder" {
+        while true {
+            if OmmlIsLargeop(OmmlNth(n, 0)) {
+                OmmlNary(n, OmmlNth(n, 1), xmldoc.NoNode(), true, sb)
+                break
+            }
+            sb.Append("<m:limLow>")
+            OmmlMarg("e", OmmlNth(n, 0), sb)
+            OmmlMarg("lim", OmmlNth(n, 1), sb)
+            sb.Append("</m:limLow>")
+            break
+        }
+    }
+    if subject == "mover" {
+        while true {
+            const over = OmmlNth(n, 1)
+            if !over.IsNull() && over.Name() == "mo" && (cells.IsText(XAttr(n, "accent"), "true") || cells.CharCount(XText(over)) == 1) {
+                const ch = cells.Strip(XText(over))
+                if ch == "¯" || ch == "‾" {
+                    sb.Append("<m:bar><m:barPr><m:pos m:val=\"top\"/></m:barPr>")
+                    OmmlMarg("e", OmmlNth(n, 0), sb)
+                    sb.Append("</m:bar>")
+                } else {
+                    sb.Append("<m:acc><m:accPr><m:chr m:val=\"" + XEsc(ch) + "\"/></m:accPr>")
+                    OmmlMarg("e", OmmlNth(n, 0), sb)
+                    sb.Append("</m:acc>")
+                }
+                break
+            }
+            if OmmlIsLargeop(OmmlNth(n, 0)) {
+                OmmlNary(n, xmldoc.NoNode(), over, true, sb)
+                break
+            }
+            sb.Append("<m:limUpp>")
+            OmmlMarg("e", OmmlNth(n, 0), sb)
+            OmmlMarg("lim", over, sb)
+            sb.Append("</m:limUpp>")
+            break
+        }
+    }
+    if subject == "msqrt" {
+        sb.Append("<m:rad><m:radPr><m:degHide m:val=\"1\"/></m:radPr><m:deg/><m:e>")
+        OmmlMchildren(n, sb)
+        sb.Append("</m:e></m:rad>")
+    }
+    if subject == "mroot" {
+        sb.Append("<m:rad>")
+        OmmlMarg("deg", OmmlNth(n, 1), sb)
+        OmmlMarg("e", OmmlNth(n, 0), sb)
+        sb.Append("</m:rad>")
+    }
+    if subject == "mfenced" {
+        const open = cells.Or(XAttr(n, "open"), "(")
+        const close = cells.Or(XAttr(n, "close"), ")")
+        sb.Append("<m:d><m:dPr><m:begChr m:val=\"" + XEsc(open) + "\"/><m:endChr m:val=\"" + XEsc(close) + "\"/></m:dPr>")
+        var c = n.Children()
+        while !c.IsNull() {
+            if c.Kind() != xmldoc.ElementNode() {
+                c = c.Next()
+                continue
+            }
+            OmmlMarg("e", c, sb)
+            c = c.Next()
+        }
+        sb.Append("</m:d>")
+    }
+    if subject == "mtable" {
+        sb.Append("<m:m>")
+        for tr in XKids(n, .Some("mtr")).Items() {
+            sb.Append("<m:mr>")
+            for td in XKids(tr, .Some("mtd")).Items() {
+                sb.Append("<m:e>")
+                OmmlMchildren(td, sb)
+                sb.Append("</m:e>")
+            }
+            sb.Append("</m:mr>")
+        }
+        sb.Append("</m:m>")
+    }
+    if subject == "mmultiscripts" {
+        sb.Append("<m:sPre>")
+        const baseN = OmmlNth(n, 0)
+        var presc = -1
+        var i = 0
+        while !OmmlNth(n, i).IsNull() {
+            if OmmlNth(n, i).Name() == "mprescripts" {
+                presc = i
+            }
+            i += 1
+        }
+        OmmlMarg("sub", OmmlNth(n, presc + 1) if presc >= 0 else xmldoc.NoNode(), sb)
+        OmmlMarg("sup", OmmlNth(n, presc + 2) if presc >= 0 else xmldoc.NoNode(), sb)
+        OmmlMarg("e", baseN, sb)
+        sb.Append("</m:sPre>")
+    }
+    if subject == "menclose" {
+        sb.Append("<m:borderBox><m:e>")
+        OmmlMchildren(n, sb)
+        sb.Append("</m:e></m:borderBox>")
+    }
+    if subject != "mi" && subject != "mn" && subject != "mo" && subject != "mtext" && subject != "ms" && subject != "mspace" && subject != "mrow" && subject != "mstyle" && subject != "mpadded" && subject != "mphantom" && subject != "math" && subject != "semantics" && subject != "annotation" && subject != "annotation-xml" && subject != "mfrac" && subject != "msup" && subject != "msub" && subject != "msubsup" && subject != "munderover" && subject != "munder" && subject != "mover" && subject != "msqrt" && subject != "mroot" && subject != "mfenced" && subject != "mtable" && subject != "mmultiscripts" && subject != "menclose" {
+        OmmlMchildren(n, sb)
+    }
+}
+
+fn OmmlIsLargeop(n xmldoc.Node) bool {
+    if n.IsNull() || n.Name() != "mo" return false
+    const t = cells.Strip(XText(n))
+    return t == "∑" || t == "∏" || t == "∫" || t == "∬" || t == "∭" || t == "∮" || t == "⋃" || t == "⋂" || t == "∐"
+}
+
+fn OmmlNary(n xmldoc.Node, sub xmldoc.Node, sup xmldoc.Node, under bool, sb cells.Writer) void {
+    const op = cells.Strip(XText(OmmlNth(n, 0)))
+    sb.Append("<m:nary><m:naryPr><m:chr m:val=\"" + XEsc(op) + "\"/><m:limLoc m:val=\"" + ("undOvr" if under else "subSup") + "\"/>")
+    if sub.IsNull() {
+        sb.Append("<m:subHide m:val=\"1\"/>")
+    }
+    if sup.IsNull() {
+        sb.Append("<m:supHide m:val=\"1\"/>")
+    }
+    sb.Append("</m:naryPr>")
+    OmmlMarg("sub", sub, sb)
+    OmmlMarg("sup", sup, sb)
+    sb.Append("<m:e/></m:nary>")
+}
+
+fn OmmlTextOf(xml String) String {
+    const sb = cells.NewWriter()
+    var tag = false
+    var c u32 = 0
+    var i = 0
+    while cells.NextChar(xml, &i, &c) {
+        if c == 60 {
+            tag = true
+        } else {
+            if c == 62 {
+                tag = false
+            } else {
+                if !tag {
+                    sb.AppendChar(c)
+                }
+            }
+        }
+    }
+    return cells.Strip(values.Replaced(values.Replaced(values.Replaced(sb.Text(), "&amp;", "&"), "&lt;", "<"), "&gt;", ">"))
+}

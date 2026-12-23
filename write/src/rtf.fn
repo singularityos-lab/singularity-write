@@ -1,0 +1,2808 @@
+package write
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import std.format
+import std.text as strings
+
+struct stateData {
+    chr CharProps
+    para ParaProps
+    style String
+    dest String
+    skip bool
+    uc i32
+    font i32
+    rev Revision
+    inTable bool
+}
+
+struct State implements cells.Handle<State> {
+    cell cells.Cell<stateData>
+
+    fn Clone(self) State { State { cell = self.cell.Clone() } }
+
+    fn Same(self, other State) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Chr(self) CharProps { cells.Read(self.cell, fn(data stateData) CharProps { data.chr.Clone() }) }
+
+    fn SetChr(self, value CharProps) void { self.cell.Edit(fn(&data stateData) void capture(value) { data.chr = value.Clone() }) }
+
+    fn Para(self) ParaProps { cells.Read(self.cell, fn(data stateData) ParaProps { data.para.Clone() }) }
+
+    fn SetPara(self, value ParaProps) void { self.cell.Edit(fn(&data stateData) void capture(value) { data.para = value.Clone() }) }
+
+    fn Style(self) String { cells.Read(self.cell, fn(data stateData) String { strings.Copy(data.style) }) }
+
+    fn SetStyle(self, value String) void { self.cell.Edit(fn(&data stateData) void capture(value) { data.style = strings.Copy(value) }) }
+
+    fn Dest(self) String { cells.Read(self.cell, fn(data stateData) String { strings.Copy(data.dest) }) }
+
+    fn SetDest(self, value String) void { self.cell.Edit(fn(&data stateData) void capture(value) { data.dest = strings.Copy(value) }) }
+
+    fn Skip(self) bool { cells.Read(self.cell, fn(data stateData) bool { data.skip }) }
+
+    fn SetSkip(self, value bool) void { self.cell.Edit(fn(&data stateData) void capture(value) { data.skip = value }) }
+
+    fn Uc(self) i32 { cells.Read(self.cell, fn(data stateData) i32 { data.uc }) }
+
+    fn SetUc(self, value i32) void { self.cell.Edit(fn(&data stateData) void capture(value) { data.uc = value }) }
+
+    fn Font(self) i32 { cells.Read(self.cell, fn(data stateData) i32 { data.font }) }
+
+    fn SetFont(self, value i32) void { self.cell.Edit(fn(&data stateData) void capture(value) { data.font = value }) }
+
+    fn Rev(self) Revision { cells.Read(self.cell, fn(data stateData) Revision { data.rev.Clone() }) }
+
+    fn SetRev(self, value Revision) void { self.cell.Edit(fn(&data stateData) void capture(value) { data.rev = value.Clone() }) }
+
+    fn InTable(self) bool { cells.Read(self.cell, fn(data stateData) bool { data.inTable }) }
+
+    fn SetInTable(self, value bool) void { self.cell.Edit(fn(&data stateData) void capture(value) { data.inTable = value }) }
+
+    fn Copy(self) State {
+        const s = NewState()
+        s.SetChr(self.Chr().Copy())
+        s.SetPara(self.Para().Copy())
+        s.SetStyle(self.Style())
+        s.SetDest(self.Dest())
+        s.SetSkip(self.Skip())
+        s.SetUc(self.Uc())
+        s.SetFont(self.Font())
+        s.SetRev(self.Rev())
+        s.SetInTable(self.InTable())
+        return s
+    }
+}
+
+fn NoState() State { State { cell = cells.NullCell<stateData>() } }
+
+fn stateFields() stateData {
+
+    stateData {
+        chr = NewCharProps()
+        para = NewParaProps()
+        style = "Normal"
+        dest = ""
+        skip = false
+        uc = 1
+        font = -1
+        rev = NoRevision()
+        inTable = false
+    }
+}
+
+fn freshState() State {
+
+    State { cell = cells.NewCell(stateFields()) }
+}
+
+fn NewState() State {
+    const made = freshState()
+    made
+}
+
+struct rtfReaderData {
+    src String
+    pos i32
+    doc Document
+    fonts cells.Map<i32, String>
+    fontCharsets cells.Map<i32, String>
+    colors cells.List<Option<String>>
+    styleMap cells.Map<i32, String>
+    listMap cells.Map<i32, i32>
+    listDefs cells.Map<i32, ListDef>
+    authors cells.List<String>
+    codepage String
+    uc i32
+    stack cells.List<State>
+    st State
+    target BlockList
+    para Paragraph
+    text cells.Writer
+    section Section
+    table Table
+    row TableRow
+    cell TableCell
+    cellx cells.List<f64>
+    rowDefs cells.List<TableCell>
+    savedTarget BlockList
+    rowHeader bool
+    destText cells.Writer
+    destDepth i32
+    fieldInst String
+    fieldDepth i32
+    fldrsltDepth i32
+    fieldParaStart i32
+    fieldPara Paragraph
+    pictHex cells.Writer
+    pictType String
+    pictW f64
+    pictH f64
+    pictDepth i32
+    noteDepth i32
+    note Note
+    noteSavedTarget BlockList
+    noteSavedPara Paragraph
+    hfDepth i32
+    hfKind String
+    hfSavedTarget BlockList
+    hfSavedPara Paragraph
+    hf HeaderFooter
+    atnDepth i32
+    atnAuthor String
+    atn Comment
+    styleDepth i32
+    listtableDepth i32
+    curList ListDef
+    curLevel i32
+    curListId i32
+    overrideList i32
+    overrideLs i32
+    star bool
+    endnoteFlag bool
+    docPageW f64
+    curFont i32
+    curStyleNum i32
+    curStyleChar bool
+    pendingTabAlign TabAlign
+    pendingTabLeader TabLeader
+    colorR i32
+    colorG i32
+    colorB i32
+    colorSet bool
+    revAuthor i32
+    pendingCell TableCell
+    fieldBlock FieldBlock
+    blockSavedTarget BlockList
+}
+
+struct RtfReader implements cells.Handle<RtfReader> {
+    cell cells.Cell<rtfReaderData>
+
+    fn Clone(self) RtfReader { RtfReader { cell = self.cell.Clone() } }
+
+    fn Same(self, other RtfReader) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Src(self) String { cells.Read(self.cell, fn(data rtfReaderData) String { strings.Copy(data.src) }) }
+
+    fn SetSrc(self, value String) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.src = strings.Copy(value) }) }
+
+    fn Pos(self) i32 { cells.Read(self.cell, fn(data rtfReaderData) i32 { data.pos }) }
+
+    fn SetPos(self, value i32) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.pos = value }) }
+
+    fn Doc(self) Document { cells.Read(self.cell, fn(data rtfReaderData) Document { data.doc.Clone() }) }
+
+    fn SetDoc(self, value Document) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.doc = value.Clone() }) }
+
+    fn Fonts(self) cells.Map<i32, String> { cells.Read(self.cell, fn(data rtfReaderData) cells.Map<i32, String> { data.fonts.Clone() }) }
+
+    fn SetFonts(self, value cells.Map<i32, String>) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.fonts = value.Clone() }) }
+
+    fn FontCharsets(self) cells.Map<i32, String> { cells.Read(self.cell, fn(data rtfReaderData) cells.Map<i32, String> { data.fontCharsets.Clone() }) }
+
+    fn SetFontCharsets(self, value cells.Map<i32, String>) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.fontCharsets = value.Clone() }) }
+
+    fn Colors(self) cells.List<Option<String>> { cells.Read(self.cell, fn(data rtfReaderData) cells.List<Option<String>> { data.colors.Clone() }) }
+
+    fn SetColors(self, value cells.List<Option<String>>) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.colors = value.Clone() }) }
+
+    fn StyleMap(self) cells.Map<i32, String> { cells.Read(self.cell, fn(data rtfReaderData) cells.Map<i32, String> { data.styleMap.Clone() }) }
+
+    fn SetStyleMap(self, value cells.Map<i32, String>) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.styleMap = value.Clone() }) }
+
+    fn ListMap(self) cells.Map<i32, i32> { cells.Read(self.cell, fn(data rtfReaderData) cells.Map<i32, i32> { data.listMap.Clone() }) }
+
+    fn SetListMap(self, value cells.Map<i32, i32>) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.listMap = value.Clone() }) }
+
+    fn ListDefs(self) cells.Map<i32, ListDef> { cells.Read(self.cell, fn(data rtfReaderData) cells.Map<i32, ListDef> { data.listDefs.Clone() }) }
+
+    fn SetListDefs(self, value cells.Map<i32, ListDef>) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.listDefs = value.Clone() }) }
+
+    fn Authors(self) cells.List<String> { cells.Read(self.cell, fn(data rtfReaderData) cells.List<String> { data.authors.Clone() }) }
+
+    fn SetAuthors(self, value cells.List<String>) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.authors = value.Clone() }) }
+
+    fn Codepage(self) String { cells.Read(self.cell, fn(data rtfReaderData) String { strings.Copy(data.codepage) }) }
+
+    fn SetCodepage(self, value String) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.codepage = strings.Copy(value) }) }
+
+    fn Uc(self) i32 { cells.Read(self.cell, fn(data rtfReaderData) i32 { data.uc }) }
+
+    fn SetUc(self, value i32) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.uc = value }) }
+
+    fn Stack(self) cells.List<State> { cells.Read(self.cell, fn(data rtfReaderData) cells.List<State> { data.stack.Clone() }) }
+
+    fn SetStack(self, value cells.List<State>) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.stack = value.Clone() }) }
+
+    fn St(self) State { cells.Read(self.cell, fn(data rtfReaderData) State { data.st.Clone() }) }
+
+    fn SetSt(self, value State) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.st = value.Clone() }) }
+
+    fn Target(self) BlockList { cells.Read(self.cell, fn(data rtfReaderData) BlockList { data.target.Clone() }) }
+
+    fn SetTarget(self, value BlockList) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.target = value.Clone() }) }
+
+    fn Para(self) Paragraph { cells.Read(self.cell, fn(data rtfReaderData) Paragraph { data.para.Clone() }) }
+
+    fn SetPara(self, value Paragraph) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.para = value.Clone() }) }
+
+    fn Text(self) cells.Writer { cells.Read(self.cell, fn(data rtfReaderData) cells.Writer { data.text.Clone() }) }
+
+    fn SetText(self, value cells.Writer) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.text = value.Clone() }) }
+
+    fn Section(self) Section { cells.Read(self.cell, fn(data rtfReaderData) Section { data.section.Clone() }) }
+
+    fn SetSection(self, value Section) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.section = value.Clone() }) }
+
+    fn Table(self) Table { cells.Read(self.cell, fn(data rtfReaderData) Table { data.table.Clone() }) }
+
+    fn SetTable(self, value Table) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.table = value.Clone() }) }
+
+    fn Row(self) TableRow { cells.Read(self.cell, fn(data rtfReaderData) TableRow { data.row.Clone() }) }
+
+    fn SetRow(self, value TableRow) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.row = value.Clone() }) }
+
+    fn Cell(self) TableCell { cells.Read(self.cell, fn(data rtfReaderData) TableCell { data.cell.Clone() }) }
+
+    fn SetCell(self, value TableCell) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.cell = value.Clone() }) }
+
+    fn Cellx(self) cells.List<f64> { cells.Read(self.cell, fn(data rtfReaderData) cells.List<f64> { data.cellx.Clone() }) }
+
+    fn SetCellx(self, value cells.List<f64>) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.cellx = value.Clone() }) }
+
+    fn RowDefs(self) cells.List<TableCell> { cells.Read(self.cell, fn(data rtfReaderData) cells.List<TableCell> { data.rowDefs.Clone() }) }
+
+    fn SetRowDefs(self, value cells.List<TableCell>) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.rowDefs = value.Clone() }) }
+
+    fn SavedTarget(self) BlockList { cells.Read(self.cell, fn(data rtfReaderData) BlockList { data.savedTarget.Clone() }) }
+
+    fn SetSavedTarget(self, value BlockList) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.savedTarget = value.Clone() }) }
+
+    fn RowHeader(self) bool { cells.Read(self.cell, fn(data rtfReaderData) bool { data.rowHeader }) }
+
+    fn SetRowHeader(self, value bool) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.rowHeader = value }) }
+
+    fn DestText(self) cells.Writer { cells.Read(self.cell, fn(data rtfReaderData) cells.Writer { data.destText.Clone() }) }
+
+    fn SetDestText(self, value cells.Writer) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.destText = value.Clone() }) }
+
+    fn DestDepth(self) i32 { cells.Read(self.cell, fn(data rtfReaderData) i32 { data.destDepth }) }
+
+    fn SetDestDepth(self, value i32) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.destDepth = value }) }
+
+    fn FieldInst(self) String { cells.Read(self.cell, fn(data rtfReaderData) String { strings.Copy(data.fieldInst) }) }
+
+    fn SetFieldInst(self, value String) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.fieldInst = strings.Copy(value) }) }
+
+    fn FieldDepth(self) i32 { cells.Read(self.cell, fn(data rtfReaderData) i32 { data.fieldDepth }) }
+
+    fn SetFieldDepth(self, value i32) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.fieldDepth = value }) }
+
+    fn FldrsltDepth(self) i32 { cells.Read(self.cell, fn(data rtfReaderData) i32 { data.fldrsltDepth }) }
+
+    fn SetFldrsltDepth(self, value i32) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.fldrsltDepth = value }) }
+
+    fn FieldParaStart(self) i32 { cells.Read(self.cell, fn(data rtfReaderData) i32 { data.fieldParaStart }) }
+
+    fn SetFieldParaStart(self, value i32) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.fieldParaStart = value }) }
+
+    fn FieldPara(self) Paragraph { cells.Read(self.cell, fn(data rtfReaderData) Paragraph { data.fieldPara.Clone() }) }
+
+    fn SetFieldPara(self, value Paragraph) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.fieldPara = value.Clone() }) }
+
+    fn PictHex(self) cells.Writer { cells.Read(self.cell, fn(data rtfReaderData) cells.Writer { data.pictHex.Clone() }) }
+
+    fn SetPictHex(self, value cells.Writer) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.pictHex = value.Clone() }) }
+
+    fn PictType(self) String { cells.Read(self.cell, fn(data rtfReaderData) String { strings.Copy(data.pictType) }) }
+
+    fn SetPictType(self, value String) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.pictType = strings.Copy(value) }) }
+
+    fn PictW(self) f64 { cells.Read(self.cell, fn(data rtfReaderData) f64 { data.pictW }) }
+
+    fn SetPictW(self, value f64) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.pictW = value }) }
+
+    fn PictH(self) f64 { cells.Read(self.cell, fn(data rtfReaderData) f64 { data.pictH }) }
+
+    fn SetPictH(self, value f64) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.pictH = value }) }
+
+    fn PictDepth(self) i32 { cells.Read(self.cell, fn(data rtfReaderData) i32 { data.pictDepth }) }
+
+    fn SetPictDepth(self, value i32) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.pictDepth = value }) }
+
+    fn NoteDepth(self) i32 { cells.Read(self.cell, fn(data rtfReaderData) i32 { data.noteDepth }) }
+
+    fn SetNoteDepth(self, value i32) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.noteDepth = value }) }
+
+    fn Note(self) Note { cells.Read(self.cell, fn(data rtfReaderData) Note { data.note.Clone() }) }
+
+    fn SetNote(self, value Note) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.note = value.Clone() }) }
+
+    fn NoteSavedTarget(self) BlockList { cells.Read(self.cell, fn(data rtfReaderData) BlockList { data.noteSavedTarget.Clone() }) }
+
+    fn SetNoteSavedTarget(self, value BlockList) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.noteSavedTarget = value.Clone() }) }
+
+    fn NoteSavedPara(self) Paragraph { cells.Read(self.cell, fn(data rtfReaderData) Paragraph { data.noteSavedPara.Clone() }) }
+
+    fn SetNoteSavedPara(self, value Paragraph) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.noteSavedPara = value.Clone() }) }
+
+    fn HfDepth(self) i32 { cells.Read(self.cell, fn(data rtfReaderData) i32 { data.hfDepth }) }
+
+    fn SetHfDepth(self, value i32) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.hfDepth = value }) }
+
+    fn HfKind(self) String { cells.Read(self.cell, fn(data rtfReaderData) String { strings.Copy(data.hfKind) }) }
+
+    fn SetHfKind(self, value String) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.hfKind = strings.Copy(value) }) }
+
+    fn HfSavedTarget(self) BlockList { cells.Read(self.cell, fn(data rtfReaderData) BlockList { data.hfSavedTarget.Clone() }) }
+
+    fn SetHfSavedTarget(self, value BlockList) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.hfSavedTarget = value.Clone() }) }
+
+    fn HfSavedPara(self) Paragraph { cells.Read(self.cell, fn(data rtfReaderData) Paragraph { data.hfSavedPara.Clone() }) }
+
+    fn SetHfSavedPara(self, value Paragraph) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.hfSavedPara = value.Clone() }) }
+
+    fn Hf(self) HeaderFooter { cells.Read(self.cell, fn(data rtfReaderData) HeaderFooter { data.hf.Clone() }) }
+
+    fn SetHf(self, value HeaderFooter) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.hf = value.Clone() }) }
+
+    fn AtnDepth(self) i32 { cells.Read(self.cell, fn(data rtfReaderData) i32 { data.atnDepth }) }
+
+    fn SetAtnDepth(self, value i32) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.atnDepth = value }) }
+
+    fn AtnAuthor(self) String { cells.Read(self.cell, fn(data rtfReaderData) String { strings.Copy(data.atnAuthor) }) }
+
+    fn SetAtnAuthor(self, value String) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.atnAuthor = strings.Copy(value) }) }
+
+    fn Atn(self) Comment { cells.Read(self.cell, fn(data rtfReaderData) Comment { data.atn.Clone() }) }
+
+    fn SetAtn(self, value Comment) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.atn = value.Clone() }) }
+
+    fn StyleDepth(self) i32 { cells.Read(self.cell, fn(data rtfReaderData) i32 { data.styleDepth }) }
+
+    fn SetStyleDepth(self, value i32) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.styleDepth = value }) }
+
+    fn ListtableDepth(self) i32 { cells.Read(self.cell, fn(data rtfReaderData) i32 { data.listtableDepth }) }
+
+    fn SetListtableDepth(self, value i32) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.listtableDepth = value }) }
+
+    fn CurList(self) ListDef { cells.Read(self.cell, fn(data rtfReaderData) ListDef { data.curList.Clone() }) }
+
+    fn SetCurList(self, value ListDef) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.curList = value.Clone() }) }
+
+    fn CurLevel(self) i32 { cells.Read(self.cell, fn(data rtfReaderData) i32 { data.curLevel }) }
+
+    fn SetCurLevel(self, value i32) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.curLevel = value }) }
+
+    fn CurListId(self) i32 { cells.Read(self.cell, fn(data rtfReaderData) i32 { data.curListId }) }
+
+    fn SetCurListId(self, value i32) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.curListId = value }) }
+
+    fn OverrideList(self) i32 { cells.Read(self.cell, fn(data rtfReaderData) i32 { data.overrideList }) }
+
+    fn SetOverrideList(self, value i32) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.overrideList = value }) }
+
+    fn OverrideLs(self) i32 { cells.Read(self.cell, fn(data rtfReaderData) i32 { data.overrideLs }) }
+
+    fn SetOverrideLs(self, value i32) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.overrideLs = value }) }
+
+    fn Star(self) bool { cells.Read(self.cell, fn(data rtfReaderData) bool { data.star }) }
+
+    fn SetStar(self, value bool) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.star = value }) }
+
+    fn EndnoteFlag(self) bool { cells.Read(self.cell, fn(data rtfReaderData) bool { data.endnoteFlag }) }
+
+    fn SetEndnoteFlag(self, value bool) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.endnoteFlag = value }) }
+
+    fn DocPageW(self) f64 { cells.Read(self.cell, fn(data rtfReaderData) f64 { data.docPageW }) }
+
+    fn SetDocPageW(self, value f64) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.docPageW = value }) }
+
+    fn CurFont(self) i32 { cells.Read(self.cell, fn(data rtfReaderData) i32 { data.curFont }) }
+
+    fn SetCurFont(self, value i32) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.curFont = value }) }
+
+    fn CurStyleNum(self) i32 { cells.Read(self.cell, fn(data rtfReaderData) i32 { data.curStyleNum }) }
+
+    fn SetCurStyleNum(self, value i32) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.curStyleNum = value }) }
+
+    fn CurStyleChar(self) bool { cells.Read(self.cell, fn(data rtfReaderData) bool { data.curStyleChar }) }
+
+    fn SetCurStyleChar(self, value bool) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.curStyleChar = value }) }
+
+    fn PendingTabAlign(self) TabAlign { cells.Read(self.cell, fn(data rtfReaderData) TabAlign { data.pendingTabAlign }) }
+
+    fn SetPendingTabAlign(self, value TabAlign) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.pendingTabAlign = value }) }
+
+    fn PendingTabLeader(self) TabLeader { cells.Read(self.cell, fn(data rtfReaderData) TabLeader { data.pendingTabLeader }) }
+
+    fn SetPendingTabLeader(self, value TabLeader) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.pendingTabLeader = value }) }
+
+    fn ColorR(self) i32 { cells.Read(self.cell, fn(data rtfReaderData) i32 { data.colorR }) }
+
+    fn SetColorR(self, value i32) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.colorR = value }) }
+
+    fn ColorG(self) i32 { cells.Read(self.cell, fn(data rtfReaderData) i32 { data.colorG }) }
+
+    fn SetColorG(self, value i32) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.colorG = value }) }
+
+    fn ColorB(self) i32 { cells.Read(self.cell, fn(data rtfReaderData) i32 { data.colorB }) }
+
+    fn SetColorB(self, value i32) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.colorB = value }) }
+
+    fn ColorSet(self) bool { cells.Read(self.cell, fn(data rtfReaderData) bool { data.colorSet }) }
+
+    fn SetColorSet(self, value bool) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.colorSet = value }) }
+
+    fn RevAuthor(self) i32 { cells.Read(self.cell, fn(data rtfReaderData) i32 { data.revAuthor }) }
+
+    fn SetRevAuthor(self, value i32) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.revAuthor = value }) }
+
+    fn PendingCell(self) TableCell { cells.Read(self.cell, fn(data rtfReaderData) TableCell { data.pendingCell.Clone() }) }
+
+    fn SetPendingCell(self, value TableCell) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.pendingCell = value.Clone() }) }
+
+    fn FieldBlock(self) FieldBlock { cells.Read(self.cell, fn(data rtfReaderData) FieldBlock { data.fieldBlock.Clone() }) }
+
+    fn SetFieldBlock(self, value FieldBlock) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.fieldBlock = value.Clone() }) }
+
+    fn BlockSavedTarget(self) BlockList { cells.Read(self.cell, fn(data rtfReaderData) BlockList { data.blockSavedTarget.Clone() }) }
+
+    fn SetBlockSavedTarget(self, value BlockList) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.blockSavedTarget = value.Clone() }) }
+
+    fn Read(self, s String) Result<Document, values.Fault> {
+        self.SetSrc(strings.Copy(s))
+        self.SetDoc(NewDocument())
+        self.Doc().Styles().EnsureBuiltins()
+        self.SetSection(NewSection())
+        self.Section().SetPageW(612.0)
+        self.Section().SetPageH(792.0)
+        self.Section().SetMarginLeft(90.0)
+        self.Section().SetMarginRight(90.0)
+        self.SetTarget(self.Doc().Body())
+        self.SetSt(NewState())
+        self.SetPara(NewParagraph("Normal"))
+        self.Run()
+        self.FlushText()
+        if !self.Para().IsEmpty() || self.Doc().Body().Size() == 0 {
+            self.CommitPara()
+        }
+        self.Doc().SetFinalSection(self.Section())
+        return .Ok(self.Doc())
+    }
+
+    fn Run(self) void {
+        const n = cells.Length(self.Src())
+        while self.Pos() < n {
+            const c = cells.ByteAt(self.Src(), self.Pos())
+            if c == 123 {
+                self.FlushText()
+                self.Stack().Add(self.St())
+                self.SetSt(self.St().Copy())
+                self.SetPos(self.Pos() + 1)
+            } else {
+                if c == 125 {
+                    self.FlushText()
+                    self.EndGroup()
+                    if self.Stack().Size() > 0 {
+                        self.SetSt(self.Stack().RemoveAt(self.Stack().Size() - 1))
+                    }
+                    self.SetPos(self.Pos() + 1)
+                } else {
+                    if c == 92 {
+                        self.Control()
+                    } else {
+                        if c == 13 || c == 10 {
+                            self.SetPos(self.Pos() + 1)
+                        } else {
+                            const start = self.Pos()
+                            while self.Pos() < n && cells.ByteAt(self.Src(), self.Pos()) != 123 && cells.ByteAt(self.Src(), self.Pos()) != 125 && cells.ByteAt(self.Src(), self.Pos()) != 92 && cells.ByteAt(self.Src(), self.Pos()) != 13 && cells.ByteAt(self.Src(), self.Pos()) != 10 {
+                                self.SetPos(self.Pos() + 1)
+                            }
+                            self.AddRaw(cells.Substring(self.Src(), start, self.Pos() - start))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn AddRaw(self, t String) void {
+        if self.St().Skip() return
+        if self.St().Dest() == "pict" {
+            self.PictHex().Append(t)
+            return
+        }
+        if self.St().Dest() == "fonttbl" || self.St().Dest() == "colortbl" || self.St().Dest() == "stylesheet" {
+            const u = self.ToUtf8(t)
+            var c u32 = 0
+            var i = 0
+            while cells.NextChar(u, &i, &c) {
+                if c != 59 {
+                    self.DestText().AppendChar(c)
+                    continue
+                }
+                self.TableEntry(cells.Strip(self.DestText().Text()))
+                self.DestText().Truncate(0)
+            }
+            return
+        }
+        if self.St().Dest() != "" {
+            self.DestText().Append(self.ToUtf8(t))
+            return
+        }
+        self.Text().Append(self.ToUtf8(t))
+    }
+
+    fn TableEntry(self, name String) void {
+        const subject = self.St().Dest()
+        if subject == "fonttbl" {
+            if name != "" {
+                self.Fonts().Set(self.CurFont(), strings.Copy(name))
+            }
+        }
+        if subject == "colortbl" {
+            self.Colors().Add(.Some("#" + values.Hex(values.UlongOfI32(self.ColorR()), 2) + values.Hex(values.UlongOfI32(self.ColorG()), 2) + values.Hex(values.UlongOfI32(self.ColorB()), 2)) if self.ColorSet() else .None)
+            self.SetColorR(0)
+            self.SetColorG(0)
+            self.SetColorB(0)
+            self.SetColorSet(false)
+        }
+        if subject == "stylesheet" {
+            while true {
+                if name == "" break
+                const id = RtfReaderMapStyle(name)
+                var s = self.Doc().Styles().Get(.Some(strings.Copy(id)))
+                if s.IsNull() {
+                    s = NewStyle(id, name, StyleType.Character if self.CurStyleChar() else StyleType.Paragraph)
+                    s.SetCustom(true)
+                    s.SetBasedOn(.None if self.CurStyleChar() else .Some("Normal"))
+                    s.SetPara(self.St().Para().Copy())
+                    s.SetChr(self.St().Chr().Copy())
+                    self.Doc().Styles().Add(s)
+                }
+                self.StyleMap().Set(self.CurStyleNum(), strings.Copy(id))
+                self.SetCurStyleNum(0)
+                self.SetCurStyleChar(false)
+                break
+            }
+        }
+    }
+
+    fn ToUtf8(self, t String) String {
+        if values.IsUtf8(t) return strings.Copy(t)
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = platform.Convert(values.OctetsOfText(t), "UTF-8", self.Codepage()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            return got.Text()
+        }
+        match failure {
+            Some(e): {
+                return values.ValidText(t)
+            }
+            None: {}
+        }
+        panic("not reached")
+    }
+
+    fn AddChar(self, u u32) void {
+        if self.St().Skip() return
+        if self.St().Dest() == "pict" return
+        if self.St().Dest() != "" {
+            self.DestText().AppendChar(u)
+            return
+        }
+        self.Text().AppendChar(u)
+    }
+
+    fn Control(self) void {
+        self.SetPos(self.Pos() + 1)
+        if self.Pos() >= cells.Length(self.Src()) return
+        const c = cells.ByteAt(self.Src(), self.Pos())
+        if !cells.IsLetter(values.UintOfI8(values.SmallOfU8(c))) {
+            self.SetPos(self.Pos() + 1)
+            if c == 39 {
+                if self.Pos() + 2 <= cells.Length(self.Src()) {
+                    const hex = cells.Substring(self.Src(), self.Pos(), 2)
+                    self.SetPos(self.Pos() + 2)
+                    const b = values.ByteOfI64(values.ParseLong("0x" + hex, 16))
+                    if self.St().Skip() return
+                    const one = values.OctetsOfInts([i32.From(b), 0])
+                    const s1 = one.Text()
+                    var failure Option<values.Fault> = .None
+                    while true {
+                        const got = platform.Convert(values.OctetsOfText(s1), "UTF-8", self.Codepage()) else fault {
+                            failure = .Some(fault)
+                            break
+                        }
+                        const u = got.Text()
+                        if self.St().Dest() != "" {
+                            self.DestText().Append(u)
+                        } else {
+                            self.Text().Append(u)
+                        }
+                        break
+                    }
+                }
+            }
+            if c == 126 {
+                self.AddChar(0xA0)
+            }
+            if c == 95 {
+                self.AddChar(0x2011)
+            }
+            if c == 45 {
+                self.AddChar(0xAD)
+            }
+            if c == 42 {
+                self.St().SetSkip(self.St().Skip() || false)
+                self.SetStar(true)
+            }
+            if c == 92 || c == 123 || c == 125 {
+                self.AddChar(values.UintOfI8(values.SmallOfU8(c)))
+            }
+            if c == 10 || c == 13 {
+                self.DoWord("par", false, 0)
+            }
+            return
+        }
+        const start = self.Pos()
+        while self.Pos() < cells.Length(self.Src()) && cells.IsLetter(values.UintOfI8(values.SmallOfU8(cells.ByteAt(self.Src(), self.Pos())))) {
+            self.SetPos(self.Pos() + 1)
+        }
+        const word = cells.Substring(self.Src(), start, self.Pos() - start)
+        var hasParam = false
+        var param = 0
+        if self.Pos() < cells.Length(self.Src()) && (cells.ByteAt(self.Src(), self.Pos()) == 45 || cells.IsDigit(values.UintOfI8(values.SmallOfU8(cells.ByteAt(self.Src(), self.Pos()))))) {
+            const ps = self.Pos()
+            self.SetPos(self.Pos() + 1)
+            while self.Pos() < cells.Length(self.Src()) && cells.IsDigit(values.UintOfI8(values.SmallOfU8(cells.ByteAt(self.Src(), self.Pos())))) {
+                self.SetPos(self.Pos() + 1)
+            }
+            param = numeric.ParseInt(cells.Substring(self.Src(), ps, self.Pos() - ps))
+            hasParam = true
+        }
+        if self.Pos() < cells.Length(self.Src()) && cells.ByteAt(self.Src(), self.Pos()) == 32 {
+            self.SetPos(self.Pos() + 1)
+        }
+        self.DoWord(word, hasParam, param)
+        self.SetStar(false)
+    }
+
+    fn SetDest(self, d String) void {
+        self.FlushText()
+        self.St().SetDest(strings.Copy(d))
+        self.DestText().Truncate(0)
+        self.SetDestDepth(self.Stack().Size())
+    }
+
+    fn DoWord(self, w String, hp bool, p i32) void {
+        if self.St().Skip() && w != "bin" return
+        if w == "ansicpg" {
+            self.SetCodepage("CP" + format.I32(p))
+            return
+        }
+        if w == "mac" {
+            self.SetCodepage("MACINTOSH")
+            return
+        }
+        if w == "uc" {
+            self.St().SetUc(p)
+            return
+        }
+        if w == "u" {
+            const cp = p + 65536 if p < 0 else p
+            self.AddChar(values.UintOfI32(cp))
+            self.SkipFallback(self.St().Uc())
+            return
+        }
+        if w == "fonttbl" {
+            self.SetDest("fonttbl")
+            return
+        }
+        if w == "colortbl" {
+            self.SetDest("colortbl")
+            self.SetColorR(0)
+            self.SetColorG(0)
+            self.SetColorB(0)
+            self.SetColorSet(false)
+            return
+        }
+        if w == "stylesheet" {
+            self.SetStyleDepth(self.Stack().Size())
+            self.SetDest("stylesheet")
+            return
+        }
+        if w == "info" {
+            self.SetDest("info")
+            return
+        }
+        if w == "title" || w == "author" || w == "subject" || w == "keywords" || w == "doccomm" || w == "operator" || w == "company" || w == "category" {
+            self.SetDest(w)
+            return
+        }
+        if w == "listtable" {
+            self.SetListtableDepth(self.Stack().Size())
+            self.SetDest("listtable")
+            return
+        }
+        if w == "listoverridetable" {
+            self.SetDest("listoverridetable")
+            return
+        }
+        if w == "revtbl" {
+            self.SetDest("revtbl")
+            return
+        }
+        if w == "pict" {
+            self.SetDest("pict")
+            self.PictHex().Truncate(0)
+            self.SetPictType("")
+            self.SetPictW(0.0)
+            self.SetPictH(0.0)
+            self.SetPictDepth(self.Stack().Size())
+            return
+        }
+        if w == "pngblip" {
+            self.SetPictType("image/png")
+            return
+        }
+        if w == "jpegblip" {
+            self.SetPictType("image/jpeg")
+            return
+        }
+        if w == "emfblip" || w == "wmetafile" || w == "macpict" {
+            self.SetPictType("unsupported")
+            return
+        }
+        if w == "picwgoal" {
+            self.SetPictW(f64.From(p) / 20.0)
+            return
+        }
+        if w == "pichgoal" {
+            self.SetPictH(f64.From(p) / 20.0)
+            return
+        }
+        if w == "picscalex" {
+            if self.PictW() > 0.0 {
+                self.SetPictW(self.PictW() * f64.From(p) / 100.0)
+            }
+            return
+        }
+        if w == "picscaley" {
+            if self.PictH() > 0.0 {
+                self.SetPictH(self.PictH() * f64.From(p) / 100.0)
+            }
+            return
+        }
+        if w == "fldinst" {
+            self.SetDest("fldinst")
+            return
+        }
+        if w == "fldrslt" {
+            if self.St().Dest() == "fldinst" {
+                self.SetFieldInst(cells.Strip(self.DestText().Text()))
+            }
+            self.St().SetDest("")
+            self.SetFldrsltDepth(self.Stack().Size())
+            self.FlushText()
+            const fk = values.Up(cells.Strip(self.FieldInst()))
+            if self.FieldBlock().IsNull() && (strings.StartsWith(fk, "TOC") || strings.StartsWith(fk, "INDEX") || strings.StartsWith(fk, "BIBLIOGRAPHY")) {
+                if !self.Para().IsEmpty() {
+                    self.CommitPara()
+                }
+                self.SetFieldBlock(NewFieldBlock(cells.Strip(self.FieldInst())))
+                self.Target().Add(self.FieldBlock().base)
+                self.SetBlockSavedTarget(self.Target())
+                self.SetTarget(self.FieldBlock().Result())
+                self.SetFieldPara(NoParagraph())
+                return
+            }
+            self.SetFieldPara(self.Para())
+            self.SetFieldParaStart(self.Para().Inlines().Size())
+            return
+        }
+        if w == "field" {
+            self.SetFieldDepth(self.Stack().Size())
+            self.SetFieldInst("")
+            return
+        }
+        if w == "footnote" {
+            self.FlushText()
+            self.SetNoteDepth(self.Stack().Size())
+            self.SetNote(NewNote(NoteKind.Endnote if self.EndnoteFlag() else NoteKind.Footnote))
+            self.SetEndnoteFlag(false)
+            self.SetNoteSavedTarget(self.Target())
+            self.SetNoteSavedPara(self.Para())
+            self.SetTarget(self.Note().Blocks())
+            self.SetPara(NewParagraph("FootnoteText" if self.Note().Kind() == NoteKind.Footnote else "EndnoteText"))
+            self.St().SetPara(NewParaProps())
+            self.St().SetChr(NewCharProps())
+            return
+        }
+        if w == "ftnalt" {
+            self.SetEndnoteFlag(true)
+            if !self.Note().IsNull() {
+                self.Note().SetKind(NoteKind.Endnote)
+            }
+            return
+        }
+        if w == "chftn" return
+        if w == "header" || w == "footer" || w == "headerl" || w == "headerr" || w == "headerf" || w == "footerl" || w == "footerr" || w == "footerf" {
+            self.FlushText()
+            self.SetHfDepth(self.Stack().Size())
+            self.SetHfKind(strings.Copy(w))
+            self.SetHf(NewHeaderFooter())
+            self.SetHfSavedTarget(self.Target())
+            self.SetHfSavedPara(self.Para())
+            self.SetTarget(self.Hf().Blocks())
+            self.SetPara(NewParagraph("Header" if strings.StartsWith(w, "header") else "Footer"))
+            return
+        }
+        if w == "atnid" || w == "atnauthor" || w == "atndate" || w == "atnicn" || w == "atnref" || w == "atntime" {
+            self.SetDest(w)
+            return
+        }
+        if w == "annotation" {
+            self.FlushText()
+            self.SetAtnDepth(self.Stack().Size())
+            self.SetAtn(NewComment(format.I32(self.Doc().NextId()), self.AtnAuthor() if self.AtnAuthor() != "" else i18n.TrIn("singularity-write", "Unknown")))
+            self.SetNoteSavedTarget(self.Target())
+            self.SetNoteSavedPara(self.Para())
+            self.SetTarget(self.Atn().Blocks())
+            self.SetPara(NewParagraph("CommentText"))
+            return
+        }
+        if w == "bkmkstart" {
+            self.SetDest("bkmkstart")
+            return
+        }
+        if w == "bkmkend" {
+            self.SetDest("bkmkend")
+            return
+        }
+        if w == "list" {
+            if self.St().Dest() == "listtable" {
+                self.SetCurList(NewListDef(self.Doc().Numbering().Defs().Size()))
+                self.SetCurLevel(-1)
+            }
+            return
+        }
+        if w == "listlevel" {
+            self.SetCurLevel(self.CurLevel() + 1)
+            return
+        }
+        if w == "levelnfc" {
+            if !self.CurList().IsNull() && self.CurLevel() >= 0 && self.CurLevel() < 9 {
+                self.CurList().Levels().At(self.CurLevel()).SetFormat(RtfReaderNfc(p))
+            }
+            return
+        }
+        if w == "levelstartat" {
+            if !self.CurList().IsNull() && self.CurLevel() >= 0 && self.CurLevel() < 9 {
+                self.CurList().Levels().At(self.CurLevel()).SetStart(p)
+            }
+            return
+        }
+        if w == "listid" {
+            if self.St().Dest() == "listtable" && !self.CurList().IsNull() {
+                self.SetCurListId(p)
+                self.ListDefs().Set(p, self.CurList())
+                if !self.Doc().Numbering().Defs().Contains(self.CurList()) {
+                    self.Doc().Numbering().Defs().Add(self.CurList())
+                }
+            } else {
+                if self.St().Dest() == "listoverridetable" {
+                    self.SetOverrideList(p)
+                }
+            }
+            return
+        }
+        if w == "ls" {
+            if self.St().Dest() == "listoverridetable" {
+                self.SetOverrideLs(p)
+                if self.ListDefs().Has(self.OverrideList()) {
+                    const d = values.ValueOr<ListDef>(self.ListDefs().Get(self.OverrideList()), NoListDef())
+                    self.ListMap().Set(p, self.Doc().Numbering().AddInstance(d))
+                }
+            } else {
+                self.St().Para().SetNumId(values.ValueOr<i32>(self.ListMap().Get(p), 0) if self.ListMap().Has(p) else self.EnsureDefaultList(p))
+                if self.St().Para().NumLevel() < 0 {
+                    self.St().Para().SetNumLevel(0)
+                }
+            }
+            return
+        }
+        if w == "ilvl" {
+            self.St().Para().SetNumLevel(p)
+            return
+        }
+        if w == "pntext" || w == "listtext" {
+            self.St().SetSkip(true)
+            return
+        }
+        if w == "par" {
+            self.EndParagraph()
+            return
+        }
+        if w == "line" {
+            self.FlushText()
+            self.Para().Inlines().Add(self.Inl(NewBreak(BreakKind.Line).base))
+            return
+        }
+        if w == "page" {
+            self.FlushText()
+            self.Para().Inlines().Add(self.Inl(NewBreak(BreakKind.Page).base))
+            return
+        }
+        if w == "column" {
+            self.FlushText()
+            self.Para().Inlines().Add(self.Inl(NewBreak(BreakKind.Column).base))
+            return
+        }
+        if w == "tab" {
+            self.FlushText()
+            self.Para().Inlines().Add(self.Inl(NewTab().base))
+            return
+        }
+        if w == "emdash" {
+            self.AddChar(0x2014)
+            return
+        }
+        if w == "endash" {
+            self.AddChar(0x2013)
+            return
+        }
+        if w == "bullet" {
+            self.AddChar(0x2022)
+            return
+        }
+        if w == "lquote" {
+            self.AddChar(0x2018)
+            return
+        }
+        if w == "rquote" {
+            self.AddChar(0x2019)
+            return
+        }
+        if w == "ldblquote" {
+            self.AddChar(0x201C)
+            return
+        }
+        if w == "rdblquote" {
+            self.AddChar(0x201D)
+            return
+        }
+        if w == "emspace" {
+            self.AddChar(0x2003)
+            return
+        }
+        if w == "enspace" {
+            self.AddChar(0x2002)
+            return
+        }
+        if w == "sect" {
+            self.EndParagraph()
+            const last = self.Doc().Body().LastParagraph()
+            if !last.IsNull() && last.base.Parent().Same(self.Doc().Body()) {
+                last.SetSection(self.Section())
+                self.SetSection(self.Section().Copy())
+                self.Section().SetHeaderDefault(NoHeaderFooter())
+                self.Section().SetFooterDefault(NoHeaderFooter())
+                self.Section().SetStart(SectionStart.NextPage)
+                self.Section().SetColumns(1)
+            }
+            return
+        }
+        if w == "sectd" return
+        if w == "sbknone" {
+            self.Section().SetStart(SectionStart.Continuous)
+            return
+        }
+        if w == "sbkodd" {
+            self.Section().SetStart(SectionStart.OddPage)
+            return
+        }
+        if w == "sbkeven" {
+            self.Section().SetStart(SectionStart.EvenPage)
+            return
+        }
+        if w == "cols" {
+            self.Section().SetColumns(numeric.MaxInt(1, p))
+            return
+        }
+        if w == "colsx" {
+            self.Section().SetColumnSpace(f64.From(p) / 20.0)
+            return
+        }
+        if w == "linebetcol" {
+            self.Section().SetColumnSep(true)
+            return
+        }
+        if w == "paperw" {
+            self.Section().SetPageW(f64.From(p) / 20.0)
+            self.SetDocPageW(self.Section().PageW())
+            return
+        }
+        if w == "paperh" {
+            self.Section().SetPageH(f64.From(p) / 20.0)
+            return
+        }
+        if w == "pgwsxn" {
+            self.Section().SetPageW(f64.From(p) / 20.0)
+            return
+        }
+        if w == "pghsxn" {
+            self.Section().SetPageH(f64.From(p) / 20.0)
+            return
+        }
+        if w == "margl" || w == "marglsxn" {
+            self.Section().SetMarginLeft(f64.From(p) / 20.0)
+            return
+        }
+        if w == "margr" || w == "margrsxn" {
+            self.Section().SetMarginRight(f64.From(p) / 20.0)
+            return
+        }
+        if w == "margt" || w == "margtsxn" {
+            self.Section().SetMarginTop(f64.From(p) / 20.0)
+            return
+        }
+        if w == "margb" || w == "margbsxn" {
+            self.Section().SetMarginBottom(f64.From(p) / 20.0)
+            return
+        }
+        if w == "headery" {
+            self.Section().SetHeaderDist(f64.From(p) / 20.0)
+            return
+        }
+        if w == "footery" {
+            self.Section().SetFooterDist(f64.From(p) / 20.0)
+            return
+        }
+        if w == "landscape" || w == "lndscpsxn" {
+            self.Section().SetLandscape(true)
+            return
+        }
+        if w == "titlepg" {
+            self.Section().SetTitlePage(true)
+            return
+        }
+        if w == "facingp" {
+            self.Doc().SetEvenOddHeaders(true)
+            return
+        }
+        if w == "pgnstarts" {
+            self.Section().SetPageStart(p)
+            return
+        }
+        if w == "pgnlcrm" {
+            self.Section().SetPageFormat(NumFormat.LowerRoman)
+            return
+        }
+        if w == "pgnucrm" {
+            self.Section().SetPageFormat(NumFormat.UpperRoman)
+            return
+        }
+        if w == "revisions" {
+            self.Doc().SetTrackChanges(true)
+            return
+        }
+        if w == "pard" {
+            self.St().SetPara(NewParaProps())
+            self.St().SetStyle("Normal")
+            self.St().SetInTable(false)
+            return
+        }
+        if w == "plain" {
+            self.St().SetChr(NewCharProps())
+            return
+        }
+        if w == "s" {
+            if self.St().Dest() == "stylesheet" {
+                self.SetCurStyleNum(p)
+                self.SetCurStyleChar(false)
+            } else {
+                self.St().SetStyle(cells.OrEmpty(self.StyleMap().Get(p) if self.StyleMap().Has(p) else .Some("Normal")))
+            }
+            return
+        }
+        if w == "cs" {
+            if self.St().Dest() == "stylesheet" {
+                self.SetCurStyleNum(p)
+                self.SetCurStyleChar(true)
+            }
+            return
+        }
+        if w == "outlinelevel" {
+            self.St().Para().SetOutline(p)
+            return
+        }
+        if w == "ql" {
+            self.St().Para().SetAlign(Align.Left)
+            return
+        }
+        if w == "qc" {
+            self.St().Para().SetAlign(Align.Center)
+            return
+        }
+        if w == "qr" {
+            self.St().Para().SetAlign(Align.Right)
+            return
+        }
+        if w == "qj" {
+            self.St().Para().SetAlign(Align.Justify)
+            return
+        }
+        if w == "li" {
+            self.St().Para().SetIndLeft(f64.From(p) / 20.0)
+            return
+        }
+        if w == "ri" {
+            self.St().Para().SetIndRight(f64.From(p) / 20.0)
+            return
+        }
+        if w == "fi" {
+            self.St().Para().SetIndFirst(f64.From(p) / 20.0)
+            return
+        }
+        if w == "sb" {
+            self.St().Para().SetSpaceBefore(f64.From(p) / 20.0)
+            return
+        }
+        if w == "sa" {
+            self.St().Para().SetSpaceAfter(f64.From(p) / 20.0)
+            return
+        }
+        if w == "sl" {
+            if p == 0 return
+            self.St().Para().SetLine(f64.From(values.AbsI32(p)) / 20.0)
+            self.St().Para().SetLineRule(LineRule.Exact if p < 0 else LineRule.AtLeast)
+            return
+        }
+        if w == "slmult" {
+            if p == 1 && !numeric.IsNaN(self.St().Para().Line()) {
+                self.St().Para().SetLine(self.St().Para().Line() / 12.0)
+                self.St().Para().SetLineRule(LineRule.Auto)
+            }
+            return
+        }
+        if w == "keepn" {
+            self.St().Para().SetKeepNext(Tri.On)
+            return
+        }
+        if w == "keep" {
+            self.St().Para().SetKeepLines(Tri.On)
+            return
+        }
+        if w == "pagebb" {
+            self.St().Para().SetPageBreakBefore(Tri.On)
+            return
+        }
+        if w == "widctlpar" {
+            self.St().Para().SetWidow(Tri.On)
+            return
+        }
+        if w == "nowidctlpar" {
+            self.St().Para().SetWidow(Tri.Off)
+            return
+        }
+        if w == "tx" {
+            if self.St().Para().Tabs().IsNull() {
+                self.St().Para().SetTabs(cells.Handles<TabStop>())
+            }
+            self.St().Para().Tabs().Add(NewTabStop(f64.From(p) / 20.0, self.PendingTabAlign(), self.PendingTabLeader()))
+            self.SetPendingTabAlign(TabAlign.Left)
+            self.SetPendingTabLeader(TabLeader.None)
+            return
+        }
+        if w == "tqc" {
+            self.SetPendingTabAlign(TabAlign.Center)
+            return
+        }
+        if w == "tqr" {
+            self.SetPendingTabAlign(TabAlign.Right)
+            return
+        }
+        if w == "tqdec" {
+            self.SetPendingTabAlign(TabAlign.Decimal)
+            return
+        }
+        if w == "tldot" {
+            self.SetPendingTabLeader(TabLeader.Dot)
+            return
+        }
+        if w == "tlhyph" {
+            self.SetPendingTabLeader(TabLeader.Hyphen)
+            return
+        }
+        if w == "tlul" {
+            self.SetPendingTabLeader(TabLeader.Underscore)
+            return
+        }
+        if w == "cbpat" || w == "shading" return
+        if w == "b" {
+            self.St().Chr().SetBold(TriOf(!hp || p != 0))
+            return
+        }
+        if w == "i" {
+            self.St().Chr().SetItalic(TriOf(!hp || p != 0))
+            return
+        }
+        if w == "ul" {
+            self.St().Chr().SetUnderline(Underline.Single if !hp || p != 0 else Underline.None)
+            return
+        }
+        if w == "uldb" {
+            self.St().Chr().SetUnderline(Underline.Double)
+            return
+        }
+        if w == "uld" {
+            self.St().Chr().SetUnderline(Underline.Dotted)
+            return
+        }
+        if w == "uldash" {
+            self.St().Chr().SetUnderline(Underline.Dashed)
+            return
+        }
+        if w == "ulwave" {
+            self.St().Chr().SetUnderline(Underline.Wavy)
+            return
+        }
+        if w == "ulth" {
+            self.St().Chr().SetUnderline(Underline.Thick)
+            return
+        }
+        if w == "ulw" {
+            self.St().Chr().SetUnderline(Underline.Words)
+            return
+        }
+        if w == "ulnone" {
+            self.St().Chr().SetUnderline(Underline.None)
+            return
+        }
+        if w == "strike" {
+            self.St().Chr().SetStrike(TriOf(!hp || p != 0))
+            return
+        }
+        if w == "striked" {
+            self.St().Chr().SetDstrike(TriOf(!hp || p != 0))
+            return
+        }
+        if w == "caps" {
+            self.St().Chr().SetCaps(Caps.All if !hp || p != 0 else Caps.None)
+            return
+        }
+        if w == "scaps" {
+            self.St().Chr().SetCaps(Caps.Small if !hp || p != 0 else Caps.None)
+            return
+        }
+        if w == "v" {
+            self.St().Chr().SetHidden(TriOf(!hp || p != 0))
+            return
+        }
+        if w == "outl" {
+            self.St().Chr().SetOutline(TriOf(!hp || p != 0))
+            return
+        }
+        if w == "shad" {
+            self.St().Chr().SetShadow(TriOf(!hp || p != 0))
+            return
+        }
+        if w == "super" {
+            self.St().Chr().SetValign(VAlign.Super)
+            return
+        }
+        if w == "sub" {
+            self.St().Chr().SetValign(VAlign.Sub)
+            return
+        }
+        if w == "nosupersub" {
+            self.St().Chr().SetValign(VAlign.Baseline)
+            return
+        }
+        if w == "fs" {
+            self.St().Chr().SetSize(f64.From(p) / 2.0)
+            return
+        }
+        if w == "expndtw" {
+            self.St().Chr().SetSpacing(f64.From(p) / 20.0)
+            return
+        }
+        if w == "f" {
+            if self.St().Dest() == "fonttbl" {
+                self.SetCurFont(p)
+            } else {
+                self.St().SetFont(p)
+                self.St().Chr().SetFont(self.Fonts().Get(p))
+            }
+            return
+        }
+        if w == "fcharset" {
+            if self.St().Dest() == "fonttbl" {
+                self.FontCharsets().Set(self.CurFont(), format.I32(p))
+            }
+            return
+        }
+        if w == "cf" {
+            self.St().Chr().SetColor(self.Colors().At(p) if p > 0 && p < self.Colors().Size() else .None)
+            return
+        }
+        if w == "highlight" {
+            self.St().Chr().SetHighlight(self.Colors().At(p) if p > 0 && p < self.Colors().Size() else .None)
+            return
+        }
+        if w == "chcbpat" || w == "cb" {
+            self.St().Chr().SetShading(self.Colors().At(p) if p > 0 && p < self.Colors().Size() else .None)
+            return
+        }
+        if w == "lang" return
+        if w == "red" {
+            if self.St().Dest() == "colortbl" {
+                self.SetColorR(p)
+                self.SetColorSet(true)
+            }
+            return
+        }
+        if w == "green" {
+            if self.St().Dest() == "colortbl" {
+                self.SetColorG(p)
+                self.SetColorSet(true)
+            }
+            return
+        }
+        if w == "blue" {
+            if self.St().Dest() == "colortbl" {
+                self.SetColorB(p)
+                self.SetColorSet(true)
+            }
+            return
+        }
+        if w == "revauth" {
+            self.St().SetRev(self.RevFor(p, self.St().Rev().Kind() if !self.St().Rev().IsNull() else RevKind.Insert))
+            return
+        }
+        if w == "revised" {
+            self.St().SetRev(self.RevFor(self.RevAuthor(), RevKind.Insert))
+            return
+        }
+        if w == "deleted" {
+            self.St().SetRev(self.RevFor(self.RevAuthor(), RevKind.Delete))
+            return
+        }
+        if w == "revauthdel" {
+            self.SetRevAuthor(p)
+            if !self.St().Rev().IsNull() && self.St().Rev().Kind() == RevKind.Delete {
+                self.St().SetRev(self.RevFor(p, RevKind.Delete))
+            }
+            return
+        }
+        if w == "trowd" {
+            self.StartRowDefs()
+            return
+        }
+        if w == "trhdr" {
+            self.SetRowHeader(true)
+            return
+        }
+        if w == "clmgf" {
+            self.NextCell().SetSpan(-1)
+            return
+        }
+        if w == "clmrg" {
+            self.NextCell().SetSpan(-2)
+            return
+        }
+        if w == "clvmgf" {
+            self.NextCell().SetVmerge(VMerge.Restart)
+            return
+        }
+        if w == "clvmrg" {
+            self.NextCell().SetVmerge(VMerge.Continue)
+            return
+        }
+        if w == "clcbpat" {
+            self.NextCell().SetShading(self.Colors().At(p) if p > 0 && p < self.Colors().Size() else .None)
+            return
+        }
+        if w == "clvertalc" {
+            self.NextCell().SetValign(CellVAlign.Center)
+            return
+        }
+        if w == "clvertalb" {
+            self.NextCell().SetValign(CellVAlign.Bottom)
+            return
+        }
+        if w == "cellx" {
+            const cd = self.NextCell()
+            cd.SetWidth(f64.From(p) / 20.0)
+            self.Cellx().Add(f64.From(p) / 20.0)
+            self.SetPendingCell(NoTableCell())
+            return
+        }
+        if w == "intbl" {
+            self.St().SetInTable(true)
+            return
+        }
+        if w == "cell" {
+            self.EndCell()
+            return
+        }
+        if w == "row" {
+            self.EndRow()
+            return
+        }
+        if w == "bin" {
+            if hp && p > 0 {
+                self.SetPos(self.Pos() + p)
+            }
+            return
+        }
+        if self.Star() && !RtfReaderKnownDest(w) {
+            self.FlushText()
+            self.St().SetSkip(true)
+        }
+    }
+
+    fn EnsureDefaultList(self, ls i32) i32 {
+        const d = self.Doc().Numbering().MakeBullets(cells.NullList<String>())
+        const id = self.Doc().Numbering().AddInstance(d)
+        self.ListMap().Set(ls, id)
+        return id
+    }
+
+    fn RevFor(self, author i32, kind RevKind) Revision {
+        const name Option<String> = .Some(self.Authors().At(author)) if author >= 0 && author < self.Authors().Size() else .Some(i18n.TrIn("singularity-write", "Unknown"))
+        return NewRevision(kind, cells.OrEmpty(name), "")
+    }
+
+    fn SkipFallback(self, count i32) void {
+        var n = count
+        while n > 0 && self.Pos() < cells.Length(self.Src()) {
+            if cells.ByteAt(self.Src(), self.Pos()) == 92 {
+                if self.Pos() + 1 < cells.Length(self.Src()) && cells.ByteAt(self.Src(), self.Pos() + 1) == 39 {
+                    self.SetPos(self.Pos() + 4)
+                } else {
+                    self.SetPos(self.Pos() + 1)
+                    while self.Pos() < cells.Length(self.Src()) && cells.IsLetter(values.UintOfI8(values.SmallOfU8(cells.ByteAt(self.Src(), self.Pos())))) {
+                        self.SetPos(self.Pos() + 1)
+                    }
+                    while self.Pos() < cells.Length(self.Src()) && (cells.ByteAt(self.Src(), self.Pos()) == 45 || cells.IsDigit(values.UintOfI8(values.SmallOfU8(cells.ByteAt(self.Src(), self.Pos()))))) {
+                        self.SetPos(self.Pos() + 1)
+                    }
+                    if self.Pos() < cells.Length(self.Src()) && cells.ByteAt(self.Src(), self.Pos()) == 32 {
+                        self.SetPos(self.Pos() + 1)
+                    }
+                }
+            } else {
+                if cells.ByteAt(self.Src(), self.Pos()) == 123 || cells.ByteAt(self.Src(), self.Pos()) == 125 {
+                    break
+                } else {
+                    self.SetPos(self.Pos() + 1)
+                }
+            }
+            n -= 1
+        }
+    }
+
+    fn Inl(self, i Inline) Inline {
+        i.SetProps(self.St().Chr().Copy())
+        if !self.St().Rev().IsNull() {
+            i.SetRev(self.St().Rev().Copy())
+        }
+        return i.Clone()
+    }
+
+    fn FlushText(self) void {
+        if self.Text().Len() == 0 return
+        const r = NewTextRun(self.Text().Text(), self.St().Chr())
+        if !self.St().Rev().IsNull() {
+            r.base.SetRev(self.St().Rev().Copy())
+        }
+        self.Para().Inlines().Add(r.base.Clone())
+        self.Text().Truncate(0)
+    }
+
+    fn EndParagraph(self) void {
+        self.FlushText()
+        if self.St().InTable() && !self.Table().IsNull() && self.Cell().IsNull() {
+            self.BeginCell()
+        }
+        self.CommitPara()
+    }
+
+    fn CommitPara(self) void {
+        self.Para().SetProps(self.St().Para().Copy())
+        self.Para().SetStyle(self.Para().Style() if self.Para().Style() != "Normal" && self.Para().Style() != "" && self.St().Style() == "Normal" else self.St().Style())
+        if self.Para().Style() == "Normal" && !self.Target().Same(self.Doc().Body()) && !self.Note().IsNull() && self.Target().Same(self.Note().Blocks()) {
+            self.Para().SetStyle("FootnoteText" if self.Note().Kind() == NoteKind.Footnote else "EndnoteText")
+        }
+        self.Para().Normalize()
+        if self.St().InTable() {
+            if self.Cell().IsNull() {
+                self.BeginCell()
+            }
+            self.Cell().Blocks().Add(self.Para().base)
+        } else {
+            if !self.Table().IsNull() && self.Target().Same(self.Doc().Body()) {
+                self.FinishTable()
+            }
+            self.Target().Add(self.Para().base)
+        }
+        const nextStyle = "Normal" if self.Target().Same(self.Doc().Body()) || !self.Cell().IsNull() else self.Para().Style()
+        self.SetPara(NewParagraph(nextStyle))
+    }
+
+    fn NextCell(self) TableCell {
+        if self.PendingCell().IsNull() {
+            self.SetPendingCell(NewTableCell())
+            self.RowDefs().Add(self.PendingCell())
+        }
+        return self.PendingCell()
+    }
+
+    fn StartRowDefs(self) void {
+        self.RowDefs().Clear()
+        self.SetCellx(cells.Reals())
+        self.SetPendingCell(NoTableCell())
+        self.SetRowHeader(false)
+    }
+
+    fn BeginCell(self) void {
+        if self.Table().IsNull() {
+            self.SetTable(NewTable())
+            self.Table().SetStyle(.Some("TableGrid"))
+            const b = NewBorderWith("single", 0.5, "#000000")
+            self.Table().SetBorderTop(b.Clone())
+            self.Table().SetBorderBottom(b.Copy())
+            self.Table().SetBorderLeft(b.Copy())
+            self.Table().SetBorderRight(b.Copy())
+            self.Table().SetBorderH(b.Copy())
+            self.Table().SetBorderV(b.Copy())
+        }
+        if self.Row().IsNull() {
+            self.SetRow(NewTableRow())
+            self.Row().SetHeader(self.RowHeader())
+        }
+        const idx = self.Row().Cells().Size()
+        self.SetCell(NewTableCell())
+        if idx < self.RowDefs().Size() {
+            const d = self.RowDefs().At(idx)
+            self.Cell().SetVmerge(d.Vmerge())
+            self.Cell().SetShading(d.Shading())
+            self.Cell().SetValign(d.Valign())
+            self.Cell().SetSpan(d.Span())
+        }
+    }
+
+    fn EndCell(self) void {
+        self.FlushText()
+        if self.Cell().IsNull() {
+            self.BeginCell()
+        }
+        if !self.Para().IsEmpty() || self.Cell().Blocks().Size() == 0 {
+            self.Para().SetProps(self.St().Para().Copy())
+            self.Para().SetStyle(self.St().Style())
+            self.Para().Normalize()
+            self.Cell().Blocks().Add(self.Para().base)
+        }
+        self.SetPara(NewParagraph("Normal"))
+        self.Row().Cells().Add(self.Cell())
+        self.SetCell(NoTableCell())
+    }
+
+    fn EndRow(self) void {
+        self.FlushText()
+        if self.Row().IsNull() return
+        const merged = NewTableRow()
+        merged.SetHeader(self.Row().Header())
+        for c in self.Row().Cells().Items() {
+            if c.Span() == -2 && merged.Cells().Size() > 0 {
+                const held = merged.Cells().At(merged.Cells().Size() - 1)
+                held.SetSpan(held.Span() + 1)
+                continue
+            }
+            if c.Span() < 1 {
+                c.SetSpan(1)
+            }
+            merged.Cells().Add(c.Clone())
+        }
+        self.Table().Rows().Add(merged.Clone())
+        var widths = cells.Reals()
+        var prev = 0.0
+        for x in self.Cellx().Items() {
+            widths.Add(numeric.Max(6.0, x - prev))
+            prev = x
+        }
+        if widths.Size() > self.Table().Grid().Size() {
+            self.Table().SetGrid(widths.Copy())
+        }
+        self.SetRow(NoTableRow())
+        self.St().SetInTable(false)
+    }
+
+    fn FinishTable(self) void {
+        if self.Table().IsNull() return
+        if !self.Row().IsNull() && self.Row().Cells().Size() > 0 {
+            self.EndRow()
+        }
+        if self.Table().Grid().Size() == 0 {
+            const n = self.Table().Columns()
+            const g = values.RealsFilled(n, 0.0)
+            for i in range(0, n, 1) {
+                g.Set(i, 432.0 / f64.From(numeric.MaxInt(1, n)))
+            }
+            self.Table().SetGrid(g.Copy())
+        }
+        if self.Table().Rows().Size() > 0 {
+            self.Doc().Body().Add(self.Table().base)
+        }
+        self.SetTable(NoTable())
+        self.SetRow(NoTableRow())
+    }
+
+    fn EndGroup(self) void {
+        const depth = self.Stack().Size()
+        if self.St().Dest() != "" && depth == self.DestDepth() {
+            self.FinishDest()
+        }
+        if depth == self.PictDepth() {
+            self.SetPictDepth(-1)
+            self.FinishPict()
+        }
+        if depth == self.FldrsltDepth() {
+            self.SetFldrsltDepth(-1)
+            self.FinishFieldResult()
+        }
+        if depth == self.FieldDepth() {
+            self.SetFieldDepth(-1)
+            if self.FieldPara().IsNull() && self.FieldInst() != "" && self.FieldBlock().IsNull() {
+                const f = NewFieldRun(self.FieldInst(), "")
+                self.Para().Inlines().Add(self.Inl(f.base))
+            }
+            self.SetFieldPara(NoParagraph())
+            self.SetFieldInst("")
+        }
+        if depth == self.NoteDepth() {
+            self.SetNoteDepth(-1)
+            if !self.Para().IsEmpty() {
+                self.CommitPara()
+            }
+            self.SetTarget(self.NoteSavedTarget())
+            self.SetPara(self.NoteSavedPara())
+            const r = NewNoteRef(self.Note())
+            r.base.SetProps(NewCharProps())
+            self.Para().Inlines().Add(r.base.Clone())
+            self.SetNote(NoNote())
+        }
+        if depth == self.HfDepth() {
+            self.SetHfDepth(-1)
+            if !self.Para().IsEmpty() || self.Hf().Blocks().Size() == 0 {
+                self.CommitPara()
+            }
+            self.SetTarget(self.HfSavedTarget())
+            self.SetPara(self.HfSavedPara())
+            const subject = self.HfKind()
+            if subject == "header" || subject == "headerr" {
+                self.Section().SetHeaderDefault(self.Hf())
+            }
+            if subject == "headerl" {
+                self.Section().SetHeaderEven(self.Hf())
+            }
+            if subject == "headerf" {
+                self.Section().SetHeaderFirst(self.Hf())
+            }
+            if subject == "footer" || subject == "footerr" {
+                self.Section().SetFooterDefault(self.Hf())
+            }
+            if subject == "footerl" {
+                self.Section().SetFooterEven(self.Hf())
+            }
+            if subject == "footerf" {
+                self.Section().SetFooterFirst(self.Hf())
+            }
+            self.SetHf(NoHeaderFooter())
+        }
+        if depth == self.AtnDepth() {
+            self.SetAtnDepth(-1)
+            if !self.Para().IsEmpty() {
+                self.CommitPara()
+            }
+            self.SetTarget(self.NoteSavedTarget())
+            self.SetPara(self.NoteSavedPara())
+            self.Doc().Comments().Add(self.Atn())
+            self.Para().Inlines().Add(NewMark(MarkKind.CommentStart, self.Atn().IdValue()).base.Clone())
+            self.Para().Inlines().Add(NewMark(MarkKind.CommentEnd, self.Atn().IdValue()).base.Clone())
+            self.SetAtn(NoComment())
+            self.SetAtnAuthor("")
+        }
+        if depth == self.StyleDepth() {
+            self.SetStyleDepth(-1)
+        }
+        if depth == self.ListtableDepth() {
+            self.SetListtableDepth(-1)
+        }
+    }
+
+    fn FinishDest(self) void {
+        const t = self.DestText().Text()
+        const d = self.St().Dest()
+        if d == "fonttbl" || d == "colortbl" || d == "stylesheet" {
+        }
+        if d == "title" {
+            self.Doc().Meta().SetTitle(strings.Copy(t))
+        }
+        if d == "author" {
+            self.Doc().Meta().SetAuthor(strings.Copy(t))
+        }
+        if d == "subject" {
+            self.Doc().Meta().SetSubject(strings.Copy(t))
+        }
+        if d == "keywords" {
+            self.Doc().Meta().SetKeywords(strings.Copy(t))
+        }
+        if d == "doccomm" {
+            self.Doc().Meta().SetDescription(strings.Copy(t))
+        }
+        if d == "operator" {
+            self.Doc().Meta().SetLastModifiedBy(strings.Copy(t))
+        }
+        if d == "company" {
+            self.Doc().Meta().SetCompany(strings.Copy(t))
+        }
+        if d == "category" {
+            self.Doc().Meta().SetCategory(strings.Copy(t))
+        }
+        if d == "revtbl" {
+            for a in cells.Split(t, ";", 0).Items() {
+                self.Authors().Add(cells.Strip(a))
+            }
+        }
+        if d == "fldinst" {
+            self.SetFieldInst(cells.Strip(t))
+        }
+        if d == "atnauthor" {
+            self.SetAtnAuthor(cells.Strip(t))
+        }
+        if d == "bkmkstart" {
+            self.FlushText()
+            self.Para().Inlines().Add(NewMark(MarkKind.BookmarkStart, cells.Strip(t)).base.Clone())
+        }
+        if d == "bkmkend" {
+            self.FlushText()
+            self.Para().Inlines().Add(NewMark(MarkKind.BookmarkEnd, cells.Strip(t)).base.Clone())
+        }
+        self.St().SetDest("")
+        self.SetDestDepth(-1)
+        self.DestText().Truncate(0)
+    }
+
+    fn FinishPict(self) void {
+        const hex = self.PictHex().Text()
+        const bytes = values.NewOctets(0)
+        var hi = -1
+        for i in range(0, cells.Length(hex), 1) {
+            const c = cells.ByteAt(hex, i)
+            const v = values.HexDigitValue(values.UintOfI8(values.SmallOfU8(c)))
+            if v < 0 continue
+            if hi < 0 {
+                hi = v
+            } else {
+                const b = values.OctetsOfInts([i32.From(values.ByteOfI32(hi * 16 + v))])
+                bytes.AddAll(b)
+                hi = -1
+            }
+        }
+        self.St().SetDest("")
+        if bytes.Size() == 0 return
+        const data = bytes.Copy()
+        const mime = ImageRunSniff(bytes)
+        if mime == "application/octet-stream" {
+            const op = NewOpaqueRun("rtf-pict", "", i18n.TrIn("singularity-write", "Picture in an unsupported format"))
+            op.SetWidth(self.PictW() if self.PictW() > 0.0 else 144.0)
+            op.SetHeight(self.PictH() if self.PictH() > 0.0 else 72.0)
+            op.Parts().Set("data", data.Clone())
+            self.Para().Inlines().Add(op.base.Clone())
+            return
+        }
+        const img = NewImageRun(data, mime)
+        img.base.SetWidth(self.PictW() if self.PictW() > 0.0 else 144.0)
+        img.base.SetHeight(self.PictH() if self.PictH() > 0.0 else 144.0)
+        self.Para().Inlines().Add(self.Inl(img.base.base))
+    }
+
+    fn FinishFieldResult(self) void {
+        self.FlushText()
+        if !self.FieldBlock().IsNull() && self.FieldPara().IsNull() {
+            if !self.Para().IsEmpty() {
+                self.CommitPara()
+            }
+            self.SetTarget(self.BlockSavedTarget())
+            self.SetFieldBlock(NoFieldBlock())
+            self.SetFieldInst("")
+            return
+        }
+        if self.FieldPara().IsNull() return
+        const code = cells.Strip(self.FieldInst())
+        const items = cells.Handles<Inline>()
+        while self.FieldPara().Inlines().Size() > self.FieldParaStart() {
+            items.Add(self.FieldPara().Inlines().RemoveAt(self.FieldParaStart()))
+        }
+        if strings.StartsWith(values.Up(code), "HYPERLINK") {
+            const toks = FieldsTokenize(code)
+            var url = toks.At(1) if toks.Size() > 1 else ""
+            const loc = FieldsSwitchArg(toks, "\\l")
+            if !loc.IsNone() {
+                url = url + "#" + cells.OrEmpty(loc)
+            }
+            for i in items.Items() {
+                i.Props().SetLink(.Some(strings.Copy(url)))
+                self.FieldPara().Inlines().Add(i.Clone())
+            }
+        } else {
+            const sb = cells.NewWriter()
+            var cp = NoCharProps()
+            for i in items.Items() {
+                if cp.IsNull() {
+                    cp = i.Props()
+                }
+                if i.IsTextRun() {
+                    sb.Append(i.AsTextRun().Text())
+                }
+            }
+            const f = NewFieldRun(code, sb.Text())
+            f.SetDirty(false)
+            if !cp.IsNull() {
+                f.base.SetProps(cp.Copy())
+            }
+            self.FieldPara().Inlines().Add(f.base.Clone())
+        }
+        self.SetFieldPara(NoParagraph())
+    }
+}
+
+fn NoRtfReader() RtfReader { RtfReader { cell = cells.NullCell<rtfReaderData>() } }
+
+fn rtfReaderFields() rtfReaderData {
+
+    rtfReaderData {
+        src = ""
+        pos = 0
+        doc = NoDocument()
+        fonts = cells.IntMap<String>(fn(value String) String { strings.Copy(value) })
+        fontCharsets = cells.IntMap<String>(fn(value String) String { strings.Copy(value) })
+        colors = cells.NewList<Option<String>>(fn(value Option<String>) Option<String> { cells.CopyOption(value) }, cells.SameOption)
+        styleMap = cells.IntMap<String>(fn(value String) String { strings.Copy(value) })
+        listMap = cells.IntMap<i32>(fn(value i32) i32 { value })
+        listDefs = cells.IntMap<ListDef>(fn(value ListDef) ListDef { value.Clone() })
+        authors = cells.Texts()
+        codepage = "CP1252"
+        uc = 1
+        stack = cells.Handles<State>()
+        st = NoState()
+        target = NoBlockList()
+        para = NoParagraph()
+        text = cells.NewWriter()
+        section = NoSection()
+        table = NoTable()
+        row = NoTableRow()
+        cell = NoTableCell()
+        cellx = cells.Reals()
+        rowDefs = cells.Handles<TableCell>()
+        savedTarget = NoBlockList()
+        rowHeader = false
+        destText = cells.NewWriter()
+        destDepth = -1
+        fieldInst = ""
+        fieldDepth = -1
+        fldrsltDepth = -1
+        fieldParaStart = -1
+        fieldPara = NoParagraph()
+        pictHex = cells.NewWriter()
+        pictType = ""
+        pictW = 0.0
+        pictH = 0.0
+        pictDepth = -1
+        noteDepth = -1
+        note = NoNote()
+        noteSavedTarget = NoBlockList()
+        noteSavedPara = NoParagraph()
+        hfDepth = -1
+        hfKind = ""
+        hfSavedTarget = NoBlockList()
+        hfSavedPara = NoParagraph()
+        hf = NoHeaderFooter()
+        atnDepth = -1
+        atnAuthor = ""
+        atn = NoComment()
+        styleDepth = -1
+        listtableDepth = -1
+        curList = NoListDef()
+        curLevel = -1
+        curListId = 0
+        overrideList = 0
+        overrideLs = 0
+        star = false
+        endnoteFlag = false
+        docPageW = 612.0
+        curFont = 0
+        curStyleNum = 0
+        curStyleChar = false
+        pendingTabAlign = TabAlign.Left
+        pendingTabLeader = TabLeader.None
+        colorR = 0
+        colorG = 0
+        colorB = 0
+        colorSet = false
+        revAuthor = 0
+        pendingCell = NoTableCell()
+        fieldBlock = NoFieldBlock()
+        blockSavedTarget = NoBlockList()
+    }
+}
+
+fn freshRtfReader() RtfReader {
+
+    RtfReader { cell = cells.NewCell(rtfReaderFields()) }
+}
+
+fn NewRtfReader() RtfReader {
+    const made = freshRtfReader()
+    made
+}
+
+fn RtfReaderLoad(data values.Octets) Result<Document, values.Fault> {
+    const b = cells.NewWriter()
+    b.Append(cells.Substring(data.Text(), 0, data.Size()))
+    if !strings.StartsWith(b.Text(), "{\\rtf") {
+        return .Err(values.NewFault("Write.FormatError.INVALID", i18n.TrIn("singularity-write", "The file is not an RTF document.")))
+    }
+    const r = NewRtfReader()
+    const got = r.Read(b.Text()) else fault { return .Err(fault) }
+    return .Ok(got.Clone())
+}
+
+fn RtfReaderKnownDest(w String) bool {
+    if w == "fldinst" || w == "bkmkstart" || w == "bkmkend" || w == "atnid" || w == "atnauthor" || w == "atndate" || w == "annotation" || w == "revtbl" || w == "listtable" || w == "listoverridetable" || w == "footnote" {
+        return true
+    }
+    return false
+}
+
+fn RtfReaderNfc(v i32) NumFormat {
+    if v == 1 return NumFormat.UpperRoman
+    if v == 2 return NumFormat.LowerRoman
+    if v == 3 return NumFormat.UpperLetter
+    if v == 4 return NumFormat.LowerLetter
+    if v == 5 return NumFormat.Ordinal
+    if v == 23 return NumFormat.Bullet
+    if v == 255 return NumFormat.None
+    return NumFormat.Decimal
+}
+
+fn RtfReaderMapStyle(n String) String {
+    const l = values.Down(n)
+    if strings.StartsWith(l, "heading ") && cells.Length(l) > 8 return "Heading" + cells.Strip(cells.Substring(l, 8, -1))
+    if l == "normal" return "Normal"
+    if l == "title" return "Title"
+    if l == "subtitle" return "Subtitle"
+    if l == "quote" || l == "block text" return "Quote"
+    if l == "caption" return "Caption"
+    if l == "footnote text" return "FootnoteText"
+    if l == "header" return "Header"
+    if l == "footer" return "Footer"
+    if l == "list paragraph" return "ListParagraph"
+    const sb = cells.NewWriter()
+    var c u32 = 0
+    var i = 0
+    while cells.NextChar(n, &i, &c) {
+        if cells.IsAlphanumeric(c) {
+            sb.AppendChar(c)
+        }
+    }
+    return sb.Text() if sb.Len() > 0 else "Custom"
+}
+
+struct rtfWriterData {
+    doc Document
+    o cells.Writer
+    fonts cells.List<String>
+    colors cells.List<String>
+    authors cells.List<String>
+    styleNums cells.Map<String, i32>
+    listLs cells.Map<i32, i32>
+}
+
+struct RtfWriter implements cells.Handle<RtfWriter> {
+    cell cells.Cell<rtfWriterData>
+
+    fn Clone(self) RtfWriter { RtfWriter { cell = self.cell.Clone() } }
+
+    fn Same(self, other RtfWriter) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Doc(self) Document { cells.Read(self.cell, fn(data rtfWriterData) Document { data.doc.Clone() }) }
+
+    fn SetDoc(self, value Document) void { self.cell.Edit(fn(&data rtfWriterData) void capture(value) { data.doc = value.Clone() }) }
+
+    fn O(self) cells.Writer { cells.Read(self.cell, fn(data rtfWriterData) cells.Writer { data.o.Clone() }) }
+
+    fn SetO(self, value cells.Writer) void { self.cell.Edit(fn(&data rtfWriterData) void capture(value) { data.o = value.Clone() }) }
+
+    fn Fonts(self) cells.List<String> { cells.Read(self.cell, fn(data rtfWriterData) cells.List<String> { data.fonts.Clone() }) }
+
+    fn SetFonts(self, value cells.List<String>) void { self.cell.Edit(fn(&data rtfWriterData) void capture(value) { data.fonts = value.Clone() }) }
+
+    fn Colors(self) cells.List<String> { cells.Read(self.cell, fn(data rtfWriterData) cells.List<String> { data.colors.Clone() }) }
+
+    fn SetColors(self, value cells.List<String>) void { self.cell.Edit(fn(&data rtfWriterData) void capture(value) { data.colors = value.Clone() }) }
+
+    fn Authors(self) cells.List<String> { cells.Read(self.cell, fn(data rtfWriterData) cells.List<String> { data.authors.Clone() }) }
+
+    fn SetAuthors(self, value cells.List<String>) void { self.cell.Edit(fn(&data rtfWriterData) void capture(value) { data.authors = value.Clone() }) }
+
+    fn StyleNums(self) cells.Map<String, i32> { cells.Read(self.cell, fn(data rtfWriterData) cells.Map<String, i32> { data.styleNums.Clone() }) }
+
+    fn SetStyleNums(self, value cells.Map<String, i32>) void { self.cell.Edit(fn(&data rtfWriterData) void capture(value) { data.styleNums = value.Clone() }) }
+
+    fn ListLs(self) cells.Map<i32, i32> { cells.Read(self.cell, fn(data rtfWriterData) cells.Map<i32, i32> { data.listLs.Clone() }) }
+
+    fn SetListLs(self, value cells.Map<i32, i32>) void { self.cell.Edit(fn(&data rtfWriterData) void capture(value) { data.listLs = value.Clone() }) }
+
+    fn FontIndex(self, f Option<String>) i32 {
+        const name = cells.Or(f, cells.Or(self.Doc().Styles().DefaultChar().Font(), "Liberation Serif"))
+        var i = self.Fonts().IndexOf(name)
+        if i < 0 {
+            self.Fonts().Add(strings.Copy(name))
+            i = self.Fonts().Size() - 1
+        }
+        return i
+    }
+
+    fn ColorIndex(self, c Option<String>) i32 {
+        if c.IsNone() || cells.IsText(c, "none") return 0
+        var i = self.Colors().IndexOf(values.Down(cells.OrEmpty(c)))
+        if i < 0 {
+            self.Colors().Add(values.Down(cells.OrEmpty(c)))
+            i = self.Colors().Size() - 1
+        }
+        return i + 1
+    }
+
+    fn AuthorIndex(self, a String) i32 {
+        var i = self.Authors().IndexOf(a)
+        if i < 0 {
+            self.Authors().Add(strings.Copy(a))
+            i = self.Authors().Size() - 1
+        }
+        return i + 1
+    }
+
+    fn CharCodes(self, c CharProps) String {
+        const sb = cells.NewWriter()
+        if !c.Style().IsNone() && self.StyleNums().Has(cells.OrEmpty(c.Style())) {
+            sb.Append("\\cs" + format.I32(values.ValueOr<i32>(self.StyleNums().Get(cells.OrEmpty(c.Style())), 0)))
+        }
+        if !c.Font().IsNone() {
+            sb.Append("\\f" + format.I32(self.FontIndex(c.Font())))
+        }
+        if c.Size() > 0.0 {
+            sb.Append("\\fs" + format.I32(values.IntOfF64(numeric.Round(c.Size() * 2.0))))
+        }
+        if c.Bold() != Tri.Inherit {
+            sb.Append("\\b" if c.Bold().On() else "\\b0")
+        }
+        if c.Italic() != Tri.Inherit {
+            sb.Append("\\i" if c.Italic().On() else "\\i0")
+        }
+        const subject = c.Underline()
+        match subject {
+            Single: {
+                sb.Append("\\ul")
+            }
+            Double: {
+                sb.Append("\\uldb")
+            }
+            Dotted: {
+                sb.Append("\\uld")
+            }
+            Dashed: {
+                sb.Append("\\uldash")
+            }
+            Wavy: {
+                sb.Append("\\ulwave")
+            }
+            Thick: {
+                sb.Append("\\ulth")
+            }
+            Words: {
+                sb.Append("\\ulw")
+            }
+            None: {
+                sb.Append("\\ulnone")
+            }
+            _: {
+            }
+        }
+        if c.Strike() != Tri.Inherit {
+            sb.Append("\\strike" if c.Strike().On() else "\\strike0")
+        }
+        if c.Dstrike().On() {
+            sb.Append("\\striked1")
+        }
+        if c.Caps() == Caps.All {
+            sb.Append("\\caps")
+        } else {
+            if c.Caps() == Caps.Small {
+                sb.Append("\\scaps")
+            }
+        }
+        if c.Hidden().On() {
+            sb.Append("\\v")
+        }
+        if c.Outline().On() {
+            sb.Append("\\outl")
+        }
+        if c.Shadow().On() {
+            sb.Append("\\shad")
+        }
+        if c.Valign() == VAlign.Super {
+            sb.Append("\\super")
+        } else {
+            if c.Valign() == VAlign.Sub {
+                sb.Append("\\sub")
+            }
+        }
+        if !c.Color().IsNone() {
+            sb.Append("\\cf" + format.I32(self.ColorIndex(c.Color())))
+        }
+        if !c.Highlight().IsNone() && !cells.IsText(c.Highlight(), "none") {
+            sb.Append("\\highlight" + format.I32(self.ColorIndex(c.Highlight())))
+        }
+        if !c.Shading().IsNone() {
+            sb.Append("\\chcbpat" + format.I32(self.ColorIndex(c.Shading())))
+        }
+        if !numeric.IsNaN(c.Spacing()) {
+            sb.Append("\\expndtw" + format.I32(values.IntOfF64(numeric.Round(c.Spacing() * 20.0))))
+        }
+        return sb.Text()
+    }
+
+    fn ParaCodes(self, p Paragraph) String {
+        const sb = cells.NewWriterWith("\\pard")
+        if self.StyleNums().Has(p.Style()) {
+            sb.Append("\\s" + format.I32(values.ValueOr<i32>(self.StyleNums().Get(p.Style()), 0)))
+        }
+        sb.Append(self.ParaPropCodes(p.Props()))
+        const lvl = self.Doc().Styles().OutlineLevel(p)
+        if lvl >= 0 {
+            sb.Append("\\outlinelevel" + format.I32(lvl))
+        }
+        if p.Props().NumId() > 0 && self.ListLs().Has(p.Props().NumId()) {
+            sb.Append("\\ls" + format.I32(values.ValueOr<i32>(self.ListLs().Get(p.Props().NumId()), 0)) + "\\ilvl" + format.I32(numeric.MaxInt(0, p.Props().NumLevel())))
+        }
+        return sb.Text()
+    }
+
+    fn ParaPropCodes(self, pp ParaProps) String {
+        const sb = cells.NewWriter()
+        const subject = pp.Align()
+        match subject {
+            Center: {
+                sb.Append("\\qc")
+            }
+            Right: {
+                sb.Append("\\qr")
+            }
+            Justify: {
+                sb.Append("\\qj")
+            }
+            Left: {
+                sb.Append("\\ql")
+            }
+            _: {
+            }
+        }
+        if !numeric.IsNaN(pp.IndLeft()) {
+            sb.Append("\\li" + format.I32(values.IntOfF64(numeric.Round(pp.IndLeft() * 20.0))))
+        }
+        if !numeric.IsNaN(pp.IndRight()) {
+            sb.Append("\\ri" + format.I32(values.IntOfF64(numeric.Round(pp.IndRight() * 20.0))))
+        }
+        if !numeric.IsNaN(pp.IndFirst()) {
+            sb.Append("\\fi" + format.I32(values.IntOfF64(numeric.Round(pp.IndFirst() * 20.0))))
+        }
+        if !numeric.IsNaN(pp.SpaceBefore()) {
+            sb.Append("\\sb" + format.I32(values.IntOfF64(numeric.Round(pp.SpaceBefore() * 20.0))))
+        }
+        if !numeric.IsNaN(pp.SpaceAfter()) {
+            sb.Append("\\sa" + format.I32(values.IntOfF64(numeric.Round(pp.SpaceAfter() * 20.0))))
+        }
+        if !numeric.IsNaN(pp.Line()) {
+            if pp.LineRule() == LineRule.Auto {
+                sb.Append("\\sl" + format.I32(values.IntOfF64(numeric.Round(pp.Line() * 240.0))) + "\\slmult1")
+            } else {
+                if pp.LineRule() == LineRule.Exact {
+                    sb.Append("\\sl-" + format.I32(values.IntOfF64(numeric.Round(pp.Line() * 20.0))) + "\\slmult0")
+                } else {
+                    sb.Append("\\sl" + format.I32(values.IntOfF64(numeric.Round(pp.Line() * 20.0))) + "\\slmult0")
+                }
+            }
+        }
+        if pp.KeepNext().On() {
+            sb.Append("\\keepn")
+        }
+        if pp.KeepLines().On() {
+            sb.Append("\\keep")
+        }
+        if pp.PageBreakBefore().On() {
+            sb.Append("\\pagebb")
+        }
+        if !pp.Tabs().IsNull() {
+            for t in pp.Tabs().Items() {
+                if t.Leader() == TabLeader.Dot {
+                    sb.Append("\\tldot")
+                } else {
+                    if t.Leader() == TabLeader.Hyphen {
+                        sb.Append("\\tlhyph")
+                    } else {
+                        if t.Leader() == TabLeader.Underscore {
+                            sb.Append("\\tlul")
+                        }
+                    }
+                }
+                if t.Align() == TabAlign.Center {
+                    sb.Append("\\tqc")
+                } else {
+                    if t.Align() == TabAlign.Right {
+                        sb.Append("\\tqr")
+                    } else {
+                        if t.Align() == TabAlign.Decimal {
+                            sb.Append("\\tqdec")
+                        }
+                    }
+                }
+                sb.Append("\\tx" + format.I32(values.IntOfF64(numeric.Round(t.Pos() * 20.0))))
+            }
+        }
+        return sb.Text()
+    }
+
+    fn Write(self) String {
+        const body = cells.NewWriter()
+        var n = 1
+        for s in self.Doc().Styles().List().Items() {
+            if s.Kind() == StyleType.Paragraph || s.Kind() == StyleType.Character {
+                var chosen i32 = 0
+                if s.IdValue() == "Normal" {
+                    chosen = 0
+                } else {
+                    const before = n
+                    n += 1
+                    chosen = before
+                }
+                self.StyleNums().Set(s.IdValue(), chosen)
+            }
+        }
+        var ls = 1
+        for inst in self.Doc().Numbering().Instances().Items() {
+            const before = ls
+            ls += 1
+            self.ListLs().Set(inst.IdValue(), before)
+        }
+        self.WriteBlocks(body, self.Doc().Body(), false)
+        var s2 = self.Doc().FinalSection()
+        const sb = cells.NewWriter()
+        sb.Append("{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1")
+        discard self.FontIndex(self.Doc().Styles().DefaultChar().Font())
+        const styles = cells.NewWriterWith("{\\stylesheet")
+        for st in self.Doc().Styles().List().Items() {
+            if !self.StyleNums().Has(st.IdValue()) continue
+            if st.Kind() == StyleType.Character {
+                styles.Append("{\\*\\cs" + format.I32(values.ValueOr<i32>(self.StyleNums().Get(st.IdValue()), 0)) + " ")
+            } else {
+                styles.Append("{\\s" + format.I32(values.ValueOr<i32>(self.StyleNums().Get(st.IdValue()), 0)))
+            }
+            if st.Kind() == StyleType.Paragraph {
+                styles.Append(self.ParaPropCodes(st.Para()))
+            }
+            styles.Append(self.CharCodes(st.Chr()))
+            if !st.BasedOn().IsNone() && self.StyleNums().Has(cells.OrEmpty(st.BasedOn())) {
+                styles.Append("\\sbasedon" + format.I32(values.ValueOr<i32>(self.StyleNums().Get(cells.OrEmpty(st.BasedOn())), 0)))
+            }
+            if !st.Next().IsNone() && self.StyleNums().Has(cells.OrEmpty(st.Next())) {
+                styles.Append("\\snext" + format.I32(values.ValueOr<i32>(self.StyleNums().Get(cells.OrEmpty(st.Next())), 0)))
+            }
+            styles.Append(" " + RtfWriterEsc(st.Name()) + ";}")
+        }
+        styles.Append("}")
+        const styleStr = styles.Text()
+        const lists = cells.NewWriter()
+        if self.Doc().Numbering().Instances().Size() > 0 {
+            lists.Append("{\\*\\listtable")
+            for d in self.Doc().Numbering().Defs().Items() {
+                lists.Append("{\\list\\listtemplateid" + format.I32(d.IdValue() + 1))
+                for i in range(0, 9, 1) {
+                    const l = d.Levels().At(i)
+                    var nfc = 0
+                    const subject = l.Format()
+                    match subject {
+                        UpperRoman: {
+                            nfc = 1
+                        }
+                        LowerRoman: {
+                            nfc = 2
+                        }
+                        UpperLetter: {
+                            nfc = 3
+                        }
+                        LowerLetter: {
+                            nfc = 4
+                        }
+                        Bullet: {
+                            nfc = 23
+                        }
+                        None: {
+                            nfc = 255
+                        }
+                        _: {
+                            nfc = 0
+                        }
+                    }
+                    lists.Append("{\\listlevel\\levelnfc" + format.I32(nfc) + "\\levelstartat" + format.I32(l.Start()))
+                    if l.Format() == NumFormat.Bullet {
+                        lists.Append("{\\leveltext\\'01" + RtfWriterEsc(l.Text()) + ";}{\\levelnumbers;}")
+                    } else {
+                        lists.Append("{\\leveltext\\'02\\'0" + format.I32(i) + ".;}{\\levelnumbers\\'01;}")
+                    }
+                    lists.Append("\\li" + format.I32(values.IntOfF64(l.IndLeft() * 20.0)) + "\\fi-" + format.I32(values.IntOfF64(l.Hanging() * 20.0)) + "}")
+                }
+                lists.Append("\\listid" + format.I32(d.IdValue() + 1) + "}")
+            }
+            lists.Append("}{\\*\\listoverridetable")
+            for inst2 in self.Doc().Numbering().Instances().Items() {
+                lists.Append("{\\listoverride\\listid" + format.I32(inst2.DefId() + 1) + "\\listoverridecount0\\ls" + format.I32(values.ValueOr<i32>(self.ListLs().Get(inst2.IdValue()), 0)) + "}")
+            }
+            lists.Append("}")
+        }
+        s2 = self.Doc().Sections().At(0)
+        sb.Append("{\\fonttbl")
+        var i = 0
+        while i < self.Fonts().Size() {
+            sb.Append("{\\f" + format.I32(i) + "\\fnil\\fcharset0 " + RtfWriterEsc(self.Fonts().At(i)) + ";}")
+            i += 1
+        }
+        sb.Append("}{\\colortbl;")
+        for c in self.Colors().Items() {
+            var h = cells.Substring(c, 1, -1) if strings.StartsWith(c, "#") else strings.Copy(c)
+            if cells.Length(h) != 6 {
+                h = "000000"
+            }
+            sb.Append("\\red" + format.I32(values.IntOfI64(values.ParseLong("0x" + cells.Substring(h, 0, 2), 16))) + "\\green" + format.I32(values.IntOfI64(values.ParseLong("0x" + cells.Substring(h, 2, 2), 16))) + "\\blue" + format.I32(values.IntOfI64(values.ParseLong("0x" + cells.Substring(h, 4, 2), 16))) + ";")
+        }
+        sb.Append("}")
+        sb.Append(styleStr)
+        sb.Append(lists.Text())
+        if self.Authors().Size() > 0 {
+            sb.Append("{\\*\\revtbl{Unknown;}")
+            for a in self.Authors().Items() {
+                sb.Append("{" + RtfWriterEsc(a) + ";}")
+            }
+            sb.Append("}")
+        }
+        sb.Append("{\\info")
+        if self.Doc().Meta().Title() != "" {
+            sb.Append("{\\title " + RtfWriterEsc(self.Doc().Meta().Title()) + "}")
+        }
+        if self.Doc().Meta().Subject() != "" {
+            sb.Append("{\\subject " + RtfWriterEsc(self.Doc().Meta().Subject()) + "}")
+        }
+        if self.Doc().Meta().Author() != "" {
+            sb.Append("{\\author " + RtfWriterEsc(self.Doc().Meta().Author()) + "}")
+        }
+        if self.Doc().Meta().Keywords() != "" {
+            sb.Append("{\\keywords " + RtfWriterEsc(self.Doc().Meta().Keywords()) + "}")
+        }
+        if self.Doc().Meta().Description() != "" {
+            sb.Append("{\\doccomm " + RtfWriterEsc(self.Doc().Meta().Description()) + "}")
+        }
+        sb.Append("}")
+        sb.Append("\\paperw" + format.I32(values.IntOfF64(s2.PageW() * 20.0)) + "\\paperh" + format.I32(values.IntOfF64(s2.PageH() * 20.0)) + "\\margl" + format.I32(values.IntOfF64(s2.MarginLeft() * 20.0)) + "\\margr" + format.I32(values.IntOfF64(s2.MarginRight() * 20.0)) + "\\margt" + format.I32(values.IntOfF64(s2.MarginTop() * 20.0)) + "\\margb" + format.I32(values.IntOfF64(s2.MarginBottom() * 20.0)))
+        if s2.Landscape() {
+            sb.Append("\\landscape")
+        }
+        if self.Doc().TrackChanges() {
+            sb.Append("\\revisions")
+        }
+        if self.Doc().EvenOddHeaders() {
+            sb.Append("\\facingp")
+        }
+        sb.Append(self.SectionCodes(s2))
+        sb.Append(body.Text())
+        sb.Append("}")
+        return sb.Text()
+    }
+
+    fn SectionCodes(self, ns Section) String {
+        const sb = cells.NewWriterWith("\\sectd")
+        if ns.Start() == SectionStart.Continuous {
+            sb.Append("\\sbknone")
+        } else {
+            if ns.Start() == SectionStart.OddPage {
+                sb.Append("\\sbkodd")
+            } else {
+                if ns.Start() == SectionStart.EvenPage {
+                    sb.Append("\\sbkeven")
+                }
+            }
+        }
+        if ns.Columns() > 1 {
+            sb.Append("\\cols" + format.I32(ns.Columns()) + "\\colsx" + format.I32(values.IntOfF64(ns.ColumnSpace() * 20.0)))
+        }
+        if ns.ColumnSep() {
+            sb.Append("\\linebetcol")
+        }
+        if ns.Landscape() {
+            sb.Append("\\lndscpsxn")
+        }
+        sb.Append("\\pgwsxn" + format.I32(values.IntOfF64(ns.PageW() * 20.0)) + "\\pghsxn" + format.I32(values.IntOfF64(ns.PageH() * 20.0)) + "\\marglsxn" + format.I32(values.IntOfF64(ns.MarginLeft() * 20.0)) + "\\margrsxn" + format.I32(values.IntOfF64(ns.MarginRight() * 20.0)) + "\\margtsxn" + format.I32(values.IntOfF64(ns.MarginTop() * 20.0)) + "\\margbsxn" + format.I32(values.IntOfF64(ns.MarginBottom() * 20.0)) + "\\headery" + format.I32(values.IntOfF64(ns.HeaderDist() * 20.0)) + "\\footery" + format.I32(values.IntOfF64(ns.FooterDist() * 20.0)))
+        if ns.TitlePage() {
+            sb.Append("\\titlepg")
+        }
+        if ns.PageStart() >= 0 {
+            sb.Append("\\pgnrestart\\pgnstarts" + format.I32(ns.PageStart()))
+        }
+        if ns.PageFormat() == NumFormat.LowerRoman {
+            sb.Append("\\pgnlcrm")
+        } else {
+            if ns.PageFormat() == NumFormat.UpperRoman {
+                sb.Append("\\pgnucrm")
+            }
+        }
+        sb.Append("\n")
+        self.WriteHf(sb, "header", ns.HeaderDefault())
+        self.WriteHf(sb, "headerf", ns.HeaderFirst())
+        self.WriteHf(sb, "headerl", ns.HeaderEven())
+        self.WriteHf(sb, "footer", ns.FooterDefault())
+        self.WriteHf(sb, "footerf", ns.FooterFirst())
+        self.WriteHf(sb, "footerl", ns.FooterEven())
+        return sb.Text()
+    }
+
+    fn WriteHf(self, sb cells.Writer, kind String, h HeaderFooter) void {
+        if h.IsNull() return
+        sb.Append("{\\" + kind + " ")
+        self.WriteBlocks(sb, h.Blocks(), true)
+        sb.Append("}")
+    }
+
+    fn WriteBlocks(self, sb cells.Writer, list BlockList, nested bool) void {
+        for i in range(0, list.Size(), 1) {
+            const b = list.Get(i)
+            if b.IsParagraph() {
+                const p = b.AsParagraph()
+                sb.Append(self.ParaCodes(p))
+                sb.Append(" ")
+                self.WriteInlines(sb, p.Inlines())
+                const last = nested && i == list.Size() - 1
+                if !p.Section().IsNull() && !nested {
+                    sb.Append("\\par\\sect")
+                    const sections = self.Doc().Sections()
+                    const nextIdx = sections.IndexOf(p.Section()) + 1
+                    if nextIdx < sections.Size() {
+                        sb.Append(self.SectionCodes(sections.At(nextIdx)))
+                    }
+                    sb.Append("\n")
+                } else {
+                    if !last {
+                        sb.Append("\\par\n")
+                    }
+                }
+            } else {
+                if b.IsTable() {
+                    self.WriteTable(sb, b.AsTable())
+                } else {
+                    if b.IsFieldBlock() {
+                        const fb = b.AsFieldBlock()
+                        sb.Append("{\\field{\\*\\fldinst " + RtfWriterEsc(fb.Code()) + "}{\\fldrslt ")
+                        self.WriteBlocks(sb, fb.Result(), false)
+                        sb.Append("}}\n")
+                    }
+                }
+            }
+        }
+    }
+
+    fn WriteTable(self, sb cells.Writer, t Table) void {
+        var r = 0
+        while r < t.Rows().Size() {
+            const row = t.Rows().At(r)
+            sb.Append("\\trowd\\trgaph" + format.I32(values.IntOfF64(t.MarginL() * 20.0)))
+            if row.Header() {
+                sb.Append("\\trhdr")
+            }
+            var x = t.Indent()
+            var colValue = 0
+            for c in row.Cells().Items() {
+                if c.Vmerge() == VMerge.Restart {
+                    sb.Append("\\clvmgf")
+                } else {
+                    if c.Vmerge() == VMerge.Continue {
+                        sb.Append("\\clvmrg")
+                    }
+                }
+                if !c.Shading().IsNone() {
+                    sb.Append("\\clcbpat" + format.I32(self.ColorIndex(c.Shading())))
+                }
+                if c.Valign() == CellVAlign.Center {
+                    sb.Append("\\clvertalc")
+                } else {
+                    if c.Valign() == CellVAlign.Bottom {
+                        sb.Append("\\clvertalb")
+                    }
+                }
+                sb.Append("\\clbrdrt\\brdrs\\brdrw10\\clbrdrl\\brdrs\\brdrw10\\clbrdrb\\brdrs\\brdrw10\\clbrdrr\\brdrs\\brdrw10")
+                var k = colValue
+                while k < colValue + c.Span() && k < t.Grid().Size() {
+                    x += t.Grid().At(k)
+                    k += 1
+                }
+                colValue += c.Span()
+                sb.Append("\\cellx" + format.I32(values.IntOfF64(numeric.Round(x * 20.0))))
+            }
+            sb.Append("\n")
+            for c2 in row.Cells().Items() {
+                var i = 0
+                while i < c2.Blocks().Size() {
+                    const p = c2.Blocks().Get(i).AsParagraph()
+                    if p.IsNull() {
+                        i += 1
+                        continue
+                    }
+                    sb.Append(self.ParaCodes(p))
+                    sb.Append("\\intbl ")
+                    self.WriteInlines(sb, p.Inlines())
+                    if i < c2.Blocks().Size() - 1 {
+                        sb.Append("\\par ")
+                    }
+                    i += 1
+                }
+                sb.Append("\\cell ")
+            }
+            sb.Append("\\row\n")
+            r += 1
+        }
+        sb.Append("\\pard\n")
+    }
+
+    fn WriteInlines(self, sb cells.Writer, inlines cells.List<Inline>) void {
+        for it in inlines.Items() {
+            const codes = self.CharCodes(it.Props())
+            var rev = ""
+            if !it.Rev().IsNull() {
+                rev = "\\deleted\\revauthdel" + format.I32(self.AuthorIndex(it.Rev().Author())) if it.Rev().Kind() == RevKind.Delete else "\\revised\\revauth" + format.I32(self.AuthorIndex(it.Rev().Author()))
+            }
+            const link = cells.Or(it.Props().Link(), "")
+            if link != "" {
+                const h = cells.IndexOfChar(link, 35, 0)
+                const url = cells.Substring(link, 0, h) if h >= 0 else strings.Copy(link)
+                const anchor = cells.Substring(link, h + 1, -1) if h >= 0 else ""
+                var inst = "HYPERLINK \"" + url + "\"" if url != "" else "HYPERLINK"
+                if anchor != "" {
+                    inst += " \\l \"" + anchor + "\""
+                }
+                sb.Append("{\\field{\\*\\fldinst " + RtfWriterEsc(inst) + "}{\\fldrslt ")
+            }
+            const sep = " " if codes + rev != "" else ""
+            if it.IsTextRun() {
+                sb.Append("{" + codes + rev + sep + RtfWriterEsc(it.AsTextRun().Text()) + "}")
+            } else {
+                if it.IsTab() {
+                    sb.Append("\\tab ")
+                } else {
+                    if it.IsBreak() {
+                        const b = it.AsBreak()
+                        sb.Append("\\page " if b.Kind() == BreakKind.Page else ("\\column " if b.Kind() == BreakKind.Column else "\\line "))
+                    } else {
+                        if it.IsFieldRun() {
+                            const f = it.AsFieldRun()
+                            if !strings.StartsWith(f.Code(), cells.CharText(1)) {
+                                sb.Append("{\\field{\\*\\fldinst " + RtfWriterEsc(f.Code()) + "}{\\fldrslt {" + codes + sep + RtfWriterEsc(f.Result()) + "}}}")
+                            }
+                        } else {
+                            if it.IsNoteRef() {
+                                const n = it.AsNoteRef()
+                                sb.Append("{\\super\\chftn}{\\footnote" + ("\\ftnalt" if n.Note().Kind() == NoteKind.Endnote else "") + "\\pard\\plain{\\super\\chftn} ")
+                                self.WriteBlocks(sb, n.Note().Blocks(), true)
+                                sb.Append("}")
+                            } else {
+                                if it.IsMark() {
+                                    const m = it.AsMark()
+                                    if m.Kind() == MarkKind.BookmarkStart {
+                                        sb.Append("{\\*\\bkmkstart " + RtfWriterEsc(m.Name()) + "}")
+                                    } else {
+                                        if m.Kind() == MarkKind.BookmarkEnd {
+                                            sb.Append("{\\*\\bkmkend " + RtfWriterEsc(m.Name()) + "}")
+                                        } else {
+                                            if m.Kind() == MarkKind.CommentEnd {
+                                                const c = self.Doc().FindComment(m.Name())
+                                                if !c.IsNull() {
+                                                    sb.Append("{\\*\\atnid " + RtfWriterEsc(c.Initials()) + "}{\\*\\atnauthor " + RtfWriterEsc(c.Author()) + "}\\chatn{\\*\\annotation\\pard\\plain ")
+                                                    self.WriteBlocks(sb, c.Blocks(), true)
+                                                    sb.Append("}")
+                                                }
+                                            } else {
+                                                if m.Kind() == MarkKind.IndexEntry {
+                                                    sb.Append("{\\xe {\\v " + RtfWriterEsc(m.Name()) + "}}")
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    if it.IsImageRun() {
+                                        const img = it.AsImageRun()
+                                        const blip = "\\jpegblip" if img.Mime() == "image/jpeg" else ("\\pngblip" if img.Mime() == "image/png" else "")
+                                        if blip != "" {
+                                            sb.Append("{\\pict" + blip + "\\picwgoal" + format.I32(values.IntOfF64(img.base.Width() * 20.0)) + "\\pichgoal" + format.I32(values.IntOfF64(img.base.Height() * 20.0)) + "\n")
+                                            const d = img.Data().Copy()
+                                            for i in range(0, d.Size(), 1) {
+                                                sb.Append(values.Hex(u64.From(d.At(i)), 2))
+                                                if i % 64 == 63 {
+                                                    sb.AppendChar(10)
+                                                }
+                                            }
+                                            sb.Append("}")
+                                        }
+                                    } else {
+                                        if it.IsShapeRun() {
+                                            const s = it.AsShapeRun()
+                                            for b in s.Text().Items().Items() {
+                                                const p = b.AsParagraph()
+                                                if !p.IsNull() {
+                                                    self.WriteInlines(sb, p.Inlines())
+                                                }
+                                            }
+                                        } else {
+                                            if it.IsEquationRun() {
+                                                sb.Append("{" + codes + sep + RtfWriterEsc(it.AsEquationRun().LinearText()) + "}")
+                                            } else {
+                                                if it.IsFormField() {
+                                                    sb.Append("{" + codes + sep + RtfWriterEsc(it.AsFormField().DisplayText()) + "}")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if link != "" {
+                sb.Append("}}")
+            }
+        }
+    }
+}
+
+fn NoRtfWriter() RtfWriter { RtfWriter { cell = cells.NullCell<rtfWriterData>() } }
+
+fn rtfWriterFields() rtfWriterData {
+
+    rtfWriterData {
+        doc = NoDocument()
+        o = cells.NewWriter()
+        fonts = cells.Texts()
+        colors = cells.Texts()
+        authors = cells.Texts()
+        styleNums = cells.TextMap<i32>(fn(value i32) i32 { value })
+        listLs = cells.IntMap<i32>(fn(value i32) i32 { value })
+    }
+}
+
+fn freshRtfWriter() RtfWriter {
+
+    RtfWriter { cell = cells.NewCell(rtfWriterFields()) }
+}
+
+fn NewRtfWriter(doc Document) RtfWriter {
+    const made = freshRtfWriter()
+    made.SetDoc(doc.Clone())
+    made
+}
+
+fn RtfWriterSave(doc Document) values.Octets {
+    const w = NewRtfWriter(doc)
+    return values.OctetsOfText(w.Write())
+}
+
+fn RtfWriterEsc(s String) String {
+    const sb = cells.NewWriter()
+    var c u32 = 0
+    var i = 0
+    while cells.NextChar(s, &i, &c) {
+        if c == 92 || c == 123 || c == 125 {
+            sb.AppendChar(92)
+            sb.AppendChar(c)
+        } else {
+            if c == 9 {
+                sb.Append("\\tab ")
+            } else {
+                if c == 10 || c == 0x2028 {
+                    sb.Append("\\line ")
+                } else {
+                    if c == 0xA0 {
+                        sb.Append("\\~")
+                    } else {
+                        if c == 0xAD {
+                            sb.Append("\\-")
+                        } else {
+                            if c == 0x2011 {
+                                sb.Append("\\_")
+                            } else {
+                                if c < 0x80 {
+                                    if c >= 0x20 {
+                                        sb.AppendChar(c)
+                                    }
+                                } else {
+                                    if c < 0x10000 {
+                                        var v = values.IntOfU32(c)
+                                        if v > 32767 {
+                                            v -= 65536
+                                        }
+                                        sb.Append("\\u" + format.I32(v) + "?")
+                                    } else {
+                                        const u = values.SubU32(c, 0x10000)
+                                        const hi = values.IntOfU32(values.AddU32(u32.From(0xD800), u >> 10)) - 65536
+                                        const lo = values.IntOfU32(values.AddU32(u32.From(0xDC00), u & 0x3FF)) - 65536
+                                        sb.Append("\\u" + format.I32(hi) + "?\\u" + format.I32(lo) + "?")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return sb.Text()
+}

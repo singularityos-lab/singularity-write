@@ -1,0 +1,807 @@
+package write
+
+import sinty.cells
+import sinty.drawing
+import sinty.numeric
+import sinty.typeset
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+enum ViewMarkup {
+    All
+    Simple
+    Final
+    Original
+}
+
+methods ViewMarkup {
+    fn Value(self) i32 {
+        match self {
+            All: 0
+            Simple: 1
+            Final: 2
+            Original: 3
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn ViewMarkupOf(value i32) ViewMarkup {
+    if value == 1 return ViewMarkup.Simple
+    if value == 2 return ViewMarkup.Final
+    if value == 3 return ViewMarkup.Original
+    ViewMarkup.All
+}
+
+struct fieldTextData {
+    run fn(FieldRun) String
+}
+
+struct FieldText implements cells.Handle<FieldText> {
+    cell cells.Cell<fieldTextData>
+
+    fn Clone(self) FieldText { FieldText { cell = self.cell.Clone() } }
+
+    fn Same(self, other FieldText) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, f FieldRun) String { cells.Read(self.cell, fn(data fieldTextData) String capture(f) { runFieldText(data.run, f) }) }
+}
+
+fn NoFieldText() FieldText { FieldText { cell = cells.NullCell<fieldTextData>() } }
+
+fn NewFieldText($run fn(FieldRun) String) FieldText { FieldText { cell = cells.NewCell<fieldTextData>(fieldTextData { run = run }) } }
+
+fn runFieldText(call fn(FieldRun) String, f FieldRun) String { call(f) }
+
+struct noteMarkData {
+    run fn(NoteRef) String
+}
+
+struct NoteMark implements cells.Handle<NoteMark> {
+    cell cells.Cell<noteMarkData>
+
+    fn Clone(self) NoteMark { NoteMark { cell = self.cell.Clone() } }
+
+    fn Same(self, other NoteMark) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, r NoteRef) String { cells.Read(self.cell, fn(data noteMarkData) String capture(r) { runNoteMark(data.run, r) }) }
+}
+
+fn NoNoteMark() NoteMark { NoteMark { cell = cells.NullCell<noteMarkData>() } }
+
+fn NewNoteMark($run fn(NoteRef) String) NoteMark { NoteMark { cell = cells.NewCell<noteMarkData>(noteMarkData { run = run }) } }
+
+fn runNoteMark(call fn(NoteRef) String, r NoteRef) String { call(r) }
+
+struct viewOptionsData {
+    markup ViewMarkup
+    formattingMarks bool
+    fieldShading bool
+    showHidden bool
+    draft bool
+    printValue bool
+    hyphenate bool
+    highlightAuthor Option<String>
+}
+
+struct ViewOptions implements cells.Handle<ViewOptions> {
+    cell cells.Cell<viewOptionsData>
+
+    fn Clone(self) ViewOptions { ViewOptions { cell = self.cell.Clone() } }
+
+    fn Same(self, other ViewOptions) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Markup(self) ViewMarkup { cells.Read(self.cell, fn(data viewOptionsData) ViewMarkup { data.markup }) }
+
+    fn SetMarkup(self, value ViewMarkup) void { self.cell.Edit(fn(&data viewOptionsData) void capture(value) { data.markup = value }) }
+
+    fn FormattingMarks(self) bool { cells.Read(self.cell, fn(data viewOptionsData) bool { data.formattingMarks }) }
+
+    fn SetFormattingMarks(self, value bool) void { self.cell.Edit(fn(&data viewOptionsData) void capture(value) { data.formattingMarks = value }) }
+
+    fn FieldShading(self) bool { cells.Read(self.cell, fn(data viewOptionsData) bool { data.fieldShading }) }
+
+    fn SetFieldShading(self, value bool) void { self.cell.Edit(fn(&data viewOptionsData) void capture(value) { data.fieldShading = value }) }
+
+    fn ShowHidden(self) bool { cells.Read(self.cell, fn(data viewOptionsData) bool { data.showHidden }) }
+
+    fn SetShowHidden(self, value bool) void { self.cell.Edit(fn(&data viewOptionsData) void capture(value) { data.showHidden = value }) }
+
+    fn Draft(self) bool { cells.Read(self.cell, fn(data viewOptionsData) bool { data.draft }) }
+
+    fn SetDraft(self, value bool) void { self.cell.Edit(fn(&data viewOptionsData) void capture(value) { data.draft = value }) }
+
+    fn Print(self) bool { cells.Read(self.cell, fn(data viewOptionsData) bool { data.printValue }) }
+
+    fn SetPrint(self, value bool) void { self.cell.Edit(fn(&data viewOptionsData) void capture(value) { data.printValue = value }) }
+
+    fn Hyphenate(self) bool { cells.Read(self.cell, fn(data viewOptionsData) bool { data.hyphenate }) }
+
+    fn SetHyphenate(self, value bool) void { self.cell.Edit(fn(&data viewOptionsData) void capture(value) { data.hyphenate = value }) }
+
+    fn HighlightAuthor(self) Option<String> { cells.Read(self.cell, fn(data viewOptionsData) Option<String> { cells.CopyOption(data.highlightAuthor) }) }
+
+    fn SetHighlightAuthor(self, value Option<String>) void { self.cell.Edit(fn(&data viewOptionsData) void capture(value) { data.highlightAuthor = cells.CopyOption(value) }) }
+
+    fn Copy(self) ViewOptions {
+        const v = NewViewOptions()
+        v.SetMarkup(self.Markup())
+        v.SetFormattingMarks(self.FormattingMarks())
+        v.SetFieldShading(self.FieldShading())
+        v.SetShowHidden(self.ShowHidden())
+        v.SetDraft(self.Draft())
+        v.SetPrint(self.Print())
+        v.SetHyphenate(self.Hyphenate())
+        v.SetHighlightAuthor(self.HighlightAuthor())
+        return v
+    }
+
+    fn Key(self) String {
+        return format.I32(self.Markup().Value()) + format.I32(1 if self.FormattingMarks() else 0) + format.I32(1 if self.ShowHidden() else 0) + format.I32(1 if self.Print() else 0) + format.I32(1 if self.Hyphenate() else 0)
+    }
+}
+
+fn NoViewOptions() ViewOptions { ViewOptions { cell = cells.NullCell<viewOptionsData>() } }
+
+fn viewOptionsFields() viewOptionsData {
+
+    viewOptionsData {
+        markup = ViewMarkup.All
+        formattingMarks = false
+        fieldShading = true
+        showHidden = false
+        draft = false
+        printValue = false
+        hyphenate = false
+        highlightAuthor = .None
+    }
+}
+
+fn freshViewOptions() ViewOptions {
+
+    ViewOptions { cell = cells.NewCell(viewOptionsFields()) }
+}
+
+fn NewViewOptions() ViewOptions {
+    const made = freshViewOptions()
+    made
+}
+
+struct objRefData {
+    item Inline
+    model i32
+    byteIndex i32
+}
+
+struct ObjRef implements cells.Handle<ObjRef> {
+    cell cells.Cell<objRefData>
+
+    fn Clone(self) ObjRef { ObjRef { cell = self.cell.Clone() } }
+
+    fn Same(self, other ObjRef) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Item(self) Inline { cells.Read(self.cell, fn(data objRefData) Inline { data.item.Clone() }) }
+
+    fn SetItem(self, value Inline) void { self.cell.Edit(fn(&data objRefData) void capture(value) { data.item = value.Clone() }) }
+
+    fn Model(self) i32 { cells.Read(self.cell, fn(data objRefData) i32 { data.model }) }
+
+    fn SetModel(self, value i32) void { self.cell.Edit(fn(&data objRefData) void capture(value) { data.model = value }) }
+
+    fn ByteIndex(self) i32 { cells.Read(self.cell, fn(data objRefData) i32 { data.byteIndex }) }
+
+    fn SetByteIndex(self, value i32) void { self.cell.Edit(fn(&data objRefData) void capture(value) { data.byteIndex = value }) }
+}
+
+fn NoObjRef() ObjRef { ObjRef { cell = cells.NullCell<objRefData>() } }
+
+fn objRefFields() objRefData {
+
+    objRefData {
+        item = NoInline()
+        model = 0
+        byteIndex = 0
+    }
+}
+
+fn freshObjRef() ObjRef {
+
+    ObjRef { cell = cells.NewCell(objRefFields()) }
+}
+
+fn NewObjRef(item Inline, model i32, byteIndex i32) ObjRef {
+    const made = freshObjRef()
+    made.SetItem(item.Clone())
+    made.SetModel(model)
+    made.SetByteIndex(byteIndex)
+    made
+}
+
+struct paraTextData {
+    text String
+    modelToByte cells.List<i32>
+    attrs drawing.TextAttributes
+    objects cells.List<ObjRef>
+    floats cells.List<ObjRef>
+    tabs cells.List<ObjRef>
+    fields cells.List<ObjRef>
+    pageBreaks cells.List<i32>
+    columnBreaks cells.List<i32>
+    maxSize f64
+    firstProps CharProps
+    markProps CharProps
+}
+
+struct ParaText implements cells.Handle<ParaText> {
+    cell cells.Cell<paraTextData>
+
+    fn Clone(self) ParaText { ParaText { cell = self.cell.Clone() } }
+
+    fn Same(self, other ParaText) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Text(self) String { cells.Read(self.cell, fn(data paraTextData) String { strings.Copy(data.text) }) }
+
+    fn SetText(self, value String) void { self.cell.Edit(fn(&data paraTextData) void capture(value) { data.text = strings.Copy(value) }) }
+
+    fn ModelToByte(self) cells.List<i32> { cells.Read(self.cell, fn(data paraTextData) cells.List<i32> { data.modelToByte.Clone() }) }
+
+    fn SetModelToByte(self, value cells.List<i32>) void { self.cell.Edit(fn(&data paraTextData) void capture(value) { data.modelToByte = value.Clone() }) }
+
+    fn Attrs(self) drawing.TextAttributes { cells.Read(self.cell, fn(data paraTextData) drawing.TextAttributes { data.attrs.Clone() }) }
+
+    fn SetAttrs(self, value drawing.TextAttributes) void { self.cell.Edit(fn(&data paraTextData) void capture(value) { data.attrs = value.Clone() }) }
+
+    fn Objects(self) cells.List<ObjRef> { cells.Read(self.cell, fn(data paraTextData) cells.List<ObjRef> { data.objects.Clone() }) }
+
+    fn SetObjects(self, value cells.List<ObjRef>) void { self.cell.Edit(fn(&data paraTextData) void capture(value) { data.objects = value.Clone() }) }
+
+    fn Floats(self) cells.List<ObjRef> { cells.Read(self.cell, fn(data paraTextData) cells.List<ObjRef> { data.floats.Clone() }) }
+
+    fn SetFloats(self, value cells.List<ObjRef>) void { self.cell.Edit(fn(&data paraTextData) void capture(value) { data.floats = value.Clone() }) }
+
+    fn Tabs(self) cells.List<ObjRef> { cells.Read(self.cell, fn(data paraTextData) cells.List<ObjRef> { data.tabs.Clone() }) }
+
+    fn SetTabs(self, value cells.List<ObjRef>) void { self.cell.Edit(fn(&data paraTextData) void capture(value) { data.tabs = value.Clone() }) }
+
+    fn Fields(self) cells.List<ObjRef> { cells.Read(self.cell, fn(data paraTextData) cells.List<ObjRef> { data.fields.Clone() }) }
+
+    fn SetFields(self, value cells.List<ObjRef>) void { self.cell.Edit(fn(&data paraTextData) void capture(value) { data.fields = value.Clone() }) }
+
+    fn PageBreaks(self) cells.List<i32> { cells.Read(self.cell, fn(data paraTextData) cells.List<i32> { data.pageBreaks.Clone() }) }
+
+    fn SetPageBreaks(self, value cells.List<i32>) void { self.cell.Edit(fn(&data paraTextData) void capture(value) { data.pageBreaks = value.Clone() }) }
+
+    fn ColumnBreaks(self) cells.List<i32> { cells.Read(self.cell, fn(data paraTextData) cells.List<i32> { data.columnBreaks.Clone() }) }
+
+    fn SetColumnBreaks(self, value cells.List<i32>) void { self.cell.Edit(fn(&data paraTextData) void capture(value) { data.columnBreaks = value.Clone() }) }
+
+    fn MaxSize(self) f64 { cells.Read(self.cell, fn(data paraTextData) f64 { data.maxSize }) }
+
+    fn SetMaxSize(self, value f64) void { self.cell.Edit(fn(&data paraTextData) void capture(value) { data.maxSize = value }) }
+
+    fn FirstProps(self) CharProps { cells.Read(self.cell, fn(data paraTextData) CharProps { data.firstProps.Clone() }) }
+
+    fn SetFirstProps(self, value CharProps) void { self.cell.Edit(fn(&data paraTextData) void capture(value) { data.firstProps = value.Clone() }) }
+
+    fn MarkProps(self) CharProps { cells.Read(self.cell, fn(data paraTextData) CharProps { data.markProps.Clone() }) }
+
+    fn SetMarkProps(self, value CharProps) void { self.cell.Edit(fn(&data paraTextData) void capture(value) { data.markProps = value.Clone() }) }
+
+    fn ByteToModel(self, b i32) i32 {
+        var lo = 0
+        var hi = self.ModelToByte().Size() - 1
+        if hi < 0 return 0
+        while lo < hi {
+            const mid = (lo + hi + 1) / 2
+            if self.ModelToByte().At(mid) <= b {
+                lo = mid
+            } else {
+                hi = mid - 1
+            }
+        }
+        return lo
+    }
+
+    fn ToByte(self, model i32) i32 {
+        if self.ModelToByte().Size() == 0 return 0
+        return self.ModelToByte().At(numeric.ClampInt(model, 0, self.ModelToByte().Size() - 1))
+    }
+}
+
+fn NoParaText() ParaText { ParaText { cell = cells.NullCell<paraTextData>() } }
+
+fn paraTextFields() paraTextData {
+
+    paraTextData {
+        text = ""
+        modelToByte = cells.Ints()
+        attrs = drawing.NewTextAttributes()
+        objects = cells.Handles<ObjRef>()
+        floats = cells.Handles<ObjRef>()
+        tabs = cells.Handles<ObjRef>()
+        fields = cells.Handles<ObjRef>()
+        pageBreaks = cells.Ints()
+        columnBreaks = cells.Ints()
+        maxSize = 0.0
+        firstProps = NoCharProps()
+        markProps = NoCharProps()
+    }
+}
+
+fn freshParaText() ParaText {
+
+    ParaText { cell = cells.NewCell(paraTextFields()) }
+}
+
+fn NewParaText() ParaText {
+    const made = freshParaText()
+    made
+}
+
+struct paletteData {
+    made bool
+}
+
+struct Palette implements cells.Handle<Palette> {
+    cell cells.Cell<paletteData>
+
+    fn Clone(self) Palette { Palette { cell = self.cell.Clone() } }
+
+    fn Same(self, other Palette) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoPalette() Palette { Palette { cell = cells.NullCell<paletteData>() } }
+
+fn paletteFields() paletteData {
+
+    paletteData {
+        made = true
+    }
+}
+
+fn freshPalette() Palette {
+
+    Palette { cell = cells.NewCell(paletteFields()) }
+}
+
+fn NewPalette() Palette {
+    const made = freshPalette()
+    made
+}
+
+fn PaletteAuthorColor(author String) String {
+    const colors = cells.TextsOf(["#b5082e", "#2e5aac", "#1f7a3a", "#8a3fb0", "#b35c00", "#00808a", "#a0306e", "#5a6a00"])
+    const h = values.Hash(author)
+    return colors.At(values.IntOfU32(h % values.UintOfI32(colors.Size())))
+}
+
+fn PaletteRgb(hex Option<String>, &r u16, &g u16, &b u16) void {
+    r = 0
+    g = 0
+    b = 0
+    if hex.IsNone() || cells.Length(cells.OrEmpty(hex)) < 7 return
+    r = values.UshortOfI64(values.ParseLong("0x" + cells.Substring(cells.OrEmpty(hex), 1, 2), 16) * 257)
+    g = values.UshortOfI64(values.ParseLong("0x" + cells.Substring(cells.OrEmpty(hex), 3, 2), 16) * 257)
+    b = values.UshortOfI64(values.ParseLong("0x" + cells.Substring(cells.OrEmpty(hex), 5, 2), 16) * 257)
+}
+
+fn PaletteRgbd(hex Option<String>, &r f64, &g f64, &b f64) void {
+    var ri u16 = 0
+    var gi u16 = 0
+    var bi u16 = 0
+    PaletteRgb(hex, &ri, &gi, &bi)
+    r = f64.From(ri) / 65535.0
+    g = f64.From(gi) / 65535.0
+    b = f64.From(bi) / 65535.0
+}
+
+struct textBuilderData {
+    doc Document
+    opts ViewOptions
+    fieldText FieldText
+    noteMark NoteMark
+    hyphenator Hyphenator
+    overlay CharProps
+}
+
+struct TextBuilder implements cells.Handle<TextBuilder> {
+    cell cells.Cell<textBuilderData>
+
+    fn Clone(self) TextBuilder { TextBuilder { cell = self.cell.Clone() } }
+
+    fn Same(self, other TextBuilder) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Doc(self) Document { cells.Read(self.cell, fn(data textBuilderData) Document { data.doc.Clone() }) }
+
+    fn SetDoc(self, value Document) void { self.cell.Edit(fn(&data textBuilderData) void capture(value) { data.doc = value.Clone() }) }
+
+    fn Opts(self) ViewOptions { cells.Read(self.cell, fn(data textBuilderData) ViewOptions { data.opts.Clone() }) }
+
+    fn SetOpts(self, value ViewOptions) void { self.cell.Edit(fn(&data textBuilderData) void capture(value) { data.opts = value.Clone() }) }
+
+    fn FieldText(self) FieldText { cells.Read(self.cell, fn(data textBuilderData) FieldText { data.fieldText.Clone() }) }
+
+    fn SetFieldText(self, value FieldText) void { self.cell.Edit(fn(&data textBuilderData) void capture(value) { data.fieldText = value.Clone() }) }
+
+    fn NoteMark(self) NoteMark { cells.Read(self.cell, fn(data textBuilderData) NoteMark { data.noteMark.Clone() }) }
+
+    fn SetNoteMark(self, value NoteMark) void { self.cell.Edit(fn(&data textBuilderData) void capture(value) { data.noteMark = value.Clone() }) }
+
+    fn Hyphenator(self) Hyphenator { cells.Read(self.cell, fn(data textBuilderData) Hyphenator { data.hyphenator.Clone() }) }
+
+    fn SetHyphenator(self, value Hyphenator) void { self.cell.Edit(fn(&data textBuilderData) void capture(value) { data.hyphenator = value.Clone() }) }
+
+    fn Overlay(self) CharProps { cells.Read(self.cell, fn(data textBuilderData) CharProps { data.overlay.Clone() }) }
+
+    fn SetOverlay(self, value CharProps) void { self.cell.Edit(fn(&data textBuilderData) void capture(value) { data.overlay = value.Clone() }) }
+
+    fn StyleRange(self, l drawing.TextAttributes, c CharProps, item Inline, s i32, e i32) void {
+        if e <= s return
+        TextBuilderAdd(l, drawing.FontAttribute(TextBuilderFontFor(c)), s, e)
+        var u = c.Underline()
+        var strike = c.Strike().On() || c.Dstrike().On()
+        var color = c.Color()
+        if !c.Link().IsNone() && c.Style().IsNone() && color.IsNone() {
+            color = .Some("#0563c1")
+            if u == Underline.Inherit || u == Underline.None {
+                u = Underline.Single
+            }
+        }
+        if !item.IsNull() && !item.Rev().IsNull() && self.Opts().Markup() != ViewMarkup.Final && self.Opts().Markup() != ViewMarkup.Original {
+            const rc = PaletteAuthorColor(item.Rev().Author())
+            if self.Opts().Markup() == ViewMarkup.All {
+                color = .Some(strings.Copy(rc))
+                if item.Rev().Kind() == RevKind.Insert {
+                    u = Underline.Single
+                } else {
+                    strike = true
+                }
+            }
+        }
+        if u == Underline.Single || u == Underline.Words || u == Underline.Dotted || u == Underline.Dashed {
+            TextBuilderAdd(l, drawing.UnderlineAttribute("single"), s, e)
+        }
+        if u == Underline.Double {
+            TextBuilderAdd(l, drawing.UnderlineAttribute("double"), s, e)
+        }
+        if u == Underline.Wavy {
+            TextBuilderAdd(l, drawing.UnderlineAttribute("error"), s, e)
+        }
+        if u == Underline.Thick {
+            TextBuilderAdd(l, drawing.UnderlineAttribute("single"), s, e)
+            TextBuilderAdd(l, drawing.UnderlineAttribute("double"), s, e)
+        }
+        if strike {
+            TextBuilderAdd(l, drawing.StrikeAttribute(true), s, e)
+        }
+        if !color.IsNone() {
+            var r u16 = 0
+            var g u16 = 0
+            var b u16 = 0
+            PaletteRgb(color, &r, &g, &b)
+            TextBuilderAdd(l, drawing.ForegroundAttribute(u32.From(r), u32.From(g), u32.From(b)), s, e)
+        }
+        const bg = c.Highlight() if !c.Highlight().IsNone() && !cells.IsText(c.Highlight(), "none") else c.Shading()
+        if !bg.IsNone() {
+            var r u16 = 0
+            var g u16 = 0
+            var b u16 = 0
+            PaletteRgb(bg, &r, &g, &b)
+            TextBuilderAdd(l, drawing.BackgroundAttribute(u32.From(r), u32.From(g), u32.From(b)), s, e)
+        }
+        if c.Valign() == VAlign.Super {
+            TextBuilderAdd(l, drawing.AttributeOf(.BaselineShift(1)), s, e)
+            TextBuilderAdd(l, drawing.AttributeOf(.FontScale("superscript")), s, e)
+        } else {
+            if c.Valign() == VAlign.Sub {
+                TextBuilderAdd(l, drawing.AttributeOf(.BaselineShift(2)), s, e)
+                TextBuilderAdd(l, drawing.AttributeOf(.FontScale("subscript")), s, e)
+            }
+        }
+        if !numeric.IsNaN(c.Position()) && c.Position() != 0.0 {
+            TextBuilderAdd(l, drawing.RiseAttribute(values.IntOfF64(c.Position() * f64.From(1024))), s, e)
+        }
+        if !numeric.IsNaN(c.Spacing()) && c.Spacing() != 0.0 {
+            TextBuilderAdd(l, drawing.LetterSpacingAttribute(values.IntOfF64(c.Spacing() * f64.From(1024))), s, e)
+        }
+        if c.Caps() == Caps.Small {
+            TextBuilderAdd(l, drawing.AttributeOf(.Variant("small-caps")), s, e)
+        } else {
+            if c.Caps() == Caps.All {
+                TextBuilderAdd(l, typeset.TransformAttribute("uppercase"), s, e)
+            }
+        }
+        if !c.Lang().IsNone() {
+            TextBuilderAdd(l, drawing.LanguageAttribute(cells.OrEmpty(c.Lang())), s, e)
+        }
+        if c.Hidden().On() && self.Opts().ShowHidden() {
+            TextBuilderAdd(l, drawing.UnderlineAttribute("error"), s, e)
+        }
+    }
+
+    fn Visible(self, i Inline, resolved CharProps) bool {
+        if resolved.Hidden().On() && !self.Opts().ShowHidden() return false
+        if !i.Rev().IsNull() {
+            if self.Opts().Markup() == ViewMarkup.Final || self.Opts().Markup() == ViewMarkup.Simple return i.Rev().Kind() != RevKind.Delete
+            if self.Opts().Markup() == ViewMarkup.Original return i.Rev().Kind() != RevKind.Insert
+        }
+        return true
+    }
+
+    fn Build(self, p Paragraph) ParaText {
+        const pt = NewParaText()
+        const sb = cells.NewWriter()
+        const map = values.IntsFilled(p.Length() + 1, 0)
+        var model = 0
+        pt.SetMarkProps(self.Doc().Styles().ResolveChar(p, p.MarkProps()))
+        pt.SetFirstProps(pt.MarkProps())
+        var firstSet = false
+        for item in p.Inlines().Items() {
+            const c = self.Doc().Styles().ResolveChar(p, item.Props())
+            if !self.Overlay().IsNull() {
+                if !self.Overlay().Color().IsNone() && item.Props().Color().IsNone() {
+                    c.SetColor(self.Overlay().Color())
+                }
+                if self.Overlay().Bold() != Tri.Inherit && item.Props().Bold() == Tri.Inherit {
+                    c.SetBold(self.Overlay().Bold())
+                }
+                if self.Overlay().Italic() != Tri.Inherit && item.Props().Italic() == Tri.Inherit {
+                    c.SetItalic(self.Overlay().Italic())
+                }
+            }
+            if item.Length() > 0 && !firstSet {
+                pt.SetFirstProps(c.Clone())
+                firstSet = true
+            }
+            const sz = c.Size() if c.Size() > 0.0 else 11.0
+            const vis = self.Visible(item, c)
+            const start = sb.Len()
+            if item.IsTextRun() {
+                const tr = item.AsTextRun()
+                var hy = cells.NullSet<i32>()
+                if vis && !self.Hyphenator().IsNull() && self.Opts().Hyphenate() {
+                    hy = self.Hyphenator().Points(tr.Text(), cells.Or(c.Lang(), self.Doc().Lang()))
+                }
+                var ch u32 = 0
+                var i = 0
+                var ci = 0
+                while cells.NextChar(tr.Text(), &i, &ch) {
+                    if vis && !hy.IsNull() && hy.Has(ci) {
+                        sb.AppendChar(0xAD)
+                    }
+                    const before = model
+                    model += 1
+                    map.Set(before, sb.Len())
+                    ci += 1
+                    if !vis continue
+                    if ch == 9 {
+                        pt.Tabs().Add(NewObjRef(item, model - 1, sb.Len()))
+                        sb.AppendChar(9)
+                    } else {
+                        if ch == 10 || ch == 13 {
+                            sb.AppendChar(0x2028)
+                        } else {
+                            sb.AppendChar(ch)
+                        }
+                    }
+                }
+                if vis {
+                    self.StyleRange(pt.Attrs(), c, item, start, sb.Len())
+                }
+                if vis && sz > pt.MaxSize() {
+                    pt.SetMaxSize(sz)
+                }
+                continue
+            }
+            map.Set(model, sb.Len())
+            if item.Length() > 0 {
+                model += 1
+            }
+            if !vis continue
+            if item.IsTab() {
+                pt.Tabs().Add(NewObjRef(item, model - 1, sb.Len()))
+                sb.AppendChar(9)
+                self.StyleRange(pt.Attrs(), c, item, start, sb.Len())
+            } else {
+                if item.IsBreak() {
+                    const b = item.AsBreak()
+                    sb.AppendChar(0x2028)
+                    if b.Kind() == BreakKind.Page {
+                        pt.PageBreaks().Add(sb.Len())
+                    } else {
+                        if b.Kind() == BreakKind.Column {
+                            pt.ColumnBreaks().Add(sb.Len())
+                        }
+                    }
+                } else {
+                    if item.IsFieldRun() {
+                        const f = item.AsFieldRun()
+                        var t = self.FieldText().Call(f)
+                        if t == "" {
+                            t = "​"
+                        }
+                        pt.Fields().Add(NewObjRef(item, model - 1, start))
+                        sb.Append(values.Replaced(values.Replaced(t, "\n", " "), "\r", " "))
+                        self.StyleRange(pt.Attrs(), c, item, start, sb.Len())
+                        if self.Opts().FieldShading() && !self.Opts().Print() {
+                            TextBuilderAdd(pt.Attrs(), drawing.BackgroundAttribute(0xd9d9, 0xd9d9, 0xd9d9), start, sb.Len())
+                        }
+                    } else {
+                        if item.IsNoteRef() {
+                            const r = item.AsNoteRef()
+                            sb.Append(self.NoteMark().Call(r))
+                            const nc = c.Copy()
+                            if nc.Valign() == VAlign.Inherit || nc.Valign() == VAlign.Baseline {
+                                nc.SetValign(VAlign.Super)
+                            }
+                            self.StyleRange(pt.Attrs(), nc, item, start, sb.Len())
+                        } else {
+                            if item.IsFormField() {
+                                const ff = item.AsFormField()
+                                sb.Append(ff.DisplayText())
+                                self.StyleRange(pt.Attrs(), c, item, start, sb.Len())
+                                if !self.Opts().Print() {
+                                    TextBuilderAdd(pt.Attrs(), drawing.BackgroundAttribute(0xe6e6, 0xe6e6, 0xe6e6), start, sb.Len())
+                                }
+                                pt.Fields().Add(NewObjRef(item, model - 1, start))
+                            } else {
+                                if item.IsMark() {
+                                    continue
+                                } else {
+                                    var w = 0.0
+                                    var asc = 0.0
+                                    var desc = 0.0
+                                    var floating = false
+                                    TextBuilderObjectMetrics(item, &w, &asc, &desc, &floating)
+                                    sb.AppendChar(0xFFFC)
+                                    var ink = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+                                    ink.X = 0
+                                    ink.Y = values.IntOfF64(-asc * f64.From(1024))
+                                    ink.Width = values.IntOfF64(w * f64.From(1024))
+                                    ink.Height = values.IntOfF64((asc + desc) * f64.From(1024))
+                                    const logical = ink
+                                    TextBuilderAdd(pt.Attrs(), typeset.ShapeAttribute(ink, logical), start, sb.Len())
+                                    const o = NewObjRef(item, model - 1, start)
+                                    if floating {
+                                        pt.Floats().Add(o.Clone())
+                                    } else {
+                                        pt.Objects().Add(o.Clone())
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        map.Set(model, sb.Len())
+        while model < map.Size() - 1 {
+            model += 1
+            map.Set(model, sb.Len())
+        }
+        pt.SetText(sb.Text())
+        pt.SetModelToByte(map.Copy())
+        if pt.MaxSize() <= 0.0 {
+            pt.SetMaxSize(pt.MarkProps().Size() if pt.MarkProps().Size() > 0.0 else 11.0)
+        }
+        if sb.Len() == 0 {
+            pt.SetAttrs(drawing.NewTextAttributes())
+        }
+        return pt
+    }
+}
+
+fn NoTextBuilder() TextBuilder { TextBuilder { cell = cells.NullCell<textBuilderData>() } }
+
+fn textBuilderFields() textBuilderData {
+
+    textBuilderData {
+        doc = NoDocument()
+        opts = NoViewOptions()
+        fieldText = NoFieldText()
+        noteMark = NoNoteMark()
+        hyphenator = NoHyphenator()
+        overlay = NoCharProps()
+    }
+}
+
+fn freshTextBuilder() TextBuilder {
+
+    TextBuilder { cell = cells.NewCell(textBuilderFields()) }
+}
+
+fn NewTextBuilder(doc Document, opts ViewOptions, fieldText FieldText, noteMark NoteMark) TextBuilder {
+    const made = freshTextBuilder()
+    made.SetDoc(doc.Clone())
+    made.SetOpts(opts.Clone())
+    made.SetFieldText(fieldText.Clone())
+    made.SetNoteMark(noteMark.Clone())
+    made
+}
+
+fn TextBuilderFontFor(c CharProps) drawing.FontSpec {
+    const fd = drawing.NewFontSpec()
+    fd.SetFamily(cells.Or(c.Font(), "Liberation Serif"))
+    fd.SetSize(values.IntOfF64(numeric.Round((c.Size() if c.Size() > 0.0 else 11.0) * f64.From(1024))))
+    if c.Bold().On() {
+        fd.SetWeight(sit.FontWeight.Bold)
+    }
+    if c.Italic().On() {
+        fd.SetStyle(sit.FontStyle.Italic)
+    }
+    return fd
+}
+
+fn TextBuilderAdd(list drawing.TextAttributes, a drawing.Attribute, s i32, e i32) void {
+    var a2 = a.Clone()
+    a2.SetStart(values.UintOfI32(s))
+    a2.SetEnd(values.UintOfI32(e))
+    list.Insert(a2)
+}
+
+fn TextBuilderObjectMetrics(item Inline, &w f64, &asc f64, &desc f64, &floating bool) void {
+    w = 0.0
+    asc = 0.0
+    desc = 0.0
+    floating = false
+    const f = item.AsFloatingInline()
+    if !f.IsNull() {
+        if f.Floating() {
+            floating = true
+            return
+        }
+        w = f.Width()
+        asc = f.Height()
+        desc = 0.0
+        return
+    }
+    const e = item.AsEquationRun()
+    if !e.IsNull() {
+        if e.Width() > 0.0 {
+            w = e.Width()
+            asc = e.Ascent()
+            desc = e.Descent()
+        } else {
+            w = numeric.Max(12.0, f64.From(cells.CharCount(e.LinearText())) * 6.5)
+            asc = 10.0
+            desc = 4.0
+        }
+        return
+    }
+    const o = item.AsOpaqueRun()
+    if !o.IsNull() {
+        w = o.Width()
+        asc = o.Height()
+        return
+    }
+}

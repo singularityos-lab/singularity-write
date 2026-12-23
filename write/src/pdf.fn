@@ -1,0 +1,194 @@
+package write
+
+import sinty.cells
+import sinty.drawing
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct pdfExportData {
+    doc Document
+    opts ViewOptions
+    filename String
+}
+
+struct PdfExport implements cells.Handle<PdfExport> {
+    cell cells.Cell<pdfExportData>
+
+    fn Clone(self) PdfExport { PdfExport { cell = self.cell.Clone() } }
+
+    fn Same(self, other PdfExport) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Doc(self) Document { cells.Read(self.cell, fn(data pdfExportData) Document { data.doc.Clone() }) }
+
+    fn SetDoc(self, value Document) void { self.cell.Edit(fn(&data pdfExportData) void capture(value) { data.doc = value.Clone() }) }
+
+    fn Opts(self) ViewOptions { cells.Read(self.cell, fn(data pdfExportData) ViewOptions { data.opts.Clone() }) }
+
+    fn SetOpts(self, value ViewOptions) void { self.cell.Edit(fn(&data pdfExportData) void capture(value) { data.opts = value.Clone() }) }
+
+    fn Filename(self) String { cells.Read(self.cell, fn(data pdfExportData) String { strings.Copy(data.filename) }) }
+
+    fn SetFilename(self, value String) void { self.cell.Edit(fn(&data pdfExportData) void capture(value) { data.filename = strings.Copy(value) }) }
+
+    fn Layout(self, &engine LayoutEngine) DocLayout {
+        engine = NewLayoutEngine(self.Doc(), self.Opts())
+        engine.SetFilename(self.Filename())
+        return engine.Run()
+    }
+
+    fn WriteFile(self, path String) Result<bool, values.Fault> {
+        var engine = NoLayoutEngine()
+        const lay = self.Layout(&engine)
+        if lay.Pages().Size() == 0 {
+            return .Err(values.NewFault("Write.FormatError.INVALID", i18n.TrIn("singularity-write", "The document has no pages.")))
+        }
+        const first = lay.Pages().At(0)
+        const surface = drawing.NewPdfPicture(path, first.Width(), first.Height())
+        self.Render(surface, lay, engine)
+        surface.Surface().Finish()
+        if surface.Surface().Status() != 0 {
+            return .Err(values.NewFault("GLib.IOError.FAILED", i18n.TrIn("singularity-write", "Can't write the PDF file.")))
+        }
+        .Ok(true)
+    }
+
+    fn Render(self, surface drawing.Picture, lay DocLayout, engine LayoutEngine) void {
+        const m = self.Doc().Meta()
+        if m.Title() != "" {
+            surface.Surface().SetMetadata(sit.PdfMetadata.Title, m.Title())
+        }
+        if m.Author() != "" {
+            surface.Surface().SetMetadata(sit.PdfMetadata.Author, m.Author())
+        }
+        if m.Subject() != "" {
+            surface.Surface().SetMetadata(sit.PdfMetadata.Subject, m.Subject())
+        }
+        if m.Keywords() != "" {
+            surface.Surface().SetMetadata(sit.PdfMetadata.Keywords, m.Keywords())
+        }
+        surface.Surface().SetMetadata(sit.PdfMetadata.Creator, "Singularity Write")
+        surface.Surface().SetMetadata(sit.PdfMetadata.CreateDate, platform.DateTimeNowLocal().Format("%Y-%m-%dT%H:%M:%S%:z"))
+        const cr = surface.Canvas()
+        const renderer = NewRenderer(self.Doc(), self.Opts(), engine.Context())
+        renderer.SetTagged(true)
+        const parents = values.IntsFilled(10, 0)
+        for i in range(0, 10, 1) {
+            parents.Set(i, 0)
+        }
+        var i = 0
+        while i < lay.Pages().Size() {
+            const p = lay.Pages().At(i)
+            surface.Surface().SetSize(p.Width(), p.Height())
+            cr.TagBegin("Document", "")
+            self.DrawTagged(cr, renderer, p)
+            cr.TagEnd("Document")
+            for lb in p.Lines().Items() {
+                if lb.Region() != Region.Body || !lb.First() continue
+                const level = self.Doc().Styles().OutlineLevel(lb.Para())
+                if level < 0 || level > 8 || !strings.StartsWith(lb.Para().Style(), "Heading") continue
+                const title = cells.Strip(lb.Para().PlainText(false))
+                if title == "" continue
+                const parent = parents.At(level - 1) if level > 0 else 0
+                const id = surface.Surface().AddOutline(parent, title, "page=" + format.I32(i + 1) + " pos=[" + XNum(lb.X()) + " " + XNum(lb.Top()) + "]", 0)
+                parents.Set(level, id)
+                for k in range(level + 1, 10, 1) {
+                    parents.Set(k, id)
+                }
+            }
+            self.AddLinks(cr, p)
+            cr.ShowPage()
+            i += 1
+        }
+    }
+
+    fn DrawTagged(self, cr sit.Canvas, r Renderer, p PageBox) void {
+        cr.Save()
+        cr.SetSourceRgb(1.0, 1.0, 1.0)
+        r.DrawPage(cr, p)
+        cr.Restore()
+    }
+
+    fn AddLinks(self, cr sit.Canvas, p PageBox) void {
+        for lb in p.Lines().Items() {
+            var off = 0
+            for item in lb.Para().Inlines().Items() {
+                const len = item.Length()
+                const link = item.Props().Link()
+                if !link.IsNone() && !cells.IsText(link, "") && len > 0 {
+                    const b0 = lb.Pl().Text().ToByte(off)
+                    const b1 = lb.Pl().Text().ToByte(off + len)
+                    if b1 > lb.Info().StartByte() && b0 < lb.Info().EndByte() {
+                        const x0 = lb.CaretX(numeric.MaxInt(b0, lb.Info().StartByte()))
+                        const x1 = lb.CaretX(numeric.MinInt(b1, lb.Info().EndByte()))
+                        var attrs Option<String> = .None
+                        if strings.StartsWith(cells.OrEmpty(link), "#") {
+                            attrs = .Some("dest='" + values.Replaced(cells.Substring(cells.OrEmpty(link), 1, -1), "'", "") + "' rect=[" + XNum(x0) + " " + XNum(lb.Top()) + " " + XNum(x1 - x0) + " " + XNum(lb.Height()) + "]")
+                        } else {
+                            attrs = .Some("uri='" + values.Replaced(cells.OrEmpty(link), "'", "%27") + "' rect=[" + XNum(x0) + " " + XNum(lb.Top()) + " " + XNum(x1 - x0) + " " + XNum(lb.Height()) + "]")
+                        }
+                        cr.TagBegin("Link", cells.OrEmpty(attrs))
+                        cr.TagEnd("Link")
+                    }
+                }
+                if item.IsMark() && item.AsMark().Kind() == MarkKind.BookmarkStart && lb.First() {
+                    cr.TagBegin("cairo.dest", "name='" + values.Replaced(item.AsMark().Name(), "'", "") + "' x=" + XNum(lb.X()) + " y=" + XNum(lb.Top()))
+                    cr.TagEnd("cairo.dest")
+                }
+                off += len
+            }
+        }
+    }
+}
+
+fn NoPdfExport() PdfExport { PdfExport { cell = cells.NullCell<pdfExportData>() } }
+
+fn pdfExportFields() pdfExportData {
+
+    pdfExportData {
+        doc = NoDocument()
+        opts = NoViewOptions()
+        filename = ""
+    }
+}
+
+fn freshPdfExport() PdfExport {
+
+    PdfExport { cell = cells.NewCell(pdfExportFields()) }
+}
+
+fn NewPdfExport(doc Document) PdfExport {
+    const made = freshPdfExport()
+    made.SetDoc(doc.Clone())
+    made.SetOpts(NewViewOptions())
+    made.Opts().SetPrint(true)
+    made.Opts().SetMarkup(ViewMarkup.Final)
+    made.Opts().SetFieldShading(false)
+    made.Opts().SetHyphenate(doc.Hyphenate())
+    made
+}
+
+fn PdfExportRenderPng(doc Document, pageIndex i32, path String, scale f64) Result<bool, values.Fault> {
+    const opts = NewViewOptions()
+    opts.SetPrint(true)
+    const engine = NewLayoutEngine(doc, opts)
+    const lay = engine.Run()
+    if pageIndex >= lay.Pages().Size() {
+        return .Err(values.NewFault("GLib.IOError.FAILED", "no such page"))
+    }
+    const p = lay.Pages().At(pageIndex)
+    const surface = drawing.NewPicture(values.IntOfF64(p.Width() * scale), values.IntOfF64(p.Height() * scale))
+    const cr = surface.Canvas()
+    cr.Scale(scale, scale)
+    NewRenderer(doc, opts, engine.Context()).DrawPage(cr, p)
+    discard drawing.StatusOf(surface.WritePng(path))
+    .Ok(true)
+}

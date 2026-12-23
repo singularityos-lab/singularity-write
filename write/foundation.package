@@ -1,0 +1,35 @@
+format foundation.package/v1
+name write
+version 0.1.0
+language 1
+fcs strict
+target linux
+source src
+test_source tests
+native_source native/templates.c target linux
+foreign c write-native 0.1.0 path native abi c/v1
+dependency sinty.cells 0.1.0 path ../../libsinty-own/repo/cells
+dependency sinty.values 0.1.0 path ../../libsinty-own/repo/values
+dependency sinty.equations 0.1.0 path ../../libsinty-own/repo/equations
+dependency sinty.numeric 0.1.4 path ../../libsinty-own/repo/numeric
+dependency sinty.i18n 0.1.6 path ../../libsinty-own/repo/i18n
+dependency sinty.xml 0.1.0 path ../../libsinty-own/repo/xml
+dependency sinty.xmldoc 0.1.0 path ../../libsinty-own/repo/xmldoc
+dependency sinty.drawing 0.1.0 path ../../libsinty-own/repo/drawing
+dependency sinty.typeset 0.1.0 path ../../libsinty-own/repo/typeset
+dependency sinty.platform 0.1.0 path ../../libsinty-own/repo/platform
+dependency sinty.jsondoc 0.1.0 path ../../libsinty-own/repo/jsondoc
+dependency sinty.sqlite 0.1.0 path ../../libsinty-own/repo/sqlite
+dependency sinty.mathobjects 0.1.0 path ../../libsinty-own/repo/mathobjects
+dependency sinty.fibers 0.1.0 path ../../libsinty-own/repo/fibers
+dependency sinty.streams 0.1.0 path ../../libsinty-own/repo/streams
+dependency sinty.appcore 0.1.0 path ../../libsinty-own/repo/appcore
+dependency sinty.collab 0.1.0 path ../../libsinty-own/repo/collab
+dependency sinty.printing 0.1.0 path ../../libsinty-own/repo/printing
+dependency sinty.services 0.1.23 path ../../libsinty-own/repo/services
+dependency sinty 0.1.62 path ../../libsinty-own/repo/sinty
+dependency sit 1.0.0 path ../../libsinty-own/sit/foundation/sit
+dependency sit.gio 1.0.0 path ../../libsinty-own/sit/foundation/gio
+dependency sinty.collections ^0.1.1 registry foundation
+dependency sit.glib ^0.1.0 registry foundation
+dependency texts ^0.1.15 registry foundation

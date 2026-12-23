@@ -1,0 +1,821 @@
+package write
+
+import sinty.cells
+import sinty.jsondoc
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import std.format
+import std.text as strings
+
+struct livePacketData {
+    peer String
+    who String
+    order cells.List<u32>
+    dirty cells.List<u32>
+    blocks cells.Map<u32, String>
+    from cells.Map<u32, String>
+    design String
+}
+
+struct LivePacket implements cells.Handle<LivePacket> {
+    cell cells.Cell<livePacketData>
+
+    fn Clone(self) LivePacket { LivePacket { cell = self.cell.Clone() } }
+
+    fn Same(self, other LivePacket) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Peer(self) String { cells.Read(self.cell, fn(data livePacketData) String { strings.Copy(data.peer) }) }
+
+    fn SetPeer(self, value String) void { self.cell.Edit(fn(&data livePacketData) void capture(value) { data.peer = strings.Copy(value) }) }
+
+    fn Who(self) String { cells.Read(self.cell, fn(data livePacketData) String { strings.Copy(data.who) }) }
+
+    fn SetWho(self, value String) void { self.cell.Edit(fn(&data livePacketData) void capture(value) { data.who = strings.Copy(value) }) }
+
+    fn Order(self) cells.List<u32> { cells.Read(self.cell, fn(data livePacketData) cells.List<u32> { data.order.Clone() }) }
+
+    fn SetOrder(self, value cells.List<u32>) void { self.cell.Edit(fn(&data livePacketData) void capture(value) { data.order = value.Clone() }) }
+
+    fn Dirty(self) cells.List<u32> { cells.Read(self.cell, fn(data livePacketData) cells.List<u32> { data.dirty.Clone() }) }
+
+    fn SetDirty(self, value cells.List<u32>) void { self.cell.Edit(fn(&data livePacketData) void capture(value) { data.dirty = value.Clone() }) }
+
+    fn Blocks(self) cells.Map<u32, String> { cells.Read(self.cell, fn(data livePacketData) cells.Map<u32, String> { data.blocks.Clone() }) }
+
+    fn SetBlocks(self, value cells.Map<u32, String>) void { self.cell.Edit(fn(&data livePacketData) void capture(value) { data.blocks = value.Clone() }) }
+
+    fn From(self) cells.Map<u32, String> { cells.Read(self.cell, fn(data livePacketData) cells.Map<u32, String> { data.from.Clone() }) }
+
+    fn SetFrom(self, value cells.Map<u32, String>) void { self.cell.Edit(fn(&data livePacketData) void capture(value) { data.from = value.Clone() }) }
+
+    fn Design(self) String { cells.Read(self.cell, fn(data livePacketData) String { strings.Copy(data.design) }) }
+
+    fn SetDesign(self, value String) void { self.cell.Edit(fn(&data livePacketData) void capture(value) { data.design = strings.Copy(value) }) }
+
+    fn Empty(self) bool {
+        return self.Dirty().Size() == 0 && self.Design() == ""
+    }
+
+    fn ToJson(self) jsondoc.Object {
+        const o = jsondoc.NewObject()
+        o.SetStringMember("t", "ops")
+        o.SetStringMember("peer", self.Peer())
+        o.SetStringMember("who", self.Who())
+        const ord = jsondoc.NewArray()
+        for u in self.Order().Items() {
+            ord.AddIntElement(i64.From(u))
+        }
+        o.SetArrayMember("order", ord)
+        const dr = jsondoc.NewArray()
+        for u2 in self.Dirty().Items() {
+            dr.AddIntElement(i64.From(u2))
+        }
+        o.SetArrayMember("dirty", dr)
+        const bl = jsondoc.NewObject()
+        const table = self.Blocks()
+        for key in table.Keys().Items() {
+            const entry = table.At(key)
+            bl.SetStringMember(format.U32(key), entry)
+        }
+        o.SetObjectMember("blocks", bl)
+        const fr = jsondoc.NewObject()
+        const table2 = self.From()
+        for key2 in table2.Keys().Items() {
+            const entry2 = table2.At(key2)
+            fr.SetStringMember(format.U32(key2), entry2)
+        }
+        o.SetObjectMember("from", fr)
+        if self.Design() != "" {
+            o.SetStringMember("design", self.Design())
+        }
+        return o
+    }
+}
+
+fn NoLivePacket() LivePacket { LivePacket { cell = cells.NullCell<livePacketData>() } }
+
+fn livePacketFields() livePacketData {
+
+    livePacketData {
+        peer = ""
+        who = ""
+        order = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+        dirty = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+        blocks = cells.UintMap<String>(fn(value String) String { strings.Copy(value) })
+        from = cells.UintMap<String>(fn(value String) String { strings.Copy(value) })
+        design = ""
+    }
+}
+
+fn freshLivePacket() LivePacket {
+
+    LivePacket { cell = cells.NewCell(livePacketFields()) }
+}
+
+fn NewLivePacket() LivePacket {
+    const made = freshLivePacket()
+    made
+}
+
+fn LivePacketFromJson(o jsondoc.Object) LivePacket {
+    const p = NewLivePacket()
+    p.SetPeer(o.GetStringMember("peer") if o.HasMember("peer") else "")
+    p.SetWho(o.GetStringMember("who") if o.HasMember("who") else "")
+    if o.HasMember("order") {
+        for n in o.GetArrayMember("order").GetElements().Items() {
+            p.Order().Add(values.UintOfI64(n.GetInt()))
+        }
+    }
+    if o.HasMember("dirty") {
+        for n in o.GetArrayMember("dirty").GetElements().Items() {
+            p.Dirty().Add(values.UintOfI64(n.GetInt()))
+        }
+    }
+    if o.HasMember("blocks") {
+        const bl = o.GetObjectMember("blocks")
+        for k in bl.GetMembers().Items() {
+            p.Blocks().Set(values.UintOfU64(values.ParseUlong(k)), bl.GetStringMember(k))
+        }
+    }
+    if o.HasMember("from") {
+        const fr = o.GetObjectMember("from")
+        for k in fr.GetMembers().Items() {
+            p.From().Set(values.UintOfU64(values.ParseUlong(k)), fr.GetStringMember(k))
+        }
+    }
+    if o.HasMember("design") {
+        p.SetDesign(o.GetStringMember("design"))
+    }
+    return p
+}
+
+struct livePositionData {
+    block u32
+    para i32
+    offset i32
+}
+
+struct LivePosition implements cells.Handle<LivePosition> {
+    cell cells.Cell<livePositionData>
+
+    fn Clone(self) LivePosition { LivePosition { cell = self.cell.Clone() } }
+
+    fn Same(self, other LivePosition) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Block(self) u32 { cells.Read(self.cell, fn(data livePositionData) u32 { data.block }) }
+
+    fn SetBlock(self, value u32) void { self.cell.Edit(fn(&data livePositionData) void capture(value) { data.block = value }) }
+
+    fn Para(self) i32 { cells.Read(self.cell, fn(data livePositionData) i32 { data.para }) }
+
+    fn SetPara(self, value i32) void { self.cell.Edit(fn(&data livePositionData) void capture(value) { data.para = value }) }
+
+    fn Offset(self) i32 { cells.Read(self.cell, fn(data livePositionData) i32 { data.offset }) }
+
+    fn SetOffset(self, value i32) void { self.cell.Edit(fn(&data livePositionData) void capture(value) { data.offset = value }) }
+}
+
+fn NoLivePosition() LivePosition { LivePosition { cell = cells.NullCell<livePositionData>() } }
+
+fn livePositionFields() livePositionData {
+
+    livePositionData {
+        block = 0
+        para = 0
+        offset = 0
+    }
+}
+
+fn freshLivePosition() LivePosition {
+
+    LivePosition { cell = cells.NewCell(livePositionFields()) }
+}
+
+fn NewLivePosition() LivePosition {
+    const made = freshLivePosition()
+    made
+}
+
+struct liveDocData {
+    peerId String
+    seed u32
+    counter u32
+    sent cells.Map<u32, u64>
+    bases cells.Map<u32, Block>
+    history cells.Map<u32, cells.Map<String, Block>>
+    designSig u64
+    lastOrder String
+    mergedConflicts i32
+}
+
+struct LiveDoc implements cells.Handle<LiveDoc> {
+    cell cells.Cell<liveDocData>
+
+    fn Clone(self) LiveDoc { LiveDoc { cell = self.cell.Clone() } }
+
+    fn Same(self, other LiveDoc) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn PeerId(self) String { cells.Read(self.cell, fn(data liveDocData) String { strings.Copy(data.peerId) }) }
+
+    fn SetPeerId(self, value String) void { self.cell.Edit(fn(&data liveDocData) void capture(value) { data.peerId = strings.Copy(value) }) }
+
+    fn Seed(self) u32 { cells.Read(self.cell, fn(data liveDocData) u32 { data.seed }) }
+
+    fn SetSeed(self, value u32) void { self.cell.Edit(fn(&data liveDocData) void capture(value) { data.seed = value }) }
+
+    fn Counter(self) u32 { cells.Read(self.cell, fn(data liveDocData) u32 { data.counter }) }
+
+    fn SetCounter(self, value u32) void { self.cell.Edit(fn(&data liveDocData) void capture(value) { data.counter = value }) }
+
+    fn Sent(self) cells.Map<u32, u64> { cells.Read(self.cell, fn(data liveDocData) cells.Map<u32, u64> { data.sent.Clone() }) }
+
+    fn SetSent(self, value cells.Map<u32, u64>) void { self.cell.Edit(fn(&data liveDocData) void capture(value) { data.sent = value.Clone() }) }
+
+    fn Bases(self) cells.Map<u32, Block> { cells.Read(self.cell, fn(data liveDocData) cells.Map<u32, Block> { data.bases.Clone() }) }
+
+    fn SetBases(self, value cells.Map<u32, Block>) void { self.cell.Edit(fn(&data liveDocData) void capture(value) { data.bases = value.Clone() }) }
+
+    fn History(self) cells.Map<u32, cells.Map<String, Block>> { cells.Read(self.cell, fn(data liveDocData) cells.Map<u32, cells.Map<String, Block>> { data.history.Clone() }) }
+
+    fn SetHistory(self, value cells.Map<u32, cells.Map<String, Block>>) void { self.cell.Edit(fn(&data liveDocData) void capture(value) { data.history = value.Clone() }) }
+
+    fn DesignSig(self) u64 { cells.Read(self.cell, fn(data liveDocData) u64 { data.designSig }) }
+
+    fn SetDesignSig(self, value u64) void { self.cell.Edit(fn(&data liveDocData) void capture(value) { data.designSig = value }) }
+
+    fn LastOrder(self) String { cells.Read(self.cell, fn(data liveDocData) String { strings.Copy(data.lastOrder) }) }
+
+    fn SetLastOrder(self, value String) void { self.cell.Edit(fn(&data liveDocData) void capture(value) { data.lastOrder = strings.Copy(value) }) }
+
+    fn MergedConflicts(self) i32 { cells.Read(self.cell, fn(data liveDocData) i32 { data.mergedConflicts }) }
+
+    fn SetMergedConflicts(self, value i32) void { self.cell.Edit(fn(&data liveDocData) void capture(value) { data.mergedConflicts = value }) }
+
+    fn Remember(self, u u32, b Block) void {
+        if !self.History().Has(u) {
+            self.History().Set(u, cells.TextMap<Block>(fn(value Block) Block { value.Clone() }))
+        }
+        const h = values.ValueOr<cells.Map<String, Block>>(self.History().Get(u), cells.NullMap<String, Block>())
+        if h.Size() > 16 {
+            h.Clear()
+        }
+        h.Set(LiveDocContentHash(b), b.Copy())
+    }
+
+    fn NewUid(self) u32 {
+        self.SetCounter(values.AddU32(self.Counter(), 1))
+        return values.ShlU32(self.Seed(), 18) | (self.Counter() & 0x3FFFF)
+    }
+
+    fn AssignUids(self, doc Document) void {
+        const seen = cells.UintSet()
+        for b in doc.Body().Items().Items() {
+            if b.Uid() == 0 || seen.Has(b.Uid()) {
+                b.SetUid(self.NewUid())
+            }
+            discard seen.Add(b.Uid())
+        }
+    }
+
+    fn FullState(self, doc Document) LivePacket {
+        self.AssignUids(doc)
+        const p = NewLivePacket()
+        p.SetPeer(self.PeerId())
+        for b in doc.Body().Items().Items() {
+            p.Order().Add(b.Uid())
+            p.Dirty().Add(b.Uid())
+            p.Blocks().Set(b.Uid(), LiveDocEncodeBlock(doc, b))
+            self.Sent().Set(b.Uid(), LiveDocBlockSig(b))
+            self.Bases().Set(b.Uid(), b.Copy())
+            self.Remember(b.Uid(), b)
+        }
+        p.SetDesign(LiveDocEncodeDesign(doc))
+        self.SetDesignSig(LiveDocDesignSignature(doc))
+        self.SetLastOrder(LiveDocOrderKey(p.Order()))
+        return p
+    }
+
+    fn MarkSynced(self, doc Document) void {
+        self.AssignUids(doc)
+        self.Sent().Clear()
+        self.Bases().Clear()
+        for b in doc.Body().Items().Items() {
+            self.Sent().Set(b.Uid(), LiveDocBlockSig(b))
+            self.Bases().Set(b.Uid(), b.Copy())
+            self.Remember(b.Uid(), b)
+        }
+        self.SetDesignSig(LiveDocDesignSignature(doc))
+    }
+
+    fn Collect(self, doc Document) LivePacket {
+        self.AssignUids(doc)
+        const p = NewLivePacket()
+        p.SetPeer(self.PeerId())
+        const present = cells.UintSet()
+        for b in doc.Body().Items().Items() {
+            p.Order().Add(b.Uid())
+            discard present.Add(b.Uid())
+            const sg = LiveDocBlockSig(b)
+            if !self.Sent().Has(b.Uid()) || values.ValueOr<u64>(self.Sent().Get(b.Uid()), 0) != sg {
+                p.Dirty().Add(b.Uid())
+                p.Blocks().Set(b.Uid(), LiveDocEncodeBlock(doc, b))
+                self.Sent().Set(b.Uid(), sg)
+                if self.Bases().Has(b.Uid()) {
+                    p.From().Set(b.Uid(), LiveDocContentHash(values.ValueOr<Block>(self.Bases().Get(b.Uid()), NoBlock())))
+                }
+                self.Bases().Set(b.Uid(), b.Copy())
+                self.Remember(b.Uid(), b)
+            }
+        }
+        const gone = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+        for u in self.Sent().Keys().Items() {
+            if !present.Has(u) {
+                gone.Add(u)
+            }
+        }
+        for u2 in gone.Items() {
+            p.Dirty().Add(u2)
+            discard self.Sent().Unset(u2)
+            discard self.Bases().Unset(u2)
+        }
+        const ds = LiveDocDesignSignature(doc)
+        if ds != self.DesignSig() {
+            p.SetDesign(LiveDocEncodeDesign(doc))
+            self.SetDesignSig(ds)
+        }
+        const ok = LiveDocOrderKey(p.Order())
+        const reordered = ok != self.LastOrder()
+        self.SetLastOrder(strings.Copy(ok))
+        if p.Dirty().Size() == 0 && p.Design() == "" && !reordered return NoLivePacket()
+        return p
+    }
+
+    fn Apply(self, doc Document, p LivePacket) bool {
+        self.AssignUids(doc)
+        var changed = false
+        if p.Design() != "" {
+            var failure Option<values.Fault> = .None
+            while true {
+                const got = DocxReaderLoad(values.DecodeBase64(p.Design())) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const d = got.Clone()
+                doc.SetStyles(d.Styles())
+                doc.Styles().Touch()
+                doc.SetNumbering(d.Numbering())
+                doc.SetComments(d.Comments())
+                doc.SetSources(d.Sources())
+                doc.SetFinalSection(d.FinalSection())
+                doc.SetTrackChanges(d.TrackChanges())
+                doc.SetEvenOddHeaders(d.EvenOddHeaders())
+                doc.SetPageColor(d.PageColor())
+                doc.SetWatermark(d.Watermark())
+                doc.Meta().SetTitle(d.Meta().Title())
+                self.SetDesignSig(LiveDocDesignSignature(doc))
+                changed = true
+                break
+            }
+        }
+        const localIndex = cells.UintMap<i32>(fn(value i32) i32 { value })
+        var i = 0
+        while i < doc.Body().Size() {
+            localIndex.Set(doc.Body().Get(i).Uid(), i)
+            i += 1
+        }
+        for u in p.Dirty().Items() {
+            if !p.Blocks().Has(u) {
+                if !p.Order().Contains(u) && localIndex.Has(u) {
+                    const victim = doc.Body().Get(values.ValueOr<i32>(localIndex.Get(u), 0))
+                    discard doc.Body().Items().Remove(victim)
+                    discard self.Sent().Unset(u)
+                    discard self.Bases().Unset(u)
+                    changed = true
+                    localIndex.Clear()
+                    var i2 = 0
+                    while i2 < doc.Body().Size() {
+                        localIndex.Set(doc.Body().Get(i2).Uid(), i2)
+                        i2 += 1
+                    }
+                }
+                continue
+            }
+            const nb = LiveDocDecodeBlock(cells.OrEmpty(p.Blocks().Get(u)))
+            if nb.IsNull() continue
+            nb.SetUid(u)
+            if localIndex.Has(u) {
+                const idx = values.ValueOr<i32>(localIndex.Get(u), 0)
+                const cur = doc.Body().Get(idx)
+                var result = nb.Clone()
+                var basis = NoBlock()
+                if p.From().Has(u) && self.History().Has(u) && values.ValueOr<cells.Map<String, Block>>(self.History().Get(u), cells.NullMap<String, Block>()).Has(cells.OrEmpty(p.From().Get(u))) {
+                    basis = values.ValueOr<Block>(values.ValueOr<cells.Map<String, Block>>(self.History().Get(u), cells.NullMap<String, Block>()).Get(cells.OrEmpty(p.From().Get(u))), NoBlock())
+                } else {
+                    if self.Bases().Has(u) {
+                        basis = values.ValueOr<Block>(self.Bases().Get(u), NoBlock())
+                    }
+                }
+                if !basis.IsNull() && cur.IsParagraph() && nb.IsParagraph() && basis.IsParagraph() {
+                    const m = LiveDocMergeParagraph(basis.AsParagraph(), cur.AsParagraph(), nb.AsParagraph(), strings.Compare(self.PeerId(), p.Peer()) < 0)
+                    if !m.IsNull() {
+                        m.base.SetUid(u)
+                        result = m.base.Clone()
+                        self.SetMergedConflicts(self.MergedConflicts() + 1)
+                    }
+                }
+                doc.Body().Items().Set(idx, result.Clone())
+                result.SetParent(doc.Body())
+                result.Touch()
+                self.Bases().Set(u, nb.Copy())
+                self.Remember(u, nb)
+                self.Sent().Set(u, LiveDocBlockSig(result) if result.Same(nb) else 0)
+            } else {
+                var at = doc.Body().Size()
+                const ri = p.Order().IndexOf(u)
+                for k in range(ri - 1, 0 - 1, -1) {
+                    if localIndex.Has(p.Order().At(k)) {
+                        at = values.ValueOr<i32>(localIndex.Get(p.Order().At(k)), 0) + 1
+                        break
+                    }
+                    if k == 0 {
+                        at = 0
+                    }
+                }
+                if ri == 0 {
+                    at = 0
+                }
+                doc.Body().Insert(at, nb)
+                self.Bases().Set(u, nb.Copy())
+                self.Remember(u, nb)
+                self.Sent().Set(u, LiveDocBlockSig(nb))
+                localIndex.Clear()
+                var i2 = 0
+                while i2 < doc.Body().Size() {
+                    localIndex.Set(doc.Body().Get(i2).Uid(), i2)
+                    i2 += 1
+                }
+            }
+            changed = true
+        }
+        if p.Order().Size() > 0 {
+            const rank = cells.UintMap<i32>(fn(value i32) i32 { value })
+            for i2 in range(0, p.Order().Size(), 1) {
+                rank.Set(p.Order().At(i2), i2)
+            }
+            const known = cells.Handles<Block>()
+            const localOnly = cells.Handles<Block>()
+            const after = cells.NewMap<Block, u32>(fn(value Block) Block { value.Clone() }, fn(left Block, right Block) bool { left.Same(right) }, fn(value Block) u64 { value.Id() }, fn(value u32) u32 { value })
+            var last u32 = 0
+            for b in doc.Body().Items().Items() {
+                if rank.Has(b.Uid()) {
+                    known.Add(b.Clone())
+                    last = b.Uid()
+                } else {
+                    localOnly.Add(b.Clone())
+                    after.Set(b.Clone(), last)
+                }
+            }
+            const sorted = cells.Handles<Block>()
+            sorted.AddAll(known)
+            sorted.Sort(fn(a Block, b2 Block) i32 capture(rank) {
+                values.ValueOr<i32>(rank.Get(a.Uid()), 0) - values.ValueOr<i32>(rank.Get(b2.Uid()), 0)
+            })
+            var same = true
+            for i2 in range(0, known.Size(), 1) {
+                if !known.At(i2).Same(sorted.At(i2)) {
+                    same = false
+                }
+            }
+            if !same {
+                const result = cells.Handles<Block>()
+                for b2 in localOnly.Items() {
+                    if values.ValueOr<u32>(after.Get(b2), 0) == 0 {
+                        result.Add(b2.Clone())
+                    }
+                }
+                for b3 in sorted.Items() {
+                    result.Add(b3.Clone())
+                    for o in localOnly.Items() {
+                        if values.ValueOr<u32>(after.Get(o), 0) == b3.Uid() {
+                            result.Add(o.Clone())
+                        }
+                    }
+                }
+                doc.Body().Items().Clear()
+                for b4 in result.Items() {
+                    doc.Body().Add(b4)
+                }
+                changed = true
+            }
+        }
+        if doc.Body().Size() == 0 {
+            doc.Body().Add(NewParagraph("Normal").base)
+        }
+        return changed
+    }
+}
+
+fn NoLiveDoc() LiveDoc { LiveDoc { cell = cells.NullCell<liveDocData>() } }
+
+fn liveDocFields() liveDocData {
+
+    liveDocData {
+        peerId = ""
+        seed = 0
+        counter = 0
+        sent = cells.UintMap<u64>(fn(value u64) u64 { value })
+        bases = cells.UintMap<Block>(fn(value Block) Block { value.Clone() })
+        history = cells.UintMap<cells.Map<String, Block>>(fn(value cells.Map<String, Block>) cells.Map<String, Block> { value.Clone() })
+        designSig = 0
+        lastOrder = ""
+        mergedConflicts = 0
+    }
+}
+
+fn freshLiveDoc() LiveDoc {
+
+    LiveDoc { cell = cells.NewCell(liveDocFields()) }
+}
+
+fn NewLiveDoc(peerId String) LiveDoc {
+    const made = freshLiveDoc()
+    made.SetPeerId(strings.Copy(peerId))
+    made.SetSeed(values.UintOfI32(values.RandomBetween(1, 4000)))
+    made
+}
+
+fn LiveDocContentHash(b Block) String {
+    const p = b.AsParagraph()
+    const key = "p:" + LiveDocParaText(p) + ":" + p.Style() if !p.IsNull() else "b:" + format.U64(LiveDocBlockSig(b))
+    return platform.ComputeForText(platform.ChecksumType.Md5, key)
+}
+
+fn LiveDocOrderKey(order cells.List<u32>) String {
+    const sb = cells.NewWriter()
+    for u in order.Items() {
+        sb.Append(format.U32(u))
+        sb.AppendChar(44)
+    }
+    return sb.Text()
+}
+
+fn LiveDocParaSig(p Paragraph) u64 {
+    var s = values.AddU64(u64.From(values.MulU32(p.base.Version(), 31)), values.UlongOfI32(p.Inlines().Size()))
+    for i in p.Inlines().Items() {
+        const n = i.AsNoteRef()
+        if !n.IsNull() {
+            for q in StoryParagraphs(n.Note().Blocks()).Items() {
+                s = values.AddU64(values.MulU64(s, 131), LiveDocParaSig(q))
+            }
+        }
+        const sh = i.AsShapeRun()
+        if !sh.IsNull() {
+            for q in StoryParagraphs(sh.Text()).Items() {
+                s = values.AddU64(values.MulU64(s, 131), LiveDocParaSig(q))
+            }
+        }
+    }
+    return s
+}
+
+fn LiveDocBlockSig(b Block) u64 {
+    var s = u64.From(b.Version())
+    const p = b.AsParagraph()
+    if !p.IsNull() return values.AddU64(values.MulU64(s, 7), LiveDocParaSig(p))
+    const t = b.AsTable()
+    if !t.IsNull() {
+        s = values.AddU64(values.MulU64(s, 1000003), values.MulU64(values.UlongOfI32(t.Rows().Size()), 1009))
+        for r in t.Rows().Items() {
+            s = values.AddU64(values.MulU64(s, 17), values.UlongOfI32(r.Cells().Size()))
+            for c in r.Cells().Items() {
+                for q in StoryParagraphs(c.Blocks()).Items() {
+                    s = values.AddU64(values.MulU64(s, 131), LiveDocParaSig(q))
+                }
+            }
+        }
+        return s
+    }
+    const f = b.AsFieldBlock()
+    if !f.IsNull() {
+        s = values.AddU64(values.MulU64(s, 13), u64.From(values.Hash(f.Code())))
+        for q in StoryParagraphs(f.Result()).Items() {
+            s = values.AddU64(values.MulU64(s, 131), LiveDocParaSig(q))
+        }
+    }
+    return s
+}
+
+fn LiveDocDesignSignature(doc Document) u64 {
+    var s = values.AddU64(values.UlongOfI32(doc.Styles().Generation() * 7919), values.UlongOfI32(doc.Styles().List().Size()))
+    s = values.AddU64(values.AddU64(values.MulU64(s, 31), values.MulU64(values.UlongOfI32(doc.Numbering().Defs().Size()), 101)), values.UlongOfI32(doc.Numbering().Instances().Size()))
+    s = values.AddU64(values.MulU64(s, 31), values.UlongOfI32(doc.Comments().Size()))
+    for c in doc.Comments().Items() {
+        s = values.AddU64(values.MulU64(s, 131), values.UlongOfI32(1 if c.Done() else 2))
+        for q in StoryParagraphs(c.Blocks()).Items() {
+            s = values.AddU64(values.MulU64(s, 131), LiveDocParaSig(q))
+        }
+    }
+    s = values.AddU64(values.MulU64(s, 31), values.UlongOfI32(doc.Sources().Size()))
+    for hf in doc.HeaderFooters().Items() {
+        for q in StoryParagraphs(hf.Blocks()).Items() {
+            s = values.AddU64(values.MulU64(s, 131), LiveDocParaSig(q))
+        }
+    }
+    s = values.AddU64(values.MulU64(s, 31), values.UlongOfI32(1 if doc.TrackChanges() else 0))
+    s = values.AddU64(values.MulU64(s, 31), u64.From(values.Hash(cells.Or(doc.PageColor(), ""))))
+    s = values.AddU64(values.MulU64(s, 31), u64.From(values.Hash(doc.Meta().Title())))
+    return s
+}
+
+fn LiveDocShell(doc Document) Document {
+    const d = NewDocument()
+    d.Body().Items().Clear()
+    d.SetMeta(doc.Meta())
+    d.SetStyles(doc.Styles())
+    d.SetNumbering(doc.Numbering())
+    d.SetComments(doc.Comments())
+    d.SetSources(doc.Sources())
+    d.SetFinalSection(doc.FinalSection())
+    d.SetTrackChanges(doc.TrackChanges())
+    d.SetEvenOddHeaders(doc.EvenOddHeaders())
+    d.SetPageColor(doc.PageColor())
+    d.SetWatermark(doc.Watermark())
+    d.SetLang(doc.Lang())
+    d.SetBibStyle(doc.BibStyle())
+    return d
+}
+
+fn LiveDocEncodeBlock(doc Document, b Block) String {
+    const d = LiveDocShell(doc)
+    d.SetComments(cells.Handles<Comment>())
+    const c = b.Copy()
+    c.SetUid(b.Uid())
+    d.Body().Add(c)
+    const got = DocxWriterSave(d, false) else fault { panic(fault.Message) }
+    return values.EncodeBase64(got)
+}
+
+fn LiveDocEncodeDesign(doc Document) String {
+    const d = LiveDocShell(doc)
+    d.Body().Add(NewParagraph("Normal").base)
+    const got = DocxWriterSave(d, false) else fault { panic(fault.Message) }
+    return values.EncodeBase64(got)
+}
+
+fn LiveDocDecodeBlock(b64 String) Block {
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = DocxReaderLoad(values.DecodeBase64(b64)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const d = got.Clone()
+        if d.Body().Size() == 0 return NoBlock()
+        return d.Body().Get(0)
+    }
+    match failure {
+        Some(e): {
+            return NoBlock()
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn LiveDocCommon(a String, b String, &pre i32, &suf i32) void {
+    const la = cells.CharCount(a)
+    const lb = cells.CharCount(b)
+    pre = 0
+    var ia = 0
+    var ib = 0
+    var ca u32 = 0
+    var cb u32 = 0
+    while pre < la && pre < lb {
+        const sa = ia
+        const sb = ib
+        discard cells.NextChar(a, &ia, &ca)
+        discard cells.NextChar(b, &ib, &cb)
+        if ca != cb {
+            ia = sa
+            ib = sb
+            break
+        }
+        pre += 1
+    }
+    suf = 0
+    const ra = values.Reversed(a)
+    const rb = values.Reversed(b)
+    var ja = 0
+    var jb = 0
+    while suf < la - pre && suf < lb - pre {
+        discard cells.NextChar(ra, &ja, &ca)
+        discard cells.NextChar(rb, &jb, &cb)
+        if ca != cb break
+        suf += 1
+    }
+}
+
+fn LiveDocParaText(p Paragraph) String {
+    const sb = cells.NewWriter()
+    for i in p.Inlines().Items() {
+        const t = i.AsTextRun()
+        if !t.IsNull() {
+            sb.Append(t.Text())
+        } else {
+            for k in range(0, i.Length(), 1) {
+                sb.AppendChar(0xFFFC)
+            }
+        }
+    }
+    return sb.Text()
+}
+
+fn LiveDocMergeParagraph(baseP Paragraph, local Paragraph, remote Paragraph, localFirst bool) Paragraph {
+    const b = LiveDocParaText(baseP)
+    const l = LiveDocParaText(local)
+    const r = LiveDocParaText(remote)
+    if l == b || l == r return remote.Copy().AsParagraph()
+    if r == b return local.Copy().AsParagraph()
+    var lp = 0
+    var ls = 0
+    var rp = 0
+    var rs = 0
+    LiveDocCommon(b, l, &lp, &ls)
+    LiveDocCommon(b, r, &rp, &rs)
+    const bl = cells.CharCount(b)
+    const lStart = lp
+    const lEnd = bl - ls
+    const rStart = rp
+    const rEnd = bl - rs
+    if !(lEnd <= rStart || rEnd <= lStart) return NoParagraph()
+    const merged = remote.Copy().AsParagraph()
+    const insLen = cells.CharCount(l) - ls - lp
+    const ins = local.Slice(lp, lp + insLen)
+    var shift = 0
+    const samePoint = lStart == lEnd && rStart == rEnd && lStart == rStart
+    if rEnd <= lStart && !(samePoint && localFirst) {
+        shift = cells.CharCount(r) - rs - rp - (rEnd - rStart)
+    }
+    const at = lStart + shift
+    discard merged.Cut(at, at + (lEnd - lStart))
+    var pos = at
+    for it in ins.Items() {
+        merged.InsertInline(pos, it.Copy())
+        pos += it.Length()
+    }
+    merged.Normalize()
+    return merged
+}
+
+fn LiveDocPositionOf(doc Document, pos Pos) LivePosition {
+    const root = StoryRootOf(doc, pos.Para())
+    if !root.Same(doc.Body()) return NoLivePosition()
+    var top = pos.Para().base.Clone()
+    while !top.IsNull() && !top.Parent().Same(doc.Body()) {
+        const owner = top.Parent().Owner() if !top.Parent().IsNull() else NoOwner()
+        const held = owner.AsTableCell()
+        const field = owner.AsFieldBlock()
+        if !held.IsNull() {
+            top = doc.FindTableOf(held).base.Clone()
+        } else {
+            if !field.IsNull() {
+                top = field.base.Clone()
+            } else {
+                return NoLivePosition()
+            }
+        }
+    }
+    if top.IsNull() return NoLivePosition()
+    const lp = NewLivePosition()
+    lp.SetBlock(top.Uid())
+    const single = NewBlockList(NoOwner())
+    single.Items().Add(top.Clone())
+    lp.SetPara(StoryParagraphs(single).IndexOf(pos.Para()))
+    lp.SetOffset(pos.Offset())
+    return lp.Clone() if lp.Para() >= 0 else NoLivePosition()
+}
+
+fn LiveDocResolve(doc Document, lp LivePosition) Pos {
+    for b in doc.Body().Items().Items() {
+        if b.Uid() != lp.Block() continue
+        const single = NewBlockList(NoOwner())
+        single.Items().Add(b.Clone())
+        const ps = StoryParagraphs(single)
+        if lp.Para() < 0 || lp.Para() >= ps.Size() return NoPos()
+        return NewPos(ps.At(lp.Para()), numeric.ClampInt(lp.Offset(), 0, ps.At(lp.Para()).Length()))
+    }
+    return NoPos()
+}

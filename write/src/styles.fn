@@ -1,0 +1,1238 @@
+package write
+
+import sinty.cells
+import sinty.numeric
+import sinty.values
+import std.format
+import std.text as strings
+
+enum StyleType {
+    Paragraph
+    Character
+    Table
+    Numbering
+}
+
+methods StyleType {
+    fn Value(self) i32 {
+        match self {
+            Paragraph: 0
+            Character: 1
+            Table: 2
+            Numbering: 3
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn StyleTypeOf(value i32) StyleType {
+    if value == 1 return StyleType.Character
+    if value == 2 return StyleType.Table
+    if value == 3 return StyleType.Numbering
+    StyleType.Paragraph
+}
+
+struct styleData {
+    id String
+    name String
+    kind StyleType
+    basedOn Option<String>
+    next Option<String>
+    link Option<String>
+    para ParaProps
+    chr CharProps
+    custom bool
+    quick bool
+    hidden bool
+    priority i32
+    tableHeaderShading Option<String>
+    tableBandShading Option<String>
+    tableHeaderChr CharProps
+    tableBorder Border
+}
+
+struct Style implements cells.Handle<Style> {
+    cell cells.Cell<styleData>
+
+    fn Clone(self) Style { Style { cell = self.cell.Clone() } }
+
+    fn Same(self, other Style) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn IdValue(self) String { cells.Read(self.cell, fn(data styleData) String { strings.Copy(data.id) }) }
+
+    fn SetIdValue(self, value String) void { self.cell.Edit(fn(&data styleData) void capture(value) { data.id = strings.Copy(value) }) }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data styleData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data styleData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Kind(self) StyleType { cells.Read(self.cell, fn(data styleData) StyleType { data.kind }) }
+
+    fn SetKind(self, value StyleType) void { self.cell.Edit(fn(&data styleData) void capture(value) { data.kind = value }) }
+
+    fn BasedOn(self) Option<String> { cells.Read(self.cell, fn(data styleData) Option<String> { cells.CopyOption(data.basedOn) }) }
+
+    fn SetBasedOn(self, value Option<String>) void { self.cell.Edit(fn(&data styleData) void capture(value) { data.basedOn = cells.CopyOption(value) }) }
+
+    fn Next(self) Option<String> { cells.Read(self.cell, fn(data styleData) Option<String> { cells.CopyOption(data.next) }) }
+
+    fn SetNext(self, value Option<String>) void { self.cell.Edit(fn(&data styleData) void capture(value) { data.next = cells.CopyOption(value) }) }
+
+    fn Link(self) Option<String> { cells.Read(self.cell, fn(data styleData) Option<String> { cells.CopyOption(data.link) }) }
+
+    fn SetLink(self, value Option<String>) void { self.cell.Edit(fn(&data styleData) void capture(value) { data.link = cells.CopyOption(value) }) }
+
+    fn Para(self) ParaProps { cells.Read(self.cell, fn(data styleData) ParaProps { data.para.Clone() }) }
+
+    fn SetPara(self, value ParaProps) void { self.cell.Edit(fn(&data styleData) void capture(value) { data.para = value.Clone() }) }
+
+    fn Chr(self) CharProps { cells.Read(self.cell, fn(data styleData) CharProps { data.chr.Clone() }) }
+
+    fn SetChr(self, value CharProps) void { self.cell.Edit(fn(&data styleData) void capture(value) { data.chr = value.Clone() }) }
+
+    fn Custom(self) bool { cells.Read(self.cell, fn(data styleData) bool { data.custom }) }
+
+    fn SetCustom(self, value bool) void { self.cell.Edit(fn(&data styleData) void capture(value) { data.custom = value }) }
+
+    fn Quick(self) bool { cells.Read(self.cell, fn(data styleData) bool { data.quick }) }
+
+    fn SetQuick(self, value bool) void { self.cell.Edit(fn(&data styleData) void capture(value) { data.quick = value }) }
+
+    fn Hidden(self) bool { cells.Read(self.cell, fn(data styleData) bool { data.hidden }) }
+
+    fn SetHidden(self, value bool) void { self.cell.Edit(fn(&data styleData) void capture(value) { data.hidden = value }) }
+
+    fn Priority(self) i32 { cells.Read(self.cell, fn(data styleData) i32 { data.priority }) }
+
+    fn SetPriority(self, value i32) void { self.cell.Edit(fn(&data styleData) void capture(value) { data.priority = value }) }
+
+    fn TableHeaderShading(self) Option<String> { cells.Read(self.cell, fn(data styleData) Option<String> { cells.CopyOption(data.tableHeaderShading) }) }
+
+    fn SetTableHeaderShading(self, value Option<String>) void { self.cell.Edit(fn(&data styleData) void capture(value) { data.tableHeaderShading = cells.CopyOption(value) }) }
+
+    fn TableBandShading(self) Option<String> { cells.Read(self.cell, fn(data styleData) Option<String> { cells.CopyOption(data.tableBandShading) }) }
+
+    fn SetTableBandShading(self, value Option<String>) void { self.cell.Edit(fn(&data styleData) void capture(value) { data.tableBandShading = cells.CopyOption(value) }) }
+
+    fn TableHeaderChr(self) CharProps { cells.Read(self.cell, fn(data styleData) CharProps { data.tableHeaderChr.Clone() }) }
+
+    fn SetTableHeaderChr(self, value CharProps) void { self.cell.Edit(fn(&data styleData) void capture(value) { data.tableHeaderChr = value.Clone() }) }
+
+    fn TableBorder(self) Border { cells.Read(self.cell, fn(data styleData) Border { data.tableBorder.Clone() }) }
+
+    fn SetTableBorder(self, value Border) void { self.cell.Edit(fn(&data styleData) void capture(value) { data.tableBorder = value.Clone() }) }
+
+    fn Copy(self) Style {
+        const s = NewStyle(self.IdValue(), self.Name(), self.Kind())
+        s.SetBasedOn(self.BasedOn())
+        s.SetNext(self.Next())
+        s.SetLink(self.Link())
+        s.SetPara(self.Para().Copy())
+        s.SetChr(self.Chr().Copy())
+        s.SetCustom(self.Custom())
+        s.SetQuick(self.Quick())
+        s.SetHidden(self.Hidden())
+        s.SetPriority(self.Priority())
+        s.SetTableHeaderShading(self.TableHeaderShading())
+        s.SetTableBandShading(self.TableBandShading())
+        s.SetTableHeaderChr(self.TableHeaderChr().Copy() if !self.TableHeaderChr().IsNull() else NoCharProps())
+        s.SetTableBorder(self.TableBorder().Copy() if !self.TableBorder().IsNull() else NoBorder())
+        return s
+    }
+}
+
+fn NoStyle() Style { Style { cell = cells.NullCell<styleData>() } }
+
+fn styleFields() styleData {
+
+    styleData {
+        id = ""
+        name = ""
+        kind = StyleType.Paragraph
+        basedOn = .None
+        next = .None
+        link = .None
+        para = NewParaProps()
+        chr = NewCharProps()
+        custom = false
+        quick = false
+        hidden = false
+        priority = 99
+        tableHeaderShading = .None
+        tableBandShading = .None
+        tableHeaderChr = NoCharProps()
+        tableBorder = NoBorder()
+    }
+}
+
+fn freshStyle() Style {
+
+    Style { cell = cells.NewCell(styleFields()) }
+}
+
+fn NewStyle(id String, name String, kind StyleType) Style {
+    const made = freshStyle()
+    made.SetIdValue(strings.Copy(id))
+    made.SetName(strings.Copy(name))
+    made.SetKind(kind)
+    made
+}
+
+struct styleSheetData {
+    defaultChar CharProps
+    defaultPara ParaProps
+    list cells.List<Style>
+    byId cells.Map<String, Style>
+    generation i32
+    changedEvent cells.Signal<bool>
+}
+
+struct StyleSheet implements cells.Handle<StyleSheet> {
+    cell cells.Cell<styleSheetData>
+
+    fn Clone(self) StyleSheet { StyleSheet { cell = self.cell.Clone() } }
+
+    fn Same(self, other StyleSheet) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn DefaultChar(self) CharProps { cells.Read(self.cell, fn(data styleSheetData) CharProps { data.defaultChar.Clone() }) }
+
+    fn SetDefaultChar(self, value CharProps) void { self.cell.Edit(fn(&data styleSheetData) void capture(value) { data.defaultChar = value.Clone() }) }
+
+    fn DefaultPara(self) ParaProps { cells.Read(self.cell, fn(data styleSheetData) ParaProps { data.defaultPara.Clone() }) }
+
+    fn SetDefaultPara(self, value ParaProps) void { self.cell.Edit(fn(&data styleSheetData) void capture(value) { data.defaultPara = value.Clone() }) }
+
+    fn List(self) cells.List<Style> { cells.Read(self.cell, fn(data styleSheetData) cells.List<Style> { data.list.Clone() }) }
+
+    fn SetList(self, value cells.List<Style>) void { self.cell.Edit(fn(&data styleSheetData) void capture(value) { data.list = value.Clone() }) }
+
+    fn ById(self) cells.Map<String, Style> { cells.Read(self.cell, fn(data styleSheetData) cells.Map<String, Style> { data.byId.Clone() }) }
+
+    fn SetById(self, value cells.Map<String, Style>) void { self.cell.Edit(fn(&data styleSheetData) void capture(value) { data.byId = value.Clone() }) }
+
+    fn Generation(self) i32 { cells.Read(self.cell, fn(data styleSheetData) i32 { data.generation }) }
+
+    fn SetGeneration(self, value i32) void { self.cell.Edit(fn(&data styleSheetData) void capture(value) { data.generation = value }) }
+
+    fn OnChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data styleSheetData) cells.Signal<bool> { data.changedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitChanged(self) void { cells.Read(self.cell, fn(data styleSheetData) cells.Signal<bool> { data.changedEvent.Clone() }).Emit(true) }
+
+    fn ForgetChanged(self, id u64) void { cells.Read(self.cell, fn(data styleSheetData) cells.Signal<bool> { data.changedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data styleSheetData) cells.Signal<bool> { data.changedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn Touch(self) void {
+        self.SetGeneration(self.Generation() + 1)
+        self.EmitChanged()
+    }
+
+    fn Copy(self) StyleSheet {
+        const s = NewStyleSheet()
+        s.SetDefaultChar(self.DefaultChar().Copy())
+        s.SetDefaultPara(self.DefaultPara().Copy())
+        for st in self.List().Items() {
+            s.Add(st.Copy())
+        }
+        return s
+    }
+
+    fn Get(self, id Option<String>) Style {
+        if id.IsNone() return NoStyle()
+        return values.ValueOr<Style>(self.ById().Get(cells.OrEmpty(id)), NoStyle())
+    }
+
+    fn ByName(self, name String) Style {
+        const n = values.Down(name)
+        for s in self.List().Items() {
+            if values.Down(s.Name()) == n return s.Clone()
+        }
+        return NoStyle()
+    }
+
+    fn Add(self, s Style) void {
+        const old = values.ValueOr<Style>(self.ById().Get(s.IdValue()), NoStyle())
+        if !old.IsNull() {
+            discard self.List().Remove(old)
+        }
+        self.List().Add(s.Clone())
+        self.ById().Set(s.IdValue(), s.Clone())
+    }
+
+    fn Remove(self, id String) void {
+        const s = values.ValueOr<Style>(self.ById().Get(id), NoStyle())
+        if s.IsNull() return
+        discard self.List().Remove(s)
+        discard self.ById().Unset(id)
+        for o in self.List().Items() {
+            if cells.IsText(o.BasedOn(), id) {
+                o.SetBasedOn(s.BasedOn())
+            }
+            if cells.IsText(o.Next(), id) {
+                o.SetNext(.None)
+            }
+        }
+    }
+
+    fn UniqueId(self, name String) String {
+        const sb = cells.NewWriter()
+        var c u32 = 0
+        var i = 0
+        while cells.NextChar(name, &i, &c) {
+            if cells.IsAlphanumeric(c) {
+                sb.AppendChar(c)
+            }
+        }
+        const baseId = sb.Text() if sb.Len() > 0 else "Style"
+        var id = strings.Copy(baseId)
+        var n = 1
+        while self.ById().Has(id) {
+            const before = n
+            n += 1
+            id = baseId + format.I32(before)
+        }
+        return id
+    }
+
+    fn ParaChain(self, id Option<String>) ParaProps {
+        const p = self.DefaultPara().Copy()
+        for s in self.Chain(id).Items() {
+            p.Overlay(s.Para())
+        }
+        return p
+    }
+
+    fn CharChain(self, id Option<String>) CharProps {
+        const c = NewCharProps()
+        for s in self.Chain(id).Items() {
+            c.Overlay(s.Chr())
+        }
+        return c
+    }
+
+    fn Chain(self, id Option<String>) cells.List<Style> {
+        const stack = cells.Handles<Style>()
+        const seen = cells.TextSet()
+        var cur = cells.CopyOption(id)
+        while !cur.IsNone() && !seen.Has(cells.OrEmpty(cur)) {
+            discard seen.Add(cells.OrEmpty(cur))
+            const s = values.ValueOr<Style>(self.ById().Get(cells.OrEmpty(cur)), NoStyle())
+            if s.IsNull() break
+            stack.Insert(0, s.Clone())
+            cur = s.BasedOn()
+        }
+        return stack
+    }
+
+    fn ResolvePara(self, p Paragraph) ParaProps {
+        const r = self.ParaChain(.Some(p.Style()))
+        r.Overlay(p.Props())
+        return r
+    }
+
+    fn ResolveChar(self, p Paragraph, run CharProps) CharProps {
+        const c = self.DefaultChar().Copy()
+        c.Overlay(self.CharChain(.Some(p.Style())))
+        if !run.Style().IsNone() {
+            c.Overlay(self.CharChain(run.Style()))
+        }
+        c.Overlay(run)
+        return c
+    }
+
+    fn OutlineLevel(self, p Paragraph) i32 {
+        const r = self.ResolvePara(p)
+        return r.Outline() if r.Outline() >= 0 && r.Outline() < 9 else -1
+    }
+
+    fn QuickStyles(self) cells.List<Style> {
+        const outList = cells.Handles<Style>()
+        for s in self.List().Items() {
+            if s.Quick() && !s.Hidden() {
+                outList.Add(s.Clone())
+            }
+        }
+        outList.Sort(fn(a Style, b Style) i32 {
+            a.Priority() - b.Priority()
+        })
+        return outList
+    }
+
+    fn OfKind(self, kind StyleType) cells.List<Style> {
+        const outList = cells.Handles<Style>()
+        for s in self.List().Items() {
+            if s.Kind() == kind && !s.Hidden() {
+                outList.Add(s.Clone())
+            }
+        }
+        outList.Sort(fn(a Style, b Style) i32 {
+            strings.Compare(values.Down(a.Name()), values.Down(b.Name()))
+        })
+        return outList
+    }
+
+    fn ParaStyle(self, id String, name String, priority i32, quick bool, based Option<String>) Style {
+        var s = self.Get(.Some(strings.Copy(id)))
+        if s.IsNull() {
+            s = NewStyle(id, name, StyleType.Paragraph)
+            s.SetBasedOn(cells.CopyOption(based))
+            s.SetNext(.Some("Normal"))
+            s.SetPriority(priority)
+            s.SetQuick(quick)
+            self.Add(s)
+        }
+        return s
+    }
+
+    fn CharStyle(self, id String, name String, priority i32, quick bool) Style {
+        var s = self.Get(.Some(strings.Copy(id)))
+        if s.IsNull() {
+            s = NewStyle(id, name, StyleType.Character)
+            s.SetPriority(priority)
+            s.SetQuick(quick)
+            self.Add(s)
+        }
+        return s
+    }
+
+    fn EnsureBuiltins(self) void {
+        const fresh = self.Get(.Some("Normal")).IsNull()
+        const normal = self.ParaStyle("Normal", "Normal", 0, true, .None)
+        normal.SetNext(.Some("Normal"))
+        if fresh {
+            const sizes = cells.RealsOf([16.0, 13.0, 12.0, 11.0, 11.0, 11.0, 11.0, 11.0, 11.0])
+            const colors = cells.TextsOf(["#2f5496", "#2f5496", "#1f3763", "#2f5496", "#2f5496", "#1f3763", "#1f3763", "#272727", "#272727"])
+            for i in range(1, 9 + 1, 1) {
+                const h = self.ParaStyle("Heading" + format.I32(i), "Heading " + format.I32(i), 9, i <= 3, .Some("Normal"))
+                h.Chr().SetFont(.Some("Liberation Sans"))
+                h.Chr().SetSize(sizes.At(i - 1))
+                h.Chr().SetColor(.Some(colors.At(i - 1)))
+                if i <= 2 {
+                    h.Chr().SetBold(Tri.Off)
+                }
+                if i >= 3 {
+                    h.Chr().SetBold(Tri.On)
+                }
+                if i == 4 || i == 7 {
+                    h.Chr().SetItalic(Tri.On)
+                }
+                h.Para().SetSpaceBefore(12.0 if i == 1 else 2.0)
+                h.Para().SetSpaceAfter(0.0)
+                h.Para().SetKeepNext(Tri.On)
+                h.Para().SetKeepLines(Tri.On)
+                h.Para().SetOutline(i - 1)
+            }
+            const title = self.ParaStyle("Title", "Title", 10, true, .Some("Normal"))
+            title.Chr().SetFont(.Some("Liberation Sans"))
+            title.Chr().SetSize(28.0)
+            title.Para().SetSpaceAfter(0.0)
+            title.Para().SetContextual(Tri.On)
+            const sub = self.ParaStyle("Subtitle", "Subtitle", 11, true, .Some("Normal"))
+            sub.Chr().SetColor(.Some("#5a5a5a"))
+            sub.Chr().SetSize(13.0)
+            sub.Para().SetSpaceAfter(8.0)
+            const quote = self.ParaStyle("Quote", "Quote", 29, true, .Some("Normal"))
+            quote.Chr().SetItalic(Tri.On)
+            quote.Chr().SetColor(.Some("#404040"))
+            quote.Para().SetIndLeft(43.2)
+            quote.Para().SetIndRight(43.2)
+            quote.Para().SetSpaceBefore(10.0)
+            quote.Para().SetAlign(Align.Center)
+            const iq = self.ParaStyle("IntenseQuote", "Intense Quote", 30, true, .Some("Normal"))
+            iq.Chr().SetItalic(Tri.On)
+            iq.Chr().SetColor(.Some("#2f5496"))
+            iq.Para().SetIndLeft(43.2)
+            iq.Para().SetIndRight(43.2)
+            iq.Para().SetSpaceBefore(18.0)
+            iq.Para().SetSpaceAfter(18.0)
+            iq.Para().SetAlign(Align.Center)
+            iq.Para().SetBorderTop(NewBorderWith("single", 0.5, "#2f5496"))
+            iq.Para().SetBorderBottom(NewBorderWith("single", 0.5, "#2f5496"))
+            const nospace = self.ParaStyle("NoSpacing", "No Spacing", 1, true, .Some("Normal"))
+            nospace.Para().SetSpaceAfter(0.0)
+            nospace.Para().SetLine(1.0)
+            const lp = self.ParaStyle("ListParagraph", "List Paragraph", 34, true, .Some("Normal"))
+            lp.Para().SetIndLeft(36.0)
+            lp.Para().SetContextual(Tri.On)
+            const cap = self.ParaStyle("Caption", "Caption", 35, false, .Some("Normal"))
+            cap.Chr().SetItalic(Tri.On)
+            cap.Chr().SetSize(9.0)
+            cap.Chr().SetColor(.Some("#44546a"))
+            cap.Para().SetSpaceAfter(10.0)
+            cap.Para().SetLine(1.0)
+            const code = self.ParaStyle("SourceCode", "Source Code", 36, true, .Some("Normal"))
+            code.Chr().SetFont(.Some("Liberation Mono"))
+            code.Chr().SetSize(10.0)
+            code.Para().SetSpaceAfter(0.0)
+            code.Para().SetLine(1.0)
+            code.Para().SetShading(.Some("#f2f2f2"))
+            const tochead = self.ParaStyle("TOCHeading", "TOC Heading", 39, false, .Some("Heading1"))
+            tochead.Para().SetOutline(9)
+            for i in range(1, 9 + 1, 1) {
+                const t = self.ParaStyle("TOC" + format.I32(i), "TOC " + format.I32(i), 39, false, .Some("Normal"))
+                t.Para().SetIndLeft(f64.From((i - 1) * 11))
+                t.Para().SetSpaceAfter(5.0)
+                t.SetHidden(false)
+            }
+            for i in range(1, 3 + 1, 1) {
+                const ix = self.ParaStyle("Index" + format.I32(i), "Index " + format.I32(i), 99, false, .Some("Normal"))
+                ix.Para().SetIndLeft(f64.From(i * 11))
+                ix.Para().SetIndFirst(-11.0)
+                ix.Para().SetSpaceAfter(0.0)
+            }
+            const ih = self.ParaStyle("IndexHeading", "Index Heading", 99, false, .Some("Normal"))
+            ih.Chr().SetBold(Tri.On)
+            ih.Chr().SetFont(.Some("Liberation Sans"))
+            const tof = self.ParaStyle("TableofFigures", "Table of Figures", 99, false, .Some("Normal"))
+            tof.Para().SetSpaceAfter(0.0)
+            const bib = self.ParaStyle("Bibliography", "Bibliography", 37, false, .Some("Normal"))
+            bib.Para().SetIndLeft(36.0)
+            bib.Para().SetIndFirst(-36.0)
+            const fnt = self.ParaStyle("FootnoteText", "Footnote Text", 99, false, .Some("Normal"))
+            fnt.Chr().SetSize(10.0)
+            fnt.Para().SetSpaceAfter(0.0)
+            fnt.Para().SetLine(1.0)
+            const ent = self.ParaStyle("EndnoteText", "Endnote Text", 99, false, .Some("Normal"))
+            ent.Chr().SetSize(10.0)
+            ent.Para().SetSpaceAfter(0.0)
+            ent.Para().SetLine(1.0)
+            const hdr = self.ParaStyle("Header", "Header", 99, false, .Some("Normal"))
+            hdr.Para().SetSpaceAfter(0.0)
+            hdr.Para().SetLine(1.0)
+            hdr.Para().SetTabs(cells.Handles<TabStop>())
+            hdr.Para().Tabs().Add(NewTabStop(234.0, TabAlign.Center, TabLeader.None))
+            hdr.Para().Tabs().Add(NewTabStop(468.0, TabAlign.Right, TabLeader.None))
+            const ftr = self.ParaStyle("Footer", "Footer", 99, false, .Some("Normal"))
+            ftr.Para().SetSpaceAfter(0.0)
+            ftr.Para().SetLine(1.0)
+            ftr.Para().SetTabs(cells.Handles<TabStop>())
+            ftr.Para().Tabs().Add(NewTabStop(234.0, TabAlign.Center, TabLeader.None))
+            ftr.Para().Tabs().Add(NewTabStop(468.0, TabAlign.Right, TabLeader.None))
+            const ct = self.ParaStyle("CommentText", "Comment Text", 99, false, .Some("Normal"))
+            ct.Chr().SetSize(10.0)
+            const strong = self.CharStyle("Strong", "Strong", 22, true)
+            strong.Chr().SetBold(Tri.On)
+            const em = self.CharStyle("Emphasis", "Emphasis", 20, true)
+            em.Chr().SetItalic(Tri.On)
+            const ie = self.CharStyle("IntenseEmphasis", "Intense Emphasis", 21, true)
+            ie.Chr().SetItalic(Tri.On)
+            ie.Chr().SetColor(.Some("#2f5496"))
+            const link = self.CharStyle("Hyperlink", "Hyperlink", 99, false)
+            link.Chr().SetColor(.Some("#0563c1"))
+            link.Chr().SetUnderline(Underline.Single)
+            const fref = self.CharStyle("FootnoteReference", "Footnote Reference", 99, false)
+            fref.Chr().SetValign(VAlign.Super)
+            const eref = self.CharStyle("EndnoteReference", "Endnote Reference", 99, false)
+            eref.Chr().SetValign(VAlign.Super)
+            const icode = self.CharStyle("VerbatimChar", "Verbatim Char", 99, false)
+            icode.Chr().SetFont(.Some("Liberation Mono"))
+            const grid = NewStyle("TableGrid", "Table Grid", StyleType.Table)
+            grid.SetTableBorder(NewBorderWith("single", 0.5, "#000000"))
+            self.Add(grid)
+            const plain = NewStyle("PlainTable", "Plain Table", StyleType.Table)
+            self.Add(plain)
+            const accent = NewStyle("GridTableAccent", "Grid Table Accent", StyleType.Table)
+            accent.SetTableBorder(NewBorderWith("single", 0.5, "#8eaadb"))
+            accent.SetTableHeaderShading(.Some("#4472c4"))
+            accent.SetTableHeaderChr(NewCharProps())
+            accent.TableHeaderChr().SetColor(.Some("#ffffff"))
+            accent.TableHeaderChr().SetBold(Tri.On)
+            accent.SetTableBandShading(.Some("#d9e2f3"))
+            self.Add(accent)
+            const light = NewStyle("GridTableLight", "Grid Table Light", StyleType.Table)
+            light.SetTableBorder(NewBorderWith("single", 0.5, "#bfbfbf"))
+            light.SetTableHeaderChr(NewCharProps())
+            light.TableHeaderChr().SetBold(Tri.On)
+            light.SetTableBandShading(.Some("#f2f2f2"))
+            self.Add(light)
+        }
+        self.Touch()
+    }
+}
+
+fn NoStyleSheet() StyleSheet { StyleSheet { cell = cells.NullCell<styleSheetData>() } }
+
+fn styleSheetFields() styleSheetData {
+
+    styleSheetData {
+        defaultChar = NewCharProps()
+        defaultPara = NewParaProps()
+        list = cells.Handles<Style>()
+        byId = cells.TextMap<Style>(fn(value Style) Style { value.Clone() })
+        generation = 0
+        changedEvent = cells.NewSignal<bool>()
+    }
+}
+
+fn freshStyleSheet() StyleSheet {
+
+    StyleSheet { cell = cells.NewCell(styleSheetFields()) }
+}
+
+fn NewStyleSheet() StyleSheet {
+    const made = freshStyleSheet()
+    made.DefaultChar().SetFont(.Some("Liberation Serif"))
+    made.DefaultChar().SetSize(11.0)
+    made.DefaultPara().SetSpaceAfter(8.0)
+    made.DefaultPara().SetLine(1.08)
+    made.DefaultPara().SetLineRule(LineRule.Auto)
+    made.DefaultPara().SetIndLeft(0.0)
+    made.DefaultPara().SetIndRight(0.0)
+    made.DefaultPara().SetIndFirst(0.0)
+    made.DefaultPara().SetSpaceBefore(0.0)
+    made.DefaultPara().SetAlign(Align.Left)
+    made
+}
+
+fn StyleSheetBuiltinIds() cells.List<String> {
+    return cells.TextsOf(["Normal", "Heading1", "Heading2", "Heading3", "Heading4", "Heading5", "Heading6", "Heading7", "Heading8", "Heading9", "Title", "Subtitle", "Quote", "IntenseQuote", "NoSpacing", "ListParagraph", "Caption", "SourceCode", "TOCHeading", "Bibliography", "FootnoteText", "EndnoteText", "Header", "Footer", "CommentText"])
+}
+
+struct listLevelData {
+    start i32
+    format NumFormat
+    text String
+    bulletFont Option<String>
+    indLeft f64
+    hanging f64
+    align Align
+    suffix String
+    labelProps CharProps
+}
+
+struct ListLevel implements cells.Handle<ListLevel> {
+    cell cells.Cell<listLevelData>
+
+    fn Clone(self) ListLevel { ListLevel { cell = self.cell.Clone() } }
+
+    fn Same(self, other ListLevel) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Start(self) i32 { cells.Read(self.cell, fn(data listLevelData) i32 { data.start }) }
+
+    fn SetStart(self, value i32) void { self.cell.Edit(fn(&data listLevelData) void capture(value) { data.start = value }) }
+
+    fn Format(self) NumFormat { cells.Read(self.cell, fn(data listLevelData) NumFormat { data.format }) }
+
+    fn SetFormat(self, value NumFormat) void { self.cell.Edit(fn(&data listLevelData) void capture(value) { data.format = value }) }
+
+    fn Text(self) String { cells.Read(self.cell, fn(data listLevelData) String { strings.Copy(data.text) }) }
+
+    fn SetText(self, value String) void { self.cell.Edit(fn(&data listLevelData) void capture(value) { data.text = strings.Copy(value) }) }
+
+    fn BulletFont(self) Option<String> { cells.Read(self.cell, fn(data listLevelData) Option<String> { cells.CopyOption(data.bulletFont) }) }
+
+    fn SetBulletFont(self, value Option<String>) void { self.cell.Edit(fn(&data listLevelData) void capture(value) { data.bulletFont = cells.CopyOption(value) }) }
+
+    fn IndLeft(self) f64 { cells.Read(self.cell, fn(data listLevelData) f64 { data.indLeft }) }
+
+    fn SetIndLeft(self, value f64) void { self.cell.Edit(fn(&data listLevelData) void capture(value) { data.indLeft = value }) }
+
+    fn Hanging(self) f64 { cells.Read(self.cell, fn(data listLevelData) f64 { data.hanging }) }
+
+    fn SetHanging(self, value f64) void { self.cell.Edit(fn(&data listLevelData) void capture(value) { data.hanging = value }) }
+
+    fn Align(self) Align { cells.Read(self.cell, fn(data listLevelData) Align { data.align }) }
+
+    fn SetAlign(self, value Align) void { self.cell.Edit(fn(&data listLevelData) void capture(value) { data.align = value }) }
+
+    fn Suffix(self) String { cells.Read(self.cell, fn(data listLevelData) String { strings.Copy(data.suffix) }) }
+
+    fn SetSuffix(self, value String) void { self.cell.Edit(fn(&data listLevelData) void capture(value) { data.suffix = strings.Copy(value) }) }
+
+    fn LabelProps(self) CharProps { cells.Read(self.cell, fn(data listLevelData) CharProps { data.labelProps.Clone() }) }
+
+    fn SetLabelProps(self, value CharProps) void { self.cell.Edit(fn(&data listLevelData) void capture(value) { data.labelProps = value.Clone() }) }
+
+    fn Copy(self) ListLevel {
+        const l = NewListLevel()
+        l.SetStart(self.Start())
+        l.SetFormat(self.Format())
+        l.SetText(self.Text())
+        l.SetBulletFont(self.BulletFont())
+        l.SetIndLeft(self.IndLeft())
+        l.SetHanging(self.Hanging())
+        l.SetAlign(self.Align())
+        l.SetSuffix(self.Suffix())
+        l.SetLabelProps(self.LabelProps().Copy() if !self.LabelProps().IsNull() else NoCharProps())
+        return l
+    }
+}
+
+fn NoListLevel() ListLevel { ListLevel { cell = cells.NullCell<listLevelData>() } }
+
+fn listLevelFields() listLevelData {
+
+    listLevelData {
+        start = 1
+        format = NumFormat.Decimal
+        text = "%1."
+        bulletFont = .None
+        indLeft = 36.0
+        hanging = 18.0
+        align = Align.Left
+        suffix = "tab"
+        labelProps = NoCharProps()
+    }
+}
+
+fn freshListLevel() ListLevel {
+
+    ListLevel { cell = cells.NewCell(listLevelFields()) }
+}
+
+fn NewListLevel() ListLevel {
+    const made = freshListLevel()
+    made
+}
+
+struct listDefData {
+    id i32
+    levels cells.List<ListLevel>
+    name String
+}
+
+struct ListDef implements cells.Handle<ListDef> {
+    cell cells.Cell<listDefData>
+
+    fn Clone(self) ListDef { ListDef { cell = self.cell.Clone() } }
+
+    fn Same(self, other ListDef) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn IdValue(self) i32 { cells.Read(self.cell, fn(data listDefData) i32 { data.id }) }
+
+    fn SetIdValue(self, value i32) void { self.cell.Edit(fn(&data listDefData) void capture(value) { data.id = value }) }
+
+    fn Levels(self) cells.List<ListLevel> { cells.Read(self.cell, fn(data listDefData) cells.List<ListLevel> { data.levels.Clone() }) }
+
+    fn SetLevels(self, value cells.List<ListLevel>) void { self.cell.Edit(fn(&data listDefData) void capture(value) { data.levels = value.Clone() }) }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data listDefData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data listDefData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Copy(self) ListDef {
+        const d = NewListDef(self.IdValue())
+        for i in range(0, 9, 1) {
+            d.Levels().Set(i, self.Levels().At(i).Copy())
+        }
+        d.SetName(self.Name())
+        return d
+    }
+
+    fn IsBullet(self) bool {
+        return self.Levels().At(0).Format() == NumFormat.Bullet
+    }
+}
+
+fn NoListDef() ListDef { ListDef { cell = cells.NullCell<listDefData>() } }
+
+fn listDefFields() listDefData {
+    const items = cells.Handles<ListLevel>()
+    items.Resize(9, NoListLevel())
+    listDefData {
+        id = 0
+        levels = items.Clone()
+        name = ""
+    }
+}
+
+fn freshListDef() ListDef {
+
+    ListDef { cell = cells.NewCell(listDefFields()) }
+}
+
+fn NewListDef(id i32) ListDef {
+    const made = freshListDef()
+    made.SetIdValue(id)
+    for i in range(0, 9, 1) {
+        made.Levels().Set(i, NewListLevel())
+    }
+    made
+}
+
+struct listInstanceData {
+    id i32
+    defId i32
+    startOverride cells.Map<i32, i32>
+}
+
+struct ListInstance implements cells.Handle<ListInstance> {
+    cell cells.Cell<listInstanceData>
+
+    fn Clone(self) ListInstance { ListInstance { cell = self.cell.Clone() } }
+
+    fn Same(self, other ListInstance) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn IdValue(self) i32 { cells.Read(self.cell, fn(data listInstanceData) i32 { data.id }) }
+
+    fn SetIdValue(self, value i32) void { self.cell.Edit(fn(&data listInstanceData) void capture(value) { data.id = value }) }
+
+    fn DefId(self) i32 { cells.Read(self.cell, fn(data listInstanceData) i32 { data.defId }) }
+
+    fn SetDefId(self, value i32) void { self.cell.Edit(fn(&data listInstanceData) void capture(value) { data.defId = value }) }
+
+    fn StartOverride(self) cells.Map<i32, i32> { cells.Read(self.cell, fn(data listInstanceData) cells.Map<i32, i32> { data.startOverride.Clone() }) }
+
+    fn SetStartOverride(self, value cells.Map<i32, i32>) void { self.cell.Edit(fn(&data listInstanceData) void capture(value) { data.startOverride = value.Clone() }) }
+
+    fn Copy(self) ListInstance {
+        const n = NewListInstance(self.IdValue(), self.DefId())
+        const table = self.StartOverride()
+        for key in table.Keys().Items() {
+            const entry = table.At(key)
+            n.StartOverride().Set(key, entry)
+        }
+        return n
+    }
+}
+
+fn NoListInstance() ListInstance { ListInstance { cell = cells.NullCell<listInstanceData>() } }
+
+fn listInstanceFields() listInstanceData {
+
+    listInstanceData {
+        id = 0
+        defId = 0
+        startOverride = cells.IntMap<i32>(fn(value i32) i32 { value })
+    }
+}
+
+fn freshListInstance() ListInstance {
+
+    ListInstance { cell = cells.NewCell(listInstanceFields()) }
+}
+
+fn NewListInstance(id i32, defId i32) ListInstance {
+    const made = freshListInstance()
+    made.SetIdValue(id)
+    made.SetDefId(defId)
+    made
+}
+
+struct numberingData {
+    defs cells.List<ListDef>
+    instances cells.List<ListInstance>
+}
+
+struct Numbering implements cells.Handle<Numbering> {
+    cell cells.Cell<numberingData>
+
+    fn Clone(self) Numbering { Numbering { cell = self.cell.Clone() } }
+
+    fn Same(self, other Numbering) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Defs(self) cells.List<ListDef> { cells.Read(self.cell, fn(data numberingData) cells.List<ListDef> { data.defs.Clone() }) }
+
+    fn SetDefs(self, value cells.List<ListDef>) void { self.cell.Edit(fn(&data numberingData) void capture(value) { data.defs = value.Clone() }) }
+
+    fn Instances(self) cells.List<ListInstance> { cells.Read(self.cell, fn(data numberingData) cells.List<ListInstance> { data.instances.Clone() }) }
+
+    fn SetInstances(self, value cells.List<ListInstance>) void { self.cell.Edit(fn(&data numberingData) void capture(value) { data.instances = value.Clone() }) }
+
+    fn Copy(self) Numbering {
+        const n = NewNumbering()
+        for d in self.Defs().Items() {
+            n.Defs().Add(d.Copy())
+        }
+        for i in self.Instances().Items() {
+            n.Instances().Add(i.Copy())
+        }
+        return n
+    }
+
+    fn Instance(self, id i32) ListInstance {
+        for i in self.Instances().Items() {
+            if i.IdValue() == id return i.Clone()
+        }
+        return NoListInstance()
+    }
+
+    fn Def(self, id i32) ListDef {
+        for d in self.Defs().Items() {
+            if d.IdValue() == id return d.Clone()
+        }
+        return NoListDef()
+    }
+
+    fn DefFor(self, numId i32) ListDef {
+        const inst = self.Instance(numId)
+        return self.Def(inst.DefId()) if !inst.IsNull() else NoListDef()
+    }
+
+    fn Level(self, numId i32, lvl i32) ListLevel {
+        const d = self.DefFor(numId)
+        if d.IsNull() return NoListLevel()
+        return d.Levels().At(numeric.ClampInt(lvl, 0, 8))
+    }
+
+    fn NextDefId(self) i32 {
+        var m = 0
+        for d in self.Defs().Items() {
+            if d.IdValue() >= m {
+                m = d.IdValue() + 1
+            }
+        }
+        return m
+    }
+
+    fn NextInstanceId(self) i32 {
+        var m = 1
+        for i in self.Instances().Items() {
+            if i.IdValue() >= m {
+                m = i.IdValue() + 1
+            }
+        }
+        return m
+    }
+
+    fn AddInstance(self, d ListDef) i32 {
+        if !self.Defs().Contains(d) {
+            self.Defs().Add(d.Clone())
+        }
+        const inst = NewListInstance(self.NextInstanceId(), d.IdValue())
+        self.Instances().Add(inst.Clone())
+        return inst.IdValue()
+    }
+
+    fn Merge(self, src Numbering) cells.Map<i32, i32> {
+        const defmap = cells.IntMap<i32>(fn(value i32) i32 { value })
+        const map = cells.IntMap<i32>(fn(value i32) i32 { value })
+        for d in src.Defs().Items() {
+            const nd = d.Copy()
+            nd.SetIdValue(self.NextDefId())
+            self.Defs().Add(nd.Clone())
+            defmap.Set(d.IdValue(), nd.IdValue())
+        }
+        for i in src.Instances().Items() {
+            const ni = i.Copy()
+            ni.SetIdValue(self.NextInstanceId())
+            if defmap.Has(i.DefId()) {
+                ni.SetDefId(values.ValueOr<i32>(defmap.Get(i.DefId()), 0))
+            }
+            self.Instances().Add(ni.Clone())
+            map.Set(i.IdValue(), ni.IdValue())
+        }
+        return map
+    }
+
+    fn Restart(self, numId i32) i32 {
+        const inst = self.Instance(numId)
+        if inst.IsNull() return numId
+        const n = NewListInstance(self.NextInstanceId(), inst.DefId())
+        for i in range(0, 9, 1) {
+            const lv = self.Def(inst.DefId()).Levels().At(i)
+            n.StartOverride().Set(i, lv.Start())
+        }
+        self.Instances().Add(n.Clone())
+        return n.IdValue()
+    }
+
+    fn MakeBullets(self, chars cells.List<String>) ListDef {
+        const d = NewListDef(self.NextDefId())
+        const found = chars.Copy()
+        const marks = found.Clone() if !found.IsNull() else cells.TextsOf(["•", "◦", "▪"])
+        for i in range(0, 9, 1) {
+            const l = d.Levels().At(i)
+            l.SetFormat(NumFormat.Bullet)
+            l.SetText(marks.At(i % marks.Size()))
+            l.SetIndLeft(f64.From(36 * (i + 1)))
+            l.SetHanging(18.0)
+        }
+        d.SetName("bullets")
+        return d
+    }
+
+    fn MakeNumbers(self, formats cells.List<NumFormat>) ListDef {
+        const d = NewListDef(self.NextDefId())
+        const found = formats.Copy()
+        const items = cells.NewList<NumFormat>(fn(value NumFormat) NumFormat { value }, fn(left NumFormat, right NumFormat) bool { left == right })
+        items.Add(NumFormat.Decimal)
+        items.Add(NumFormat.LowerLetter)
+        items.Add(NumFormat.LowerRoman)
+        const fm = found.Clone() if !found.IsNull() else items.Clone()
+        for i in range(0, 9, 1) {
+            const l = d.Levels().At(i)
+            l.SetFormat(fm.At(i % fm.Size()))
+            l.SetText("%" + format.I32(i + 1) + ".")
+            l.SetIndLeft(f64.From(36 * (i + 1)))
+            l.SetHanging(18.0)
+        }
+        d.SetName("numbers")
+        return d
+    }
+
+    fn MakeOutline(self) ListDef {
+        const d = NewListDef(self.NextDefId())
+        for i in range(0, 9, 1) {
+            const l = d.Levels().At(i)
+            l.SetFormat(NumFormat.Decimal)
+            const sb = cells.NewWriter()
+            for k in range(0, i + 1, 1) {
+                if k > 0 {
+                    sb.AppendChar(46)
+                }
+                sb.Append("%" + format.I32(k + 1))
+            }
+            if i == 0 {
+                sb.AppendChar(46)
+            }
+            l.SetText(sb.Text())
+            l.SetIndLeft(18.0 + 21.6 * f64.From(i) + 18.0)
+            l.SetHanging(18.0 + 7.2 * f64.From(i))
+        }
+        d.SetName("outline")
+        return d
+    }
+}
+
+fn NoNumbering() Numbering { Numbering { cell = cells.NullCell<numberingData>() } }
+
+fn numberingFields() numberingData {
+
+    numberingData {
+        defs = cells.Handles<ListDef>()
+        instances = cells.Handles<ListInstance>()
+    }
+}
+
+fn freshNumbering() Numbering {
+
+    Numbering { cell = cells.NewCell(numberingFields()) }
+}
+
+fn NewNumbering() Numbering {
+    const made = freshNumbering()
+    made
+}
+
+fn NumberingFormatNumber(n i32, f NumFormat) String {
+    match f {
+        LowerLetter: {
+            return values.Down(NumberingLetters(n))
+        }
+        UpperLetter: {
+            return NumberingLetters(n)
+        }
+        LowerRoman: {
+            return values.Down(NumberingRoman(n))
+        }
+        UpperRoman: {
+            return NumberingRoman(n)
+        }
+        DecimalZero: {
+            return "0" + format.I32(n) if n < 10 else format.I32(n)
+        }
+        Ordinal: {
+            return NumberingOrdinal(n)
+        }
+        None: {
+            return ""
+        }
+        Bullet: {
+            return "•"
+        }
+        _: {
+            return format.I32(n)
+        }
+    }
+}
+
+fn NumberingLetters(n i32) String {
+    if n <= 0 return ""
+    const k = (n - 1) % 26
+    const rep = (n - 1) / 26 + 1
+    const sb = cells.NewWriter()
+    for i in range(0, rep, 1) {
+        sb.Append(values.ByteText(values.ByteOfI32(65 + k)))
+    }
+    return sb.Text()
+}
+
+fn NumberingRoman(n i32) String {
+    var n2 = n
+    if n2 <= 0 || n2 >= 4000 return format.I32(n2)
+    const vals = cells.IntsOf([1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1])
+    const syms = cells.TextsOf(["M", "CM", "D", "CD", "C", "XC", "L", "XL", "X", "IX", "V", "IV", "I"])
+    const sb = cells.NewWriter()
+    for i in range(0, vals.Size(), 1) {
+        while n2 >= vals.At(i) {
+            sb.Append(syms.At(i))
+            n2 -= vals.At(i)
+        }
+    }
+    return sb.Text()
+}
+
+fn NumberingOrdinal(n i32) String {
+    const m = n % 100
+    if m >= 11 && m <= 13 return format.I32(n) + "th"
+    const subject = n % 10
+    if subject == 1 return format.I32(n) + "st"
+    if subject == 2 return format.I32(n) + "nd"
+    if subject == 3 return format.I32(n) + "rd"
+    return format.I32(n) + "th"
+}
+
+struct countsData {
+    c cells.List<i32>
+}
+
+struct Counts implements cells.Handle<Counts> {
+    cell cells.Cell<countsData>
+
+    fn Clone(self) Counts { Counts { cell = self.cell.Clone() } }
+
+    fn Same(self, other Counts) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn C(self) cells.List<i32> { cells.Read(self.cell, fn(data countsData) cells.List<i32> { data.c.Clone() }) }
+
+    fn SetC(self, value cells.List<i32>) void { self.cell.Edit(fn(&data countsData) void capture(value) { data.c = value.Clone() }) }
+}
+
+fn NoCounts() Counts { Counts { cell = cells.NullCell<countsData>() } }
+
+fn countsFields() countsData {
+
+    countsData {
+        c = values.IntsFilled(9, 0)
+    }
+}
+
+fn freshCounts() Counts {
+
+    Counts { cell = cells.NewCell(countsFields()) }
+}
+
+fn NewCounts() Counts {
+    const made = freshCounts()
+    made
+}
+
+struct listCounterData {
+    counters cells.Map<i32, Counts>
+    numbering Numbering
+}
+
+struct ListCounter implements cells.Handle<ListCounter> {
+    cell cells.Cell<listCounterData>
+
+    fn Clone(self) ListCounter { ListCounter { cell = self.cell.Clone() } }
+
+    fn Same(self, other ListCounter) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Counters(self) cells.Map<i32, Counts> { cells.Read(self.cell, fn(data listCounterData) cells.Map<i32, Counts> { data.counters.Clone() }) }
+
+    fn SetCounters(self, value cells.Map<i32, Counts>) void { self.cell.Edit(fn(&data listCounterData) void capture(value) { data.counters = value.Clone() }) }
+
+    fn Numbering(self) Numbering { cells.Read(self.cell, fn(data listCounterData) Numbering { data.numbering.Clone() }) }
+
+    fn SetNumbering(self, value Numbering) void { self.cell.Edit(fn(&data listCounterData) void capture(value) { data.numbering = value.Clone() }) }
+
+    fn Label(self, numId i32, lvl i32) Option<String> {
+        var lvl2 = lvl
+        const inst = self.Numbering().Instance(numId)
+        if inst.IsNull() return .None
+        const d = self.Numbering().Def(inst.DefId())
+        if d.IsNull() return .None
+        lvl2 = numeric.ClampInt(lvl2, 0, 8)
+        const key = self.SharedKey(inst)
+        var counts = values.ValueOr<Counts>(self.Counters().Get(key), NoCounts())
+        if counts.IsNull() {
+            counts = NewCounts()
+            for i in range(0, 9, 1) {
+                counts.C().Set(i, self.StartOf(inst, d, i) - 1)
+            }
+            self.Counters().Set(key, counts.Clone())
+        }
+        const c = counts.C()
+        c.Set(lvl2, c.At(lvl2) + 1)
+        for i in range(lvl2 + 1, 9, 1) {
+            c.Set(i, self.StartOf(inst, d, i) - 1)
+        }
+        const lv = d.Levels().At(lvl2)
+        if lv.Format() == NumFormat.Bullet return .Some(lv.Text())
+        const sb = cells.NewWriter()
+        const t = lv.Text()
+        var i = 0
+        while i < cells.Length(t) {
+            if cells.ByteAt(t, i) == 37 && i + 1 < cells.Length(t) && i32.From(values.SmallOfU8(cells.ByteAt(t, i + 1))) >= 49 && i32.From(values.SmallOfU8(cells.ByteAt(t, i + 1))) <= 57 {
+                const refLvl = i32.From(values.SmallOfU8(cells.ByteAt(t, i + 1))) - 49
+                var val = c.At(refLvl)
+                if val < self.StartOf(inst, d, refLvl) {
+                    val = self.StartOf(inst, d, refLvl)
+                }
+                sb.Append(NumberingFormatNumber(val, d.Levels().At(refLvl).Format()))
+                i += 2
+            } else {
+                sb.Append(values.ByteText(cells.ByteAt(t, i)))
+                i += 1
+            }
+        }
+        return .Some(sb.Text())
+    }
+
+    fn SharedKey(self, inst ListInstance) i32 {
+        if inst.StartOverride().Size() > 0 return 1000000 + inst.IdValue()
+        return inst.DefId()
+    }
+
+    fn StartOf(self, inst ListInstance, d ListDef, lvl i32) i32 {
+        if inst.StartOverride().Has(lvl) return values.ValueOr<i32>(inst.StartOverride().Get(lvl), 0)
+        return d.Levels().At(lvl).Start()
+    }
+}
+
+fn NoListCounter() ListCounter { ListCounter { cell = cells.NullCell<listCounterData>() } }
+
+fn listCounterFields() listCounterData {
+
+    listCounterData {
+        counters = cells.IntMap<Counts>(fn(value Counts) Counts { value.Clone() })
+        numbering = NoNumbering()
+    }
+}
+
+fn freshListCounter() ListCounter {
+
+    ListCounter { cell = cells.NewCell(listCounterFields()) }
+}
+
+fn NewListCounter(numbering Numbering) ListCounter {
+    const made = freshListCounter()
+    made.SetNumbering(numbering.Clone())
+    made
+}

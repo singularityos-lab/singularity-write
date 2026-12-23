@@ -1,0 +1,908 @@
+package write
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import std.format
+import std.text as strings
+
+struct cfbReaderData {
+    data values.Octets
+    sectorSize i32
+    miniSize i32
+    miniCutoff u32
+    fat cells.List<u32>
+    minifat cells.List<u32>
+    ministream values.Octets
+    entries cells.Map<String, i32>
+    starts cells.List<u32>
+    sizes cells.List<u32>
+}
+
+struct CfbReader implements cells.Handle<CfbReader> {
+    cell cells.Cell<cfbReaderData>
+
+    fn Clone(self) CfbReader { CfbReader { cell = self.cell.Clone() } }
+
+    fn Same(self, other CfbReader) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Data(self) values.Octets { cells.Read(self.cell, fn(data cfbReaderData) values.Octets { data.data.Clone() }) }
+
+    fn SetData(self, value values.Octets) void { self.cell.Edit(fn(&data cfbReaderData) void capture(value) { data.data = value.Clone() }) }
+
+    fn SectorSize(self) i32 { cells.Read(self.cell, fn(data cfbReaderData) i32 { data.sectorSize }) }
+
+    fn SetSectorSize(self, value i32) void { self.cell.Edit(fn(&data cfbReaderData) void capture(value) { data.sectorSize = value }) }
+
+    fn MiniSize(self) i32 { cells.Read(self.cell, fn(data cfbReaderData) i32 { data.miniSize }) }
+
+    fn SetMiniSize(self, value i32) void { self.cell.Edit(fn(&data cfbReaderData) void capture(value) { data.miniSize = value }) }
+
+    fn MiniCutoff(self) u32 { cells.Read(self.cell, fn(data cfbReaderData) u32 { data.miniCutoff }) }
+
+    fn SetMiniCutoff(self, value u32) void { self.cell.Edit(fn(&data cfbReaderData) void capture(value) { data.miniCutoff = value }) }
+
+    fn Fat(self) cells.List<u32> { cells.Read(self.cell, fn(data cfbReaderData) cells.List<u32> { data.fat.Clone() }) }
+
+    fn SetFat(self, value cells.List<u32>) void { self.cell.Edit(fn(&data cfbReaderData) void capture(value) { data.fat = value.Clone() }) }
+
+    fn Minifat(self) cells.List<u32> { cells.Read(self.cell, fn(data cfbReaderData) cells.List<u32> { data.minifat.Clone() }) }
+
+    fn SetMinifat(self, value cells.List<u32>) void { self.cell.Edit(fn(&data cfbReaderData) void capture(value) { data.minifat = value.Clone() }) }
+
+    fn Ministream(self) values.Octets { cells.Read(self.cell, fn(data cfbReaderData) values.Octets { data.ministream.Clone() }) }
+
+    fn SetMinistream(self, value values.Octets) void { self.cell.Edit(fn(&data cfbReaderData) void capture(value) { data.ministream = value.Clone() }) }
+
+    fn Entries(self) cells.Map<String, i32> { cells.Read(self.cell, fn(data cfbReaderData) cells.Map<String, i32> { data.entries.Clone() }) }
+
+    fn SetEntries(self, value cells.Map<String, i32>) void { self.cell.Edit(fn(&data cfbReaderData) void capture(value) { data.entries = value.Clone() }) }
+
+    fn Starts(self) cells.List<u32> { cells.Read(self.cell, fn(data cfbReaderData) cells.List<u32> { data.starts.Clone() }) }
+
+    fn SetStarts(self, value cells.List<u32>) void { self.cell.Edit(fn(&data cfbReaderData) void capture(value) { data.starts = value.Clone() }) }
+
+    fn Sizes(self) cells.List<u32> { cells.Read(self.cell, fn(data cfbReaderData) cells.List<u32> { data.sizes.Clone() }) }
+
+    fn SetSizes(self, value cells.List<u32>) void { self.cell.Edit(fn(&data cfbReaderData) void capture(value) { data.sizes = value.Clone() }) }
+
+    fn SectorOffset(self, s u32) i32 {
+        return values.IntOfU32(values.MulU32(values.AddU32(s, 1), values.UintOfI32(self.SectorSize())))
+    }
+
+    fn U16(self, i i32) u16 {
+        return values.UshortOfI32(i32.From(self.Data().At(i)) | (i32.From(self.Data().At(i + 1)) << 8))
+    }
+
+    fn U32(self, i i32) u32 {
+        if i + 4 > self.Data().Size() return 4294967295
+        return ((u32.From(self.Data().At(i)) | (u32.From(self.Data().At(i + 1)) << 8)) | (u32.From(self.Data().At(i + 2)) << 16)) | (u32.From(self.Data().At(i + 3)) << 24)
+    }
+
+    fn Chain(self, start u32, table cells.List<u32>, ssize i32, limit u32) values.Octets {
+        const outBuf = values.NewOctets(0)
+        var s = start
+        var guard = 0
+        const mini = ssize == self.MiniSize() && table.Same(self.Minifat())
+        while true {
+            var holds = s != 0xFFFFFFFE && s != 0xFFFFFFFF && s < values.UintOfI32(table.Size())
+            if holds {
+                const before = guard
+                guard += 1
+                holds = before < 1000000
+            }
+            if !holds break
+            if mini {
+                const off = values.IntOfU32(values.MulU32(s, values.UintOfI32(ssize)))
+                if off + ssize > self.Ministream().Size() break
+                outBuf.AddAll(self.Ministream().Slice(off, off + ssize))
+            } else {
+                const off = self.SectorOffset(s)
+                if off + ssize > self.Data().Size() {
+                    if off < self.Data().Size() {
+                        outBuf.AddAll(self.Data().Slice(off, self.Data().Size()))
+                    }
+                    break
+                }
+                outBuf.AddAll(self.Data().Slice(off, off + ssize))
+            }
+            if !values.IsGap(limit) && values.UintOfI32(outBuf.Size()) >= limit break
+            s = table.At(values.IntOfU32(s))
+        }
+        if !values.IsGap(limit) && values.UintOfI32(outBuf.Size()) > limit {
+            outBuf.Resize(values.IntOfU32(limit))
+        }
+        return outBuf.Clone()
+    }
+
+    fn Stream(self, name String) values.Octets {
+        if !self.Entries().Has(name) return values.NoOctets()
+        const idx = values.ValueOr<i32>(self.Entries().Get(name), 0)
+        const size = self.Sizes().At(idx)
+        if size < self.MiniCutoff() return self.Chain(self.Starts().At(idx), self.Minifat(), self.MiniSize(), size)
+        return self.Chain(self.Starts().At(idx), self.Fat(), self.SectorSize(), size)
+    }
+}
+
+fn NoCfbReader() CfbReader { CfbReader { cell = cells.NullCell<cfbReaderData>() } }
+
+fn cfbReaderFields() cfbReaderData {
+
+    cfbReaderData {
+        data = values.NoOctets()
+        sectorSize = 0
+        miniSize = 0
+        miniCutoff = 0
+        fat = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+        minifat = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+        ministream = values.NewOctets(0)
+        entries = cells.TextMap<i32>(fn(value i32) i32 { value })
+        starts = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+        sizes = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+    }
+}
+
+fn freshCfbReader() CfbReader {
+
+    CfbReader { cell = cells.NewCell(cfbReaderFields()) }
+}
+
+fn NewCfbReader(data values.Octets) Result<CfbReader, values.Fault> {
+    const made = freshCfbReader()
+    made.SetData(data.Copy())
+    if data.Size() < 512 || i32.From(data.At(0)) != 0xD0 || i32.From(data.At(1)) != 0xCF {
+        return .Err(values.NewFault("Write.FormatError.INVALID", "not a compound file"))
+    }
+    made.SetSectorSize(values.ShlI32(1, i32.From(made.U16(0x1E))))
+    made.SetMiniSize(values.ShlI32(1, i32.From(made.U16(0x20))))
+    made.SetMiniCutoff(made.U32(0x38))
+    const nfat = made.U32(0x2C)
+    const dirStart = made.U32(0x30)
+    const minifatStart = made.U32(0x3C)
+    const difatStart = made.U32(0x44)
+    var difat = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+    for i in range(0, 109, 1) {
+        const v = made.U32(0x4C + i * 4)
+        if v != 0xFFFFFFFF {
+            difat.Add(v)
+        }
+    }
+    var ds = difatStart
+    var guard = 0
+    while true {
+        var holds = ds != 0xFFFFFFFE && ds != 0xFFFFFFFF
+        if holds {
+            const before = guard
+            guard += 1
+            holds = before < 10000
+        }
+        if !holds break
+        const off = made.SectorOffset(ds)
+        const per = made.SectorSize() / 4 - 1
+        for i in range(0, per, 1) {
+            const v = made.U32(off + i * 4)
+            if v != 0xFFFFFFFF {
+                difat.Add(v)
+            }
+        }
+        ds = made.U32(off + per * 4)
+    }
+    var i = 0
+    while i < difat.Size() && i < values.IntOfU32(nfat) {
+        const off = made.SectorOffset(difat.At(i))
+        var k = 0
+        while k < made.SectorSize() / 4 {
+            made.Fat().Add(made.U32(off + k * 4))
+            k += 1
+        }
+        i += 1
+    }
+    const dir = made.Chain(dirStart, made.Fat(), made.SectorSize(), 0)
+    var i2 = 0
+    while i2 + 128 <= dir.Size() {
+        const nameLen = i32.From(dir.At(i2 + 0x40)) | (i32.From(dir.At(i2 + 0x41)) << 8)
+        const sb = cells.NewWriter()
+        var k = 0
+        while k + 1 < nameLen - 2 && k < 64 {
+            sb.AppendChar(values.UintOfI32(i32.From(dir.At(i2 + k)) | (i32.From(dir.At(i2 + k + 1)) << 8)))
+            k += 2
+        }
+        const start = ((u32.From(dir.At(i2 + 0x74)) | (u32.From(dir.At(i2 + 0x75)) << 8)) | (u32.From(dir.At(i2 + 0x76)) << 16)) | (u32.From(dir.At(i2 + 0x77)) << 24)
+        const size = ((u32.From(dir.At(i2 + 0x78)) | (u32.From(dir.At(i2 + 0x79)) << 8)) | (u32.From(dir.At(i2 + 0x7A)) << 16)) | (u32.From(dir.At(i2 + 0x7B)) << 24)
+        const typeValue = i32.From(dir.At(i2 + 0x42))
+        made.Starts().Add(start)
+        made.Sizes().Add(size)
+        if typeValue == 5 {
+            made.SetMinistream(made.Chain(start, made.Fat(), made.SectorSize(), size))
+        } else {
+            if typeValue == 2 && !made.Entries().Has(sb.Text()) {
+                made.Entries().Set(sb.Text(), made.Starts().Size() - 1)
+            }
+        }
+        i2 += 128
+    }
+    if minifatStart != 0xFFFFFFFE {
+        const mf = made.Chain(minifatStart, made.Fat(), made.SectorSize(), 0)
+        var i3 = 0
+        while i3 + 4 <= mf.Size() {
+            made.Minifat().Add(((u32.From(mf.At(i3)) | (u32.From(mf.At(i3 + 1)) << 8)) | (u32.From(mf.At(i3 + 2)) << 16)) | (u32.From(mf.At(i3 + 3)) << 24))
+            i3 += 4
+        }
+    }
+    .Ok(made)
+}
+
+struct runData {
+    fcStart u32
+    fcEnd u32
+    props CharProps
+}
+
+struct Run implements cells.Handle<Run> {
+    cell cells.Cell<runData>
+
+    fn Clone(self) Run { Run { cell = self.cell.Clone() } }
+
+    fn Same(self, other Run) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn FcStart(self) u32 { cells.Read(self.cell, fn(data runData) u32 { data.fcStart }) }
+
+    fn SetFcStart(self, value u32) void { self.cell.Edit(fn(&data runData) void capture(value) { data.fcStart = value }) }
+
+    fn FcEnd(self) u32 { cells.Read(self.cell, fn(data runData) u32 { data.fcEnd }) }
+
+    fn SetFcEnd(self, value u32) void { self.cell.Edit(fn(&data runData) void capture(value) { data.fcEnd = value }) }
+
+    fn Props(self) CharProps { cells.Read(self.cell, fn(data runData) CharProps { data.props.Clone() }) }
+
+    fn SetProps(self, value CharProps) void { self.cell.Edit(fn(&data runData) void capture(value) { data.props = value.Clone() }) }
+}
+
+fn NoRun() Run { Run { cell = cells.NullCell<runData>() } }
+
+fn runFields() runData {
+
+    runData {
+        fcStart = 0
+        fcEnd = 0
+        props = NoCharProps()
+    }
+}
+
+fn freshRun() Run {
+
+    Run { cell = cells.NewCell(runFields()) }
+}
+
+fn NewRun() Run {
+    const made = freshRun()
+    made
+}
+
+struct pRunData {
+    fcStart u32
+    fcEnd u32
+    istd i32
+    inTable bool
+    ttp bool
+    align Align
+}
+
+struct PRun implements cells.Handle<PRun> {
+    cell cells.Cell<pRunData>
+
+    fn Clone(self) PRun { PRun { cell = self.cell.Clone() } }
+
+    fn Same(self, other PRun) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn FcStart(self) u32 { cells.Read(self.cell, fn(data pRunData) u32 { data.fcStart }) }
+
+    fn SetFcStart(self, value u32) void { self.cell.Edit(fn(&data pRunData) void capture(value) { data.fcStart = value }) }
+
+    fn FcEnd(self) u32 { cells.Read(self.cell, fn(data pRunData) u32 { data.fcEnd }) }
+
+    fn SetFcEnd(self, value u32) void { self.cell.Edit(fn(&data pRunData) void capture(value) { data.fcEnd = value }) }
+
+    fn Istd(self) i32 { cells.Read(self.cell, fn(data pRunData) i32 { data.istd }) }
+
+    fn SetIstd(self, value i32) void { self.cell.Edit(fn(&data pRunData) void capture(value) { data.istd = value }) }
+
+    fn InTable(self) bool { cells.Read(self.cell, fn(data pRunData) bool { data.inTable }) }
+
+    fn SetInTable(self, value bool) void { self.cell.Edit(fn(&data pRunData) void capture(value) { data.inTable = value }) }
+
+    fn Ttp(self) bool { cells.Read(self.cell, fn(data pRunData) bool { data.ttp }) }
+
+    fn SetTtp(self, value bool) void { self.cell.Edit(fn(&data pRunData) void capture(value) { data.ttp = value }) }
+
+    fn Align(self) Align { cells.Read(self.cell, fn(data pRunData) Align { data.align }) }
+
+    fn SetAlign(self, value Align) void { self.cell.Edit(fn(&data pRunData) void capture(value) { data.align = value }) }
+}
+
+fn NoPRun() PRun { PRun { cell = cells.NullCell<pRunData>() } }
+
+fn pRunFields() pRunData {
+
+    pRunData {
+        fcStart = 0
+        fcEnd = 0
+        istd = 0
+        inTable = false
+        ttp = false
+        align = Align.Inherit
+    }
+}
+
+fn freshPRun() PRun {
+
+    PRun { cell = cells.NewCell(pRunFields()) }
+}
+
+fn NewPRun() PRun {
+    const made = freshPRun()
+    made
+}
+
+struct docReaderData {
+    wd values.Octets
+    table values.Octets
+    chpRuns cells.List<Run>
+    papRuns cells.List<PRun>
+}
+
+struct DocReader implements cells.Handle<DocReader> {
+    cell cells.Cell<docReaderData>
+
+    fn Clone(self) DocReader { DocReader { cell = self.cell.Clone() } }
+
+    fn Same(self, other DocReader) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Wd(self) values.Octets { cells.Read(self.cell, fn(data docReaderData) values.Octets { data.wd.Clone() }) }
+
+    fn SetWd(self, value values.Octets) void { self.cell.Edit(fn(&data docReaderData) void capture(value) { data.wd = value.Clone() }) }
+
+    fn Table(self) values.Octets { cells.Read(self.cell, fn(data docReaderData) values.Octets { data.table.Clone() }) }
+
+    fn SetTable(self, value values.Octets) void { self.cell.Edit(fn(&data docReaderData) void capture(value) { data.table = value.Clone() }) }
+
+    fn ChpRuns(self) cells.List<Run> { cells.Read(self.cell, fn(data docReaderData) cells.List<Run> { data.chpRuns.Clone() }) }
+
+    fn SetChpRuns(self, value cells.List<Run>) void { self.cell.Edit(fn(&data docReaderData) void capture(value) { data.chpRuns = value.Clone() }) }
+
+    fn PapRuns(self) cells.List<PRun> { cells.Read(self.cell, fn(data docReaderData) cells.List<PRun> { data.papRuns.Clone() }) }
+
+    fn SetPapRuns(self, value cells.List<PRun>) void { self.cell.Edit(fn(&data docReaderData) void capture(value) { data.papRuns = value.Clone() }) }
+
+    fn Read(self, data values.Octets) Result<Document, values.Fault> {
+        const got = NewCfbReader(data) else fault { return .Err(fault) }
+        const cfb = got.Clone()
+        self.SetWd(cfb.Stream("WordDocument"))
+        if self.Wd().IsNull() || self.Wd().Size() < 0x200 || i32.From(DocReaderR16(self.Wd(), 0)) != 0xA5EC {
+            return .Err(values.NewFault("Write.FormatError.INVALID", i18n.TrIn("singularity-write", "The file is not a Word 97-2003 document.")))
+        }
+        const flags = DocReaderR16(self.Wd(), 0x0A)
+        if (i32.From(flags) & 0x0100) != 0 {
+            return .Err(values.NewFault("Write.FormatError.ENCRYPTED", i18n.TrIn("singularity-write", "The document is password protected.")))
+        }
+        self.SetTable(cfb.Stream("1Table" if (i32.From(flags) & 0x0200) != 0 else "0Table"))
+        if self.Table().IsNull() {
+            return .Err(values.NewFault("Write.FormatError.INVALID", i18n.TrIn("singularity-write", "The document has no table stream.")))
+        }
+        const csw = i32.From(DocReaderR16(self.Wd(), 32))
+        const lwOff = 32 + 2 + csw * 2
+        const cslw = i32.From(DocReaderR16(self.Wd(), lwOff))
+        const ccpText = values.IntOfU32(DocReaderR32(self.Wd(), lwOff + 2 + 3 * 4))
+        const fclcb = lwOff + 2 + cslw * 4 + 2
+        const fcClx = DocReaderR32(self.Wd(), fclcb + 33 * 8)
+        const lcbClx = DocReaderR32(self.Wd(), fclcb + 33 * 8 + 4)
+        const fcBteChpx = DocReaderR32(self.Wd(), fclcb + 12 * 8)
+        const lcbBteChpx = DocReaderR32(self.Wd(), fclcb + 12 * 8 + 4)
+        const fcBtePapx = DocReaderR32(self.Wd(), fclcb + 13 * 8)
+        const lcbBtePapx = DocReaderR32(self.Wd(), fclcb + 13 * 8 + 4)
+        self.ReadChpx(fcBteChpx, lcbBteChpx)
+        self.ReadPapx(fcBtePapx, lcbBtePapx)
+        const doc = DocumentCreateBlank()
+        doc.Body().Clear()
+        self.Build(doc, fcClx, lcbClx, ccpText)
+        self.ReadProps(cfb, doc)
+        if doc.Body().Size() == 0 {
+            doc.Body().Add(NewParagraph("Normal").base)
+        }
+        return .Ok(doc)
+    }
+
+    fn ReadProps(self, cfb CfbReader, doc Document) void {
+        const si = cfb.Stream((cells.CharText(5) + "SummaryInformation"))
+        if si.IsNull() || si.Size() < 48 return
+        const off = DocReaderR32(si, 44)
+        if values.AddU32(off, 8) > values.UintOfI32(si.Size()) return
+        const count = DocReaderR32(si, values.IntOfU32(off) + 4)
+        var i u32 = 0
+        while i < count && i < 64 {
+            const pid = DocReaderR32(si, values.IntOfU32(values.AddU32(values.AddU32(off, 8), values.MulU32(i, 8))))
+            const poff = DocReaderR32(si, values.IntOfU32(values.AddU32(values.AddU32(off, 12), values.MulU32(i, 8))))
+            const p = values.IntOfU32(values.AddU32(off, poff))
+            if p + 8 > si.Size() || DocReaderR32(si, p) != 30 {
+                i = values.AddU32(i, 1)
+                continue
+            }
+            const len = DocReaderR32(si, p + 4)
+            if values.AddU32(values.UintOfI32(p + 8), len) > values.UintOfI32(si.Size()) || len == 0 {
+                i = values.AddU32(i, 1)
+                continue
+            }
+            const sb = cells.NewWriter()
+            var k = 0
+            while k < values.IntOfU32(len) && i32.From(si.At(p + 8 + k)) != 0 {
+                sb.Append(values.ByteText(si.At(p + 8 + k)))
+                k += 1
+            }
+            const v = FormatsDecodeText(values.OctetsOfText(sb.Text()))
+            if pid == 2 {
+                doc.Meta().SetTitle(strings.Copy(v))
+            } else {
+                if pid == 3 {
+                    doc.Meta().SetSubject(strings.Copy(v))
+                } else {
+                    if pid == 4 {
+                        doc.Meta().SetAuthor(strings.Copy(v))
+                    } else {
+                        if pid == 5 {
+                            doc.Meta().SetKeywords(strings.Copy(v))
+                        } else {
+                            if pid == 6 {
+                                doc.Meta().SetDescription(strings.Copy(v))
+                            }
+                        }
+                    }
+                }
+            }
+            i = values.AddU32(i, 1)
+        }
+    }
+
+    fn SprmSize(self, sprm u16, b values.Octets, pos i32) i32 {
+        const spra = i32.From(sprm >> 13)
+        if spra == 0 || spra == 1 return 1
+        if spra == 2 || spra == 4 || spra == 5 return 2
+        if spra == 3 return 4
+        if spra == 7 return 3
+        if i32.From(sprm) == 0xD608 || i32.From(sprm) == 0xC615 return i32.From(DocReaderR16(b, pos)) + 1
+        return i32.From(b.At(pos)) + 1 if pos < b.Size() else 1
+    }
+
+    fn ApplyChp(self, c CharProps, g values.Octets, start i32, end i32) void {
+        var p = start
+        while p + 2 <= end {
+            const sprm = DocReaderR16(g, p)
+            p += 2
+            const sz = self.SprmSize(sprm, g, p)
+            if p + sz > end break
+            const v = g.At(p)
+            if sprm == 0x0835 {
+                c.SetBold(Tri.Off if i32.From(v) == 0 else Tri.On)
+            }
+            if sprm == 0x0836 {
+                c.SetItalic(Tri.Off if i32.From(v) == 0 else Tri.On)
+            }
+            if sprm == 0x0837 {
+                c.SetStrike(Tri.Off if i32.From(v) == 0 else Tri.On)
+            }
+            if sprm == 0x2A53 {
+                c.SetDstrike(Tri.Off if i32.From(v) == 0 else Tri.On)
+            }
+            if sprm == 0x083A {
+                c.SetCaps(Caps.None if i32.From(v) == 0 else Caps.Small)
+            }
+            if sprm == 0x083B {
+                c.SetCaps(Caps.None if i32.From(v) == 0 else Caps.All)
+            }
+            if sprm == 0x083C {
+                c.SetHidden(Tri.Off if i32.From(v) == 0 else Tri.On)
+            }
+            if sprm == 0x2A3E {
+                c.SetUnderline(Underline.None if i32.From(v) == 0 else (Underline.Double if i32.From(v) == 3 else (Underline.Dotted if i32.From(v) == 4 else Underline.Single)))
+            }
+            if sprm == 0x4A43 {
+                c.SetSize(f64.From(DocReaderR16(g, p)) / 2.0)
+            }
+            if sprm == 0x2A48 {
+                c.SetValign(VAlign.Super if i32.From(v) == 1 else (VAlign.Sub if i32.From(v) == 2 else VAlign.Baseline))
+            }
+            if sprm == 0x2A42 {
+                c.SetColor(DocReaderIcoColor(v))
+            }
+            if sprm == 0x2A0C {
+                c.SetHighlight(DocReaderIcoColor(v))
+            }
+            if sprm == 0x6870 {
+                c.SetColor(.Some("#" + values.Hex(u64.From(g.At(p)), 2) + values.Hex(u64.From(g.At(p + 1)), 2) + values.Hex(u64.From(g.At(p + 2)), 2)))
+            }
+            p += sz
+        }
+    }
+
+    fn ReadChpx(self, fc u32, lcb u32) void {
+        if lcb < 8 || values.AddU32(fc, lcb) > values.UintOfI32(self.Table().Size()) return
+        const n = values.IntOfU32(values.SubU32(lcb, 4) / 8)
+        for i in range(0, n, 1) {
+            const pn = DocReaderR32(self.Table(), values.IntOfU32(values.AddU32(values.AddU32(fc, values.UintOfI32((n + 1) * 4)), values.UintOfI32(i * 4)))) & 0x3FFFFF
+            const page = values.IntOfU32(values.MulU32(pn, 512))
+            if page + 512 > self.Wd().Size() continue
+            const crun = i32.From(self.Wd().At(page + 511))
+            for k in range(0, crun, 1) {
+                const run = NewRun()
+                run.SetFcStart(DocReaderR32(self.Wd(), page + k * 4))
+                run.SetFcEnd(DocReaderR32(self.Wd(), page + (k + 1) * 4))
+                run.SetProps(NewCharProps())
+                const b = i32.From(self.Wd().At(page + (crun + 1) * 4 + k))
+                if b != 0 {
+                    const off = page + b * 2
+                    const cb = i32.From(self.Wd().At(off))
+                    self.ApplyChp(run.Props(), self.Wd(), off + 1, numeric.MinInt(off + 1 + cb, page + 511))
+                }
+                self.ChpRuns().Add(run.Clone())
+            }
+        }
+    }
+
+    fn ReadPapx(self, fc u32, lcb u32) void {
+        if lcb < 8 || values.AddU32(fc, lcb) > values.UintOfI32(self.Table().Size()) return
+        const n = values.IntOfU32(values.SubU32(lcb, 4) / 8)
+        for i in range(0, n, 1) {
+            const pn = DocReaderR32(self.Table(), values.IntOfU32(values.AddU32(values.AddU32(fc, values.UintOfI32((n + 1) * 4)), values.UintOfI32(i * 4)))) & 0x3FFFFF
+            const page = values.IntOfU32(values.MulU32(pn, 512))
+            if page + 512 > self.Wd().Size() continue
+            const crun = i32.From(self.Wd().At(page + 511))
+            for k in range(0, crun, 1) {
+                const run = NewPRun()
+                run.SetFcStart(DocReaderR32(self.Wd(), page + k * 4))
+                run.SetFcEnd(DocReaderR32(self.Wd(), page + (k + 1) * 4))
+                const bx = page + (crun + 1) * 4 + k * 13
+                const b = i32.From(self.Wd().At(bx))
+                if b != 0 {
+                    const off = page + b * 2
+                    const cb = i32.From(self.Wd().At(off))
+                    var size = 0
+                    var start = 0
+                    if cb == 0 {
+                        size = i32.From(self.Wd().At(off + 1)) * 2
+                        start = off + 2
+                    } else {
+                        size = cb * 2 - 1
+                        start = off + 1
+                    }
+                    run.SetIstd(i32.From(DocReaderR16(self.Wd(), start)))
+                    var p = start + 2
+                    const end = numeric.MinInt(start + size, page + 511)
+                    while p + 2 <= end {
+                        const sprm = DocReaderR16(self.Wd(), p)
+                        p += 2
+                        const sz = self.SprmSize(sprm, self.Wd(), p)
+                        if p + sz > end break
+                        if sprm == 0x2416 {
+                            run.SetInTable(i32.From(self.Wd().At(p)) != 0)
+                        }
+                        if sprm == 0x2417 {
+                            run.SetTtp(i32.From(self.Wd().At(p)) != 0)
+                        }
+                        if sprm == 0x2403 || sprm == 0x2461 {
+                            const jc = self.Wd().At(p)
+                            run.SetAlign(Align.Center if i32.From(jc) == 1 else (Align.Right if i32.From(jc) == 2 else (Align.Justify if i32.From(jc) == 3 else Align.Left)))
+                        }
+                        p += sz
+                    }
+                }
+                self.PapRuns().Add(run.Clone())
+            }
+        }
+    }
+
+    fn PropsAt(self, fc u32) CharProps {
+        for r in self.ChpRuns().Items() {
+            if fc >= r.FcStart() && fc < r.FcEnd() return r.Props()
+        }
+        return NewCharProps()
+    }
+
+    fn PapAt(self, fc u32) PRun {
+        for r in self.PapRuns().Items() {
+            if fc >= r.FcStart() && fc < r.FcEnd() return r.Clone()
+        }
+        return NoPRun()
+    }
+
+    fn Build(self, doc Document, fcClx u32, lcbClx u32, ccpText i32) void {
+        var p = values.IntOfU32(fcClx)
+        const end = values.IntOfU32(values.AddU32(fcClx, lcbClx))
+        while p < end && p < self.Table().Size() && i32.From(self.Table().At(p)) == 0x01 {
+            const cb = i32.From(DocReaderR16(self.Table(), p + 1))
+            p += 3 + cb
+        }
+        if p >= end || p >= self.Table().Size() || i32.From(self.Table().At(p)) != 0x02 return
+        const lcb = DocReaderR32(self.Table(), p + 1)
+        const plc = p + 5
+        const n = values.IntOfU32(values.SubU32(lcb, 4) / 12)
+        var para = NewParagraph("Normal")
+        const text = cells.NewWriter()
+        var cur = NoCharProps()
+        var tbl = NoTable()
+        var row = NoTableRow()
+        var cell = NoTableCell()
+        var fieldDepth = 0
+        var fieldResult = false
+        const fieldCode = cells.NewWriter()
+        const fieldRes = cells.NewWriter()
+        var lastFc u32 = 0
+        var cpTotal = 0
+        var i = 0
+        while i < n && cpTotal < ccpText {
+            const cpStart = DocReaderR32(self.Table(), plc + i * 4)
+            const cpEnd = DocReaderR32(self.Table(), plc + (i + 1) * 4)
+            const pcd = plc + (n + 1) * 4 + i * 8
+            const fc = DocReaderR32(self.Table(), pcd + 2)
+            const compressed = (fc & 0x40000000) != 0
+            const baseFc u32 = (fc & values.UintOfI32(~0x40000000)) / 2 if compressed else fc
+            var cp = cpStart
+            while cp < cpEnd && cpTotal < ccpText {
+                cpTotal += 1
+                var cfc u32 = 0
+                var ch u32 = 0
+                if compressed {
+                    cfc = values.AddU32(baseFc, values.SubU32(cp, cpStart))
+                    if cfc >= values.UintOfI32(self.Wd().Size()) break
+                    const b = self.Wd().At(values.IntOfU32(cfc))
+                    ch = u32.From(b)
+                    if i32.From(b) >= 0x80 {
+                        var failure Option<values.Fault> = .None
+                        while true {
+                            const one = values.OctetsOfInts([i32.From(b), 0])
+                            const got = platform.Convert(values.OctetsOfText(one.Text()), "UTF-8", "CP1252") else fault {
+                                failure = .Some(fault)
+                                break
+                            }
+                            ch = cells.CharAt(got.Text(), 0)
+                            break
+                        }
+                    }
+                } else {
+                    cfc = values.AddU32(baseFc, values.MulU32(values.SubU32(cp, cpStart), 2))
+                    if values.AddU32(cfc, 1) >= values.UintOfI32(self.Wd().Size()) break
+                    ch = u32.From(DocReaderR16(self.Wd(), values.IntOfU32(cfc)))
+                }
+                lastFc = cfc
+                if ch == 0x13 {
+                    fieldDepth += 1
+                    if fieldDepth == 1 {
+                        self.Flush(para, text, cur)
+                        fieldCode.Truncate(0)
+                        fieldRes.Truncate(0)
+                        fieldResult = false
+                    }
+                    cp = values.AddU32(cp, 1)
+                    continue
+                }
+                if ch == 0x14 && fieldDepth > 0 {
+                    if fieldDepth == 1 {
+                        fieldResult = true
+                    }
+                    cp = values.AddU32(cp, 1)
+                    continue
+                }
+                if ch == 0x15 && fieldDepth > 0 {
+                    fieldDepth -= 1
+                    if fieldDepth == 0 {
+                        const code = cells.Strip(fieldCode.Text())
+                        if strings.StartsWith(values.Up(code), "HYPERLINK") {
+                            const toks = FieldsTokenize(code)
+                            const lp = self.PropsAt(cfc).Copy()
+                            lp.SetLink(.Some(toks.At(1)) if toks.Size() > 1 else .Some(""))
+                            if fieldRes.Len() > 0 {
+                                para.Inlines().Add(NewTextRun(fieldRes.Text(), lp).base.Clone())
+                            }
+                        } else {
+                            if code != "" {
+                                const f = NewFieldRun(code, fieldRes.Text())
+                                f.SetDirty(false)
+                                f.base.SetProps(self.PropsAt(cfc).Copy())
+                                para.Inlines().Add(f.base.Clone())
+                            }
+                        }
+                    }
+                    cp = values.AddU32(cp, 1)
+                    continue
+                }
+                if fieldDepth > 0 {
+                    if ch >= 0x20 || ch == 9 {
+                        if fieldResult {
+                            fieldRes.AppendChar(ch)
+                        } else {
+                            fieldCode.AppendChar(ch)
+                        }
+                    }
+                    cp = values.AddU32(cp, 1)
+                    continue
+                }
+                const props = self.PropsAt(cfc)
+                if !cur.IsNull() && !props.Same(cur) {
+                    self.Flush(para, text, cur)
+                }
+                cur = props.Clone()
+                if ch == 0x0D || ch == 0x07 {
+                    self.Flush(para, text, cur)
+                    const pr = self.PapAt(cfc)
+                    if !pr.IsNull() && pr.Istd() >= 1 && pr.Istd() <= 9 {
+                        para.SetStyle("Heading" + format.I32(pr.Istd()))
+                    }
+                    if !pr.IsNull() && pr.Align() != Align.Inherit {
+                        para.Props().SetAlign(pr.Align())
+                    }
+                    para.Normalize()
+                    const inTable = !pr.IsNull() && (pr.InTable() || pr.Ttp()) || ch == 0x07
+                    if inTable {
+                        if tbl.IsNull() {
+                            tbl = TableCreate(0, 1, 450.0)
+                            tbl.Rows().Clear()
+                        }
+                        if row.IsNull() {
+                            row = NewTableRow()
+                        }
+                        if !pr.IsNull() && pr.Ttp() {
+                            if row.Cells().Size() > 0 {
+                                tbl.Rows().Add(row.Clone())
+                            }
+                            row = NoTableRow()
+                            cell = NoTableCell()
+                        } else {
+                            if cell.IsNull() {
+                                cell = NewTableCell()
+                            }
+                            cell.Blocks().Add(para.base)
+                            if ch == 0x07 {
+                                row.Cells().Add(cell.Clone())
+                                cell = NoTableCell()
+                            }
+                        }
+                    } else {
+                        if !tbl.IsNull() {
+                            self.FinishTable(doc, tbl, row)
+                            tbl = NoTable()
+                            row = NoTableRow()
+                            cell = NoTableCell()
+                        }
+                        doc.Body().Add(para.base)
+                    }
+                    para = NewParagraph("Normal")
+                }
+                if ch == 0x09 {
+                    self.Flush(para, text, cur)
+                    para.Inlines().Add(NewTab().base.Clone())
+                }
+                if ch == 0x0B {
+                    self.Flush(para, text, cur)
+                    para.Inlines().Add(NewBreak(BreakKind.Line).base.Clone())
+                }
+                if ch == 0x0C {
+                    self.Flush(para, text, cur)
+                    para.Inlines().Add(NewBreak(BreakKind.Page).base.Clone())
+                }
+                if ch == 0x0E {
+                    self.Flush(para, text, cur)
+                    para.Inlines().Add(NewBreak(BreakKind.Column).base.Clone())
+                }
+                if ch == 0x1E {
+                    text.AppendChar(0x2011)
+                }
+                if ch == 0x1F {
+                    text.AppendChar(0xAD)
+                }
+                if ch == 0xA0 {
+                    text.AppendChar(0xA0)
+                }
+                if ch != 0x0D && ch != 0x07 && ch != 0x09 && ch != 0x0B && ch != 0x0C && ch != 0x0E && ch != 0x1E && ch != 0x1F && ch != 0xA0 {
+                    if ch >= 0x20 {
+                        text.AppendChar(ch)
+                    }
+                }
+                cp = values.AddU32(cp, 1)
+            }
+            i += 1
+        }
+        self.Flush(para, text, cur)
+        if !tbl.IsNull() {
+            self.FinishTable(doc, tbl, row)
+        }
+        if !para.IsEmpty() {
+            doc.Body().Add(para.base)
+        }
+    }
+
+    fn FinishTable(self, doc Document, t Table, row TableRow) void {
+        if !row.IsNull() && row.Cells().Size() > 0 {
+            t.Rows().Add(row.Clone())
+        }
+        const cols = t.Columns()
+        if cols == 0 return
+        const g = values.RealsFilled(cols, 0.0)
+        for i in range(0, cols, 1) {
+            g.Set(i, 450.0 / f64.From(cols))
+        }
+        t.SetGrid(g.Copy())
+        for r in t.Rows().Items() {
+            for c in r.Cells().Items() {
+                if c.Blocks().Size() == 0 {
+                    c.Blocks().Add(NewParagraph("Normal").base)
+                }
+            }
+        }
+        doc.Body().Add(t.base)
+    }
+
+    fn Flush(self, p Paragraph, text cells.Writer, props CharProps) void {
+        if text.Len() == 0 return
+        p.Inlines().Add(NewTextRun(text.Text(), props).base.Clone())
+        text.Truncate(0)
+    }
+}
+
+fn NoDocReader() DocReader { DocReader { cell = cells.NullCell<docReaderData>() } }
+
+fn docReaderFields() docReaderData {
+
+    docReaderData {
+        wd = values.NoOctets()
+        table = values.NoOctets()
+        chpRuns = cells.Handles<Run>()
+        papRuns = cells.Handles<PRun>()
+    }
+}
+
+fn freshDocReader() DocReader {
+
+    DocReader { cell = cells.NewCell(docReaderFields()) }
+}
+
+fn NewDocReader() DocReader {
+    const made = freshDocReader()
+    made
+}
+
+fn DocReaderLoad(data values.Octets) Result<Document, values.Fault> {
+    const got = NewDocReader().Read(data) else fault { return .Err(fault) }
+    return .Ok(got.Clone())
+}
+
+fn DocReaderR16(b values.Octets, i i32) u16 {
+    if i + 2 > b.Size() return 0
+    return values.UshortOfI32(i32.From(b.At(i)) | (i32.From(b.At(i + 1)) << 8))
+}
+
+fn DocReaderR32(b values.Octets, i i32) u32 {
+    if i + 4 > b.Size() return 0
+    return ((u32.From(b.At(i)) | (u32.From(b.At(i + 1)) << 8)) | (u32.From(b.At(i + 2)) << 16)) | (u32.From(b.At(i + 3)) << 24)
+}
+
+fn DocReaderIcoColor(ico u8) Option<String> {
+    const map = cells.TextsOf(["", "#000000", "#0000ff", "#00ffff", "#00ff00", "#ff00ff", "#ff0000", "#ffff00", "#ffffff", "#000080", "#008080", "#008000", "#800080", "#800000", "#808000", "#808080", "#c0c0c0"])
+    if i32.From(ico) == 0 || i32.From(ico) >= map.Size() return .None
+    return .Some(map.At(i32.From(ico)))
+}

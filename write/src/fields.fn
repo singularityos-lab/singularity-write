@@ -1,0 +1,981 @@
+package write
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import std.format
+import std.text as strings
+
+struct lookupFuncData {
+    run fn(String) Option<String>
+}
+
+struct LookupFunc implements cells.Handle<LookupFunc> {
+    cell cells.Cell<lookupFuncData>
+
+    fn Clone(self) LookupFunc { LookupFunc { cell = self.cell.Clone() } }
+
+    fn Same(self, other LookupFunc) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, name String) Option<String> { cells.Read(self.cell, fn(data lookupFuncData) Option<String> capture(name) { runLookupFunc(data.run, name) }) }
+}
+
+fn NoLookupFunc() LookupFunc { LookupFunc { cell = cells.NullCell<lookupFuncData>() } }
+
+fn NewLookupFunc($run fn(String) Option<String>) LookupFunc { LookupFunc { cell = cells.NewCell<lookupFuncData>(lookupFuncData { run = run }) } }
+
+fn runLookupFunc(call fn(String) Option<String>, name String) Option<String> { call(name) }
+
+struct cellValuesFuncData {
+    run fn(String) cells.List<f64>
+}
+
+struct CellValuesFunc implements cells.Handle<CellValuesFunc> {
+    cell cells.Cell<cellValuesFuncData>
+
+    fn Clone(self) CellValuesFunc { CellValuesFunc { cell = self.cell.Clone() } }
+
+    fn Same(self, other CellValuesFunc) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, direction String) cells.List<f64> { cells.Read(self.cell, fn(data cellValuesFuncData) cells.List<f64> capture(direction) { runCellValuesFunc(data.run, direction) }) }
+}
+
+fn NoCellValuesFunc() CellValuesFunc { CellValuesFunc { cell = cells.NullCell<cellValuesFuncData>() } }
+
+fn NewCellValuesFunc($run fn(String) cells.List<f64>) CellValuesFunc { CellValuesFunc { cell = cells.NewCell<cellValuesFuncData>(cellValuesFuncData { run = run }) } }
+
+fn runCellValuesFunc(call fn(String) cells.List<f64>, direction String) cells.List<f64> { call(direction) }
+
+struct fieldContextData {
+    doc Document
+    page i32
+    pages i32
+    sectionPages i32
+    section i32
+    pageFormat NumFormat
+    filename String
+    filepath String
+    now platform.DateTime
+    seq cells.Map<String, i32>
+    bookmarkText cells.Map<String, String>
+    bookmarkPage cells.Map<String, i32>
+    noteNumbers cells.Map<String, String>
+    record cells.Map<String, String>
+    seqLabels cells.Map<String, String>
+    cells CellValuesFunc
+}
+
+struct FieldContext implements cells.Handle<FieldContext> {
+    cell cells.Cell<fieldContextData>
+
+    fn Clone(self) FieldContext { FieldContext { cell = self.cell.Clone() } }
+
+    fn Same(self, other FieldContext) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Doc(self) Document { cells.Read(self.cell, fn(data fieldContextData) Document { data.doc.Clone() }) }
+
+    fn SetDoc(self, value Document) void { self.cell.Edit(fn(&data fieldContextData) void capture(value) { data.doc = value.Clone() }) }
+
+    fn Page(self) i32 { cells.Read(self.cell, fn(data fieldContextData) i32 { data.page }) }
+
+    fn SetPage(self, value i32) void { self.cell.Edit(fn(&data fieldContextData) void capture(value) { data.page = value }) }
+
+    fn Pages(self) i32 { cells.Read(self.cell, fn(data fieldContextData) i32 { data.pages }) }
+
+    fn SetPages(self, value i32) void { self.cell.Edit(fn(&data fieldContextData) void capture(value) { data.pages = value }) }
+
+    fn SectionPages(self) i32 { cells.Read(self.cell, fn(data fieldContextData) i32 { data.sectionPages }) }
+
+    fn SetSectionPages(self, value i32) void { self.cell.Edit(fn(&data fieldContextData) void capture(value) { data.sectionPages = value }) }
+
+    fn Section(self) i32 { cells.Read(self.cell, fn(data fieldContextData) i32 { data.section }) }
+
+    fn SetSection(self, value i32) void { self.cell.Edit(fn(&data fieldContextData) void capture(value) { data.section = value }) }
+
+    fn PageFormat(self) NumFormat { cells.Read(self.cell, fn(data fieldContextData) NumFormat { data.pageFormat }) }
+
+    fn SetPageFormat(self, value NumFormat) void { self.cell.Edit(fn(&data fieldContextData) void capture(value) { data.pageFormat = value }) }
+
+    fn Filename(self) String { cells.Read(self.cell, fn(data fieldContextData) String { strings.Copy(data.filename) }) }
+
+    fn SetFilename(self, value String) void { self.cell.Edit(fn(&data fieldContextData) void capture(value) { data.filename = strings.Copy(value) }) }
+
+    fn Filepath(self) String { cells.Read(self.cell, fn(data fieldContextData) String { strings.Copy(data.filepath) }) }
+
+    fn SetFilepath(self, value String) void { self.cell.Edit(fn(&data fieldContextData) void capture(value) { data.filepath = strings.Copy(value) }) }
+
+    fn Now(self) platform.DateTime { cells.Read(self.cell, fn(data fieldContextData) platform.DateTime { data.now.Clone() }) }
+
+    fn SetNow(self, value platform.DateTime) void { self.cell.Edit(fn(&data fieldContextData) void capture(value) { data.now = value.Clone() }) }
+
+    fn Seq(self) cells.Map<String, i32> { cells.Read(self.cell, fn(data fieldContextData) cells.Map<String, i32> { data.seq.Clone() }) }
+
+    fn SetSeq(self, value cells.Map<String, i32>) void { self.cell.Edit(fn(&data fieldContextData) void capture(value) { data.seq = value.Clone() }) }
+
+    fn BookmarkText(self) cells.Map<String, String> { cells.Read(self.cell, fn(data fieldContextData) cells.Map<String, String> { data.bookmarkText.Clone() }) }
+
+    fn SetBookmarkText(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data fieldContextData) void capture(value) { data.bookmarkText = value.Clone() }) }
+
+    fn BookmarkPage(self) cells.Map<String, i32> { cells.Read(self.cell, fn(data fieldContextData) cells.Map<String, i32> { data.bookmarkPage.Clone() }) }
+
+    fn SetBookmarkPage(self, value cells.Map<String, i32>) void { self.cell.Edit(fn(&data fieldContextData) void capture(value) { data.bookmarkPage = value.Clone() }) }
+
+    fn NoteNumbers(self) cells.Map<String, String> { cells.Read(self.cell, fn(data fieldContextData) cells.Map<String, String> { data.noteNumbers.Clone() }) }
+
+    fn SetNoteNumbers(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data fieldContextData) void capture(value) { data.noteNumbers = value.Clone() }) }
+
+    fn Record(self) cells.Map<String, String> { cells.Read(self.cell, fn(data fieldContextData) cells.Map<String, String> { data.record.Clone() }) }
+
+    fn SetRecord(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data fieldContextData) void capture(value) { data.record = value.Clone() }) }
+
+    fn SeqLabels(self) cells.Map<String, String> { cells.Read(self.cell, fn(data fieldContextData) cells.Map<String, String> { data.seqLabels.Clone() }) }
+
+    fn SetSeqLabels(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data fieldContextData) void capture(value) { data.seqLabels = value.Clone() }) }
+
+    fn Cells(self) CellValuesFunc { cells.Read(self.cell, fn(data fieldContextData) CellValuesFunc { data.cells.Clone() }) }
+
+    fn SetCells(self, value CellValuesFunc) void { self.cell.Edit(fn(&data fieldContextData) void capture(value) { data.cells = value.Clone() }) }
+}
+
+fn NoFieldContext() FieldContext { FieldContext { cell = cells.NullCell<fieldContextData>() } }
+
+fn fieldContextFields() fieldContextData {
+
+    fieldContextData {
+        doc = NoDocument()
+        page = 1
+        pages = 1
+        sectionPages = 1
+        section = 1
+        pageFormat = NumFormat.Decimal
+        filename = ""
+        filepath = ""
+        now = platform.NoDateTime()
+        seq = cells.TextMap<i32>(fn(value i32) i32 { value })
+        bookmarkText = cells.TextTable()
+        bookmarkPage = cells.TextMap<i32>(fn(value i32) i32 { value })
+        noteNumbers = cells.TextTable()
+        record = cells.NullMap<String, String>()
+        seqLabels = cells.TextTable()
+        cells = NoCellValuesFunc()
+    }
+}
+
+fn freshFieldContext() FieldContext {
+
+    FieldContext { cell = cells.NewCell(fieldContextFields()) }
+}
+
+fn NewFieldContext(doc Document) FieldContext {
+    const made = freshFieldContext()
+    made.SetDoc(doc.Clone())
+    made.SetNow(platform.DateTimeNowLocal())
+    made
+}
+
+struct fieldsData {
+    made bool
+}
+
+struct Fields implements cells.Handle<Fields> {
+    cell cells.Cell<fieldsData>
+
+    fn Clone(self) Fields { Fields { cell = self.cell.Clone() } }
+
+    fn Same(self, other Fields) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoFields() Fields { Fields { cell = cells.NullCell<fieldsData>() } }
+
+fn fieldsFields() fieldsData {
+
+    fieldsData {
+        made = true
+    }
+}
+
+fn freshFields() Fields {
+
+    Fields { cell = cells.NewCell(fieldsFields()) }
+}
+
+fn NewFields() Fields {
+    const made = freshFields()
+    made
+}
+
+fn FieldsTokenize(code String) cells.List<String> {
+    var outTokens = cells.Texts()
+    const sb = cells.NewWriter()
+    var quoted = false
+    var had = false
+    var c u32 = 0
+    var i = 0
+    while cells.NextChar(code, &i, &c) {
+        if c == 34 || c == 0x201C || c == 0x201D {
+            quoted = !quoted
+            had = true
+            continue
+        }
+        if !quoted && cells.IsSpace(c) {
+            if sb.Len() > 0 || had {
+                outTokens.Add(sb.Text())
+                sb.Truncate(0)
+                had = false
+            }
+            continue
+        }
+        if c == 92 && !quoted && sb.Len() > 0 {
+            outTokens.Add(sb.Text())
+            sb.Truncate(0)
+        }
+        sb.AppendChar(c)
+    }
+    if sb.Len() > 0 || had {
+        outTokens.Add(sb.Text())
+    }
+    return outTokens.Copy()
+}
+
+fn FieldsSwitchArg(toks cells.List<String>, sw String) Option<String> {
+    for i in range(0, toks.Size(), 1) {
+        if values.Down(toks.At(i)) == values.Down(sw) && i + 1 < toks.Size() return .Some(toks.At(i + 1))
+    }
+    return .None
+}
+
+fn FieldsHasSwitch(toks cells.List<String>, sw String) bool {
+    for t in toks.Items() {
+        if values.Down(t) == values.Down(sw) return true
+    }
+    return false
+}
+
+fn FieldsFormatSwitches(toks cells.List<String>) cells.List<String> {
+    var res = cells.Texts()
+    for i in range(0, toks.Size(), 1) {
+        if toks.At(i) == "\\*" && i + 1 < toks.Size() {
+            res.Add(toks.At(i + 1))
+        }
+    }
+    return res.Copy()
+}
+
+fn FieldsApplyFormat(valueValue String, toks cells.List<String>) String {
+    var v = strings.Copy(valueValue)
+    for f in FieldsFormatSwitches(toks).Items() {
+        var n = 0
+        const numericValue = values.TryInt(cells.Strip(v), &n)
+        if f == "ROMAN" {
+            if numericValue {
+                v = NumberingRoman(n)
+            }
+        }
+        if f == "roman" {
+            if numericValue {
+                v = values.Down(NumberingRoman(n))
+            }
+        }
+        if f == "ALPHABETIC" {
+            if numericValue {
+                v = NumberingLetters(n)
+            }
+        }
+        if f == "alphabetic" {
+            if numericValue {
+                v = values.Down(NumberingLetters(n))
+            }
+        }
+        if f == "Ordinal" {
+            if numericValue {
+                v = NumberingOrdinal(n)
+            }
+        }
+        if f == "Arabic" || f == "ARABIC" {
+        }
+        if f == "Upper" {
+            v = values.Up(v)
+        }
+        if f == "Lower" {
+            v = values.Down(v)
+        }
+        if f == "FirstCap" {
+            if cells.Length(v) > 0 {
+                v = values.Up(cells.Substring(v, 0, cells.CharOffset(v, 1))) + cells.Substring(v, cells.CharOffset(v, 1), -1)
+            }
+        }
+        if f == "Caps" {
+            v = FieldsTitleCase(v)
+        }
+    }
+    const pic = FieldsSwitchArg(toks, "\\#")
+    if !pic.IsNone() {
+        var d = 0.0
+        if values.TryReal(values.Replaced(cells.Strip(v), ",", ""), &d) {
+            v = FieldsNumberPicture(d, cells.OrEmpty(pic))
+        }
+    }
+    return v
+}
+
+fn FieldsTitleCase(s String) String {
+    const sb = cells.NewWriter()
+    var start = true
+    var c u32 = 0
+    var i = 0
+    while cells.NextChar(s, &i, &c) {
+        sb.AppendChar(values.UpperChar(c) if start else c)
+        start = cells.IsSpace(c)
+    }
+    return sb.Text()
+}
+
+fn FieldsNumberPicture(d f64, pic String) String {
+    var decimals = 0
+    const dot = cells.IndexOfChar(pic, 46, 0)
+    if dot >= 0 {
+        var i = dot + 1
+        while i < cells.Length(pic) && (cells.ByteAt(pic, i) == 48 || cells.ByteAt(pic, i) == 35) {
+            decimals += 1
+            i += 1
+        }
+    }
+    const grouping = strings.Contains(pic, ",")
+    const num = FieldsFixed(numeric.Abs(d), decimals)
+    var ip = strings.Copy(num)
+    var fp = ""
+    const nd = cells.IndexOfChar(num, 46, 0)
+    if nd >= 0 {
+        ip = cells.Substring(num, 0, nd)
+        fp = cells.Substring(num, nd + 1, -1)
+    }
+    if grouping {
+        const g = cells.NewWriter()
+        var cnt = 0
+        for i in range(cells.Length(ip) - 1, 0 - 1, -1) {
+            g.Prepend(cells.CharText(values.UintOfI8(values.SmallOfU8(cells.ByteAt(ip, i)))))
+            cnt += 1
+            if cnt % 3 == 0 && i > 0 {
+                g.Prepend(cells.CharText(44))
+            }
+        }
+        ip = g.Text()
+    }
+    var prefix = ""
+    for cur in cells.TextsOf(["$", "€", "£"]).Items() {
+        if strings.StartsWith(pic, cur) {
+            prefix = strings.Copy(cur)
+        }
+    }
+    const res = prefix + ip + ("." + fp if fp != "" else "")
+    return "-" + res if d < 0.0 else strings.Copy(res)
+}
+
+fn FieldsFixed(v f64, decimals i32) String {
+    const p = numeric.Pow(10.0, f64.From(decimals))
+    const scaled = values.LongOfF64(numeric.Round(v * p))
+    if decimals == 0 return format.I64(scaled)
+    var digits = format.I64(scaled)
+    while cells.Length(digits) <= decimals {
+        digits = "0" + digits
+    }
+    return cells.Substring(digits, 0, cells.Length(digits) - decimals) + "." + cells.Substring(digits, cells.Length(digits) - decimals, -1)
+}
+
+fn FieldsDatePicture(dt platform.DateTime, pic String) String {
+    const sb = cells.NewWriter()
+    var i = 0
+    const n = cells.Length(pic)
+    while i < n {
+        const c = cells.ByteAt(pic, i)
+        if c == 39 {
+            var j = cells.IndexOfChar(pic, 39, i + 1)
+            if j < 0 {
+                j = n
+            }
+            sb.Append(cells.Substring(pic, i + 1, j - i - 1))
+            i = j + 1
+            continue
+        }
+        var run = 1
+        while i + run < n && cells.ByteAt(pic, i + run) == c {
+            run += 1
+        }
+        if c == 100 {
+            if run == 1 {
+                sb.Append(format.I32(dt.GetDayOfMonth()))
+            } else {
+                if run == 2 {
+                    sb.Append(values.PadZero(format.I32(dt.GetDayOfMonth()), 2))
+                } else {
+                    if run == 3 {
+                        sb.Append(dt.Format("%a"))
+                    } else {
+                        sb.Append(dt.Format("%A"))
+                    }
+                }
+            }
+        }
+        if c == 77 {
+            if run == 1 {
+                sb.Append(format.I32(dt.GetMonth()))
+            } else {
+                if run == 2 {
+                    sb.Append(values.PadZero(format.I32(dt.GetMonth()), 2))
+                } else {
+                    if run == 3 {
+                        sb.Append(dt.Format("%b"))
+                    } else {
+                        sb.Append(dt.Format("%B"))
+                    }
+                }
+            }
+        }
+        if c == 121 {
+            if run <= 2 {
+                sb.Append(values.PadZero(format.I32(dt.GetYear() % 100), 2))
+            } else {
+                sb.Append(format.I32(dt.GetYear()))
+            }
+        }
+        if c == 72 {
+            sb.Append(values.PadZero(format.I32(dt.GetHour()), 2) if run >= 2 else format.I32(dt.GetHour()))
+        }
+        if c == 104 {
+            var h12 = dt.GetHour() % 12
+            if h12 == 0 {
+                h12 = 12
+            }
+            sb.Append(values.PadZero(format.I32(h12), 2) if run >= 2 else format.I32(h12))
+        }
+        if c == 109 {
+            sb.Append(values.PadZero(format.I32(dt.GetMinute()), 2) if run >= 2 else format.I32(dt.GetMinute()))
+        }
+        if c == 115 {
+            sb.Append(values.PadZero(format.I32(dt.GetSecond()), 2) if run >= 2 else format.I32(dt.GetSecond()))
+        }
+        if c == 97 || c == 65 {
+            if strings.StartsWith(values.Down(cells.Substring(pic, i, -1)), "am/pm") {
+                const ap = "AM" if dt.GetHour() < 12 else "PM"
+                sb.Append(values.Down(ap) if c == 97 else strings.Copy(ap))
+                i += 5
+                continue
+            }
+            sb.Append(values.ByteText(c))
+            run = 1
+        }
+        if c != 100 && c != 77 && c != 121 && c != 72 && c != 104 && c != 109 && c != 115 && c != 97 && c != 65 {
+            for k in range(0, run, 1) {
+                sb.Append(values.ByteText(c))
+            }
+        }
+        i += run
+    }
+    return sb.Text()
+}
+
+fn FieldsEvaluate(f FieldRun, ctx FieldContext) String {
+    const toks = FieldsTokenize(f.Code())
+    if toks.Size() == 0 return f.Result()
+    const kind = "=" if strings.StartsWith(cells.Strip(f.Code()), "=") else values.Up(toks.At(0))
+    var v Option<String> = .None
+    if kind == "PAGE" {
+        v = .Some(NumberingFormatNumber(ctx.Page(), ctx.PageFormat()))
+    }
+    if kind == "NUMPAGES" {
+        v = .Some(format.I32(ctx.Pages()))
+    }
+    if kind == "SECTIONPAGES" {
+        v = .Some(format.I32(ctx.SectionPages()))
+    }
+    if kind == "SECTION" {
+        v = .Some(format.I32(ctx.Section()))
+    }
+    if kind == "DATE" || kind == "CREATEDATE" || kind == "SAVEDATE" || kind == "PRINTDATE" || kind == "TIME" {
+        const pic = cells.OrEmpty(values.EitherText(FieldsSwitchArg(toks, "\\@"), .Some("HH:mm") if kind == "TIME" else .Some("d MMMM yyyy")))
+        var dt = ctx.Now()
+        if kind == "CREATEDATE" && ctx.Doc().Meta().Created() != "" {
+            const p = platform.DateTimeFromIso8601(ctx.Doc().Meta().Created(), platform.TimeZoneUtc())
+            if !p.IsNull() {
+                dt = p.ToLocal()
+            }
+        } else {
+            if kind == "SAVEDATE" && ctx.Doc().Meta().Modified() != "" {
+                const p = platform.DateTimeFromIso8601(ctx.Doc().Meta().Modified(), platform.TimeZoneUtc())
+                if !p.IsNull() {
+                    dt = p.ToLocal()
+                }
+            }
+        }
+        v = .Some(FieldsDatePicture(dt, pic))
+    }
+    if kind == "AUTHOR" {
+        v = .Some(ctx.Doc().Meta().Author())
+    }
+    if kind == "LASTSAVEDBY" {
+        v = .Some(ctx.Doc().Meta().LastModifiedBy())
+    }
+    if kind == "TITLE" {
+        v = .Some(ctx.Doc().Meta().Title())
+    }
+    if kind == "SUBJECT" {
+        v = .Some(ctx.Doc().Meta().Subject())
+    }
+    if kind == "KEYWORDS" {
+        v = .Some(ctx.Doc().Meta().Keywords())
+    }
+    if kind == "COMMENTS" {
+        v = .Some(ctx.Doc().Meta().Description())
+    }
+    if kind == "FILENAME" {
+        v = .Some(ctx.Filepath()) if FieldsHasSwitch(toks, "\\p") else .Some(ctx.Filename())
+    }
+    if kind == "NUMWORDS" {
+        v = .Some(format.I32(StatsCompute(ctx.Doc(), false).Words))
+    }
+    if kind == "NUMCHARS" {
+        v = .Some(format.I32(StatsCompute(ctx.Doc(), false).CharsNoSpaces))
+    }
+    if kind == "DOCPROPERTY" {
+        const name = toks.At(1) if toks.Size() > 1 else ""
+        v = .Some(cells.Or(ctx.Doc().Meta().Custom().Get(name), ""))
+    }
+    if kind == "DOCVARIABLE" {
+        v = .Some(cells.Or(ctx.Doc().Variables().Get(toks.At(1)), "")) if toks.Size() > 1 else .Some("")
+    }
+    if kind == "SEQ" {
+        const id = toks.At(1) if toks.Size() > 1 else "Figure"
+        var cur = values.ValueOr<i32>(ctx.Seq().Get(id), 0) if ctx.Seq().Has(id) else 0
+        const reset = FieldsSwitchArg(toks, "\\r")
+        if !reset.IsNone() {
+            cur = numeric.ParseInt(cells.OrEmpty(reset)) - 1
+        }
+        if !FieldsHasSwitch(toks, "\\c") {
+            cur += 1
+        }
+        ctx.Seq().Set(strings.Copy(id), cur)
+        v = .Some("") if FieldsHasSwitch(toks, "\\h") else .Some(format.I32(cur))
+    }
+    if kind == "REF" {
+        const bm = toks.At(1) if toks.Size() > 1 else ""
+        if FieldsHasSwitch(toks, "\\n") || FieldsHasSwitch(toks, "\\r") {
+            v = .Some(cells.Or(ctx.SeqLabels().Get(bm), cells.Or(ctx.BookmarkText().Get(bm), f.Result())))
+        } else {
+            v = .Some(cells.Or(ctx.BookmarkText().Get(bm), f.Result()))
+        }
+    }
+    if kind == "PAGEREF" {
+        const pb = toks.At(1) if toks.Size() > 1 else ""
+        v = .Some(format.I32(values.ValueOr<i32>(ctx.BookmarkPage().Get(pb), 0))) if ctx.BookmarkPage().Has(pb) else .Some(f.Result())
+    }
+    if kind == "NOTEREF" {
+        const nb = toks.At(1) if toks.Size() > 1 else ""
+        v = .Some(cells.Or(ctx.NoteNumbers().Get(nb), f.Result()))
+    }
+    if kind == "MERGEFIELD" {
+        const fname = toks.At(1) if toks.Size() > 1 else ""
+        if !ctx.Record().IsNull() {
+            v = .Some(FieldsLookupRecord(ctx.Record(), fname))
+        } else {
+            v = .Some("«" + fname + "»")
+        }
+    }
+    if kind == "CITATION" {
+        const tag = toks.At(1) if toks.Size() > 1 else ""
+        v = .Some(CitationsCite(ctx.Doc(), tag, toks))
+    }
+    if kind == "=" {
+        var expr = cells.Substring(cells.Strip(f.Code()), 1, -1)
+        const sw = cells.IndexOf(expr, "\\#", 0)
+        if sw >= 0 {
+            expr = cells.Substring(expr, 0, sw)
+        }
+        const r = FormulaEval(expr, ctx)
+        v = .Some(i18n.TrIn("singularity-write", "!Syntax Error")) if numeric.IsNaN(r) else .Some(FieldsNumberPicture(r, "0" if r == numeric.Floor(r) else "0.00"))
+    }
+    if kind == "USERNAME" {
+        v = .Some(values.RealName())
+    }
+    if kind == "QUOTE" {
+        v = .Some(toks.At(1)) if toks.Size() > 1 else .Some("")
+    }
+    if kind == "SYMBOL" {
+        const code = numeric.ParseInt(toks.At(1)) if toks.Size() > 1 else 0
+        const sb = cells.NewWriter()
+        if code > 0 {
+            sb.AppendChar(values.UintOfI32(code))
+        }
+        v = .Some(sb.Text())
+    }
+    if kind == "FILLIN" || kind == "ASK" {
+        v = .Some(f.Result())
+    }
+    if kind != "PAGE" && kind != "NUMPAGES" && kind != "SECTIONPAGES" && kind != "SECTION" && kind != "DATE" && kind != "CREATEDATE" && kind != "SAVEDATE" && kind != "PRINTDATE" && kind != "TIME" && kind != "AUTHOR" && kind != "LASTSAVEDBY" && kind != "TITLE" && kind != "SUBJECT" && kind != "KEYWORDS" && kind != "COMMENTS" && kind != "FILENAME" && kind != "NUMWORDS" && kind != "NUMCHARS" && kind != "DOCPROPERTY" && kind != "DOCVARIABLE" && kind != "SEQ" && kind != "REF" && kind != "PAGEREF" && kind != "NOTEREF" && kind != "MERGEFIELD" && kind != "CITATION" && kind != "=" && kind != "USERNAME" && kind != "QUOTE" && kind != "SYMBOL" && kind != "FILLIN" && kind != "ASK" {
+        return f.Result()
+    }
+    if kind != "=" {
+        v = .Some(FieldsApplyFormat(cells.OrEmpty(v), toks))
+    }
+    return cells.OrEmpty(v)
+}
+
+fn FieldsLookupRecord(record cells.Map<String, String>, name String) String {
+    if record.Has(name) return cells.OrEmpty(record.Get(name))
+    const n = values.Down(name)
+    for key in record.Keys().Items() {
+        const entry = record.At(key)
+        if values.Down(key) == n return strings.Copy(entry)
+    }
+    return ""
+}
+
+fn FieldsDisplayName(code String) String {
+    const toks = FieldsTokenize(code)
+    if toks.Size() == 0 return strings.Copy(code)
+    const subject = values.Up(toks.At(0))
+    if subject == "PAGE" return i18n.TrIn("singularity-write", "Page Number")
+    if subject == "NUMPAGES" return i18n.TrIn("singularity-write", "Number of Pages")
+    if subject == "DATE" return i18n.TrIn("singularity-write", "Date")
+    if subject == "TIME" return i18n.TrIn("singularity-write", "Time")
+    if subject == "AUTHOR" return i18n.TrIn("singularity-write", "Author")
+    if subject == "TITLE" return i18n.TrIn("singularity-write", "Title")
+    if subject == "FILENAME" return i18n.TrIn("singularity-write", "File Name")
+    if subject == "MERGEFIELD" {
+        return toks.At(1) if toks.Size() > 1 else i18n.TrIn("singularity-write", "Merge Field")
+    }
+    if subject == "REF" return i18n.TrIn("singularity-write", "Cross-reference")
+    if subject == "PAGEREF" return i18n.TrIn("singularity-write", "Page Reference")
+    if subject == "SEQ" return i18n.TrIn("singularity-write", "Sequence")
+    if subject == "CITATION" return i18n.TrIn("singularity-write", "Citation")
+    return toks.At(0)
+}
+
+struct formulaData {
+    s String
+    pos i32
+    ctx FieldContext
+    error bool
+}
+
+struct Formula implements cells.Handle<Formula> {
+    cell cells.Cell<formulaData>
+
+    fn Clone(self) Formula { Formula { cell = self.cell.Clone() } }
+
+    fn Same(self, other Formula) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn S(self) String { cells.Read(self.cell, fn(data formulaData) String { strings.Copy(data.s) }) }
+
+    fn SetS(self, value String) void { self.cell.Edit(fn(&data formulaData) void capture(value) { data.s = strings.Copy(value) }) }
+
+    fn Pos(self) i32 { cells.Read(self.cell, fn(data formulaData) i32 { data.pos }) }
+
+    fn SetPos(self, value i32) void { self.cell.Edit(fn(&data formulaData) void capture(value) { data.pos = value }) }
+
+    fn Ctx(self) FieldContext { cells.Read(self.cell, fn(data formulaData) FieldContext { data.ctx.Clone() }) }
+
+    fn SetCtx(self, value FieldContext) void { self.cell.Edit(fn(&data formulaData) void capture(value) { data.ctx = value.Clone() }) }
+
+    fn Error(self) bool { cells.Read(self.cell, fn(data formulaData) bool { data.error }) }
+
+    fn SetError(self, value bool) void { self.cell.Edit(fn(&data formulaData) void capture(value) { data.error = value }) }
+
+    fn Skip(self) void {
+        while self.Pos() < cells.Length(self.S()) && cells.IsSpace(values.UintOfI8(values.SmallOfU8(cells.ByteAt(self.S(), self.Pos())))) {
+            self.SetPos(self.Pos() + 1)
+        }
+    }
+
+    fn Accept(self, t String) bool {
+        self.Skip()
+        if strings.StartsWith(cells.Substring(self.S(), self.Pos(), -1), t) {
+            self.SetPos(self.Pos() + cells.Length(t))
+            return true
+        }
+        return false
+    }
+
+    fn ParseCmp(self) f64 {
+        const a = self.ParseAdd()
+        self.Skip()
+        if self.Accept("<=") {
+            return 1.0 if a <= self.ParseAdd() else 0.0
+        }
+        if self.Accept(">=") {
+            return 1.0 if a >= self.ParseAdd() else 0.0
+        }
+        if self.Accept("<>") {
+            return 1.0 if a != self.ParseAdd() else 0.0
+        }
+        if self.Accept("<") {
+            return 1.0 if a < self.ParseAdd() else 0.0
+        }
+        if self.Accept(">") {
+            return 1.0 if a > self.ParseAdd() else 0.0
+        }
+        if self.Accept("=") {
+            return 1.0 if a == self.ParseAdd() else 0.0
+        }
+        return a
+    }
+
+    fn ParseAdd(self) f64 {
+        var a = self.ParseMul()
+        while true {
+            if self.Accept("+") {
+                a += self.ParseMul()
+            } else {
+                if self.Accept("-") {
+                    a -= self.ParseMul()
+                } else {
+                    break
+                }
+            }
+        }
+        return a
+    }
+
+    fn ParseMul(self) f64 {
+        var a = self.ParsePow()
+        while true {
+            if self.Accept("*") {
+                a *= self.ParsePow()
+            } else {
+                if self.Accept("/") {
+                    const b = self.ParsePow()
+                    a = values.Gap() if b == 0.0 else a / b
+                } else {
+                    break
+                }
+            }
+        }
+        return a
+    }
+
+    fn ParsePow(self) f64 {
+        var a = self.ParseUnary()
+        if self.Accept("^") {
+            a = numeric.Pow(a, self.ParsePow())
+        }
+        return a
+    }
+
+    fn ParseUnary(self) f64 {
+        if self.Accept("-") return -self.ParseUnary()
+        if self.Accept("+") return self.ParseUnary()
+        return self.ParseAtom()
+    }
+
+    fn ParseArgs(self) cells.List<f64> {
+        var vals = cells.Reals()
+        if !self.Accept("(") {
+            self.SetError(true)
+            return vals.Copy()
+        }
+        if self.Accept(")") return vals.Copy()
+        while true {
+            self.Skip()
+            const rest = values.Up(cells.Substring(self.S(), self.Pos(), -1))
+            var dir = false
+            for d in cells.TextsOf(["ABOVE", "BELOW", "LEFT", "RIGHT"]).Items() {
+                if strings.StartsWith(rest, d) {
+                    self.SetPos(self.Pos() + cells.Length(d))
+                    if !self.Ctx().Cells().IsNull() {
+                        for x in self.Ctx().Cells().Call(d).Items() {
+                            vals.Add(x)
+                        }
+                    }
+                    dir = true
+                    break
+                }
+            }
+            if !dir {
+                vals.Add(self.ParseCmp())
+            }
+            if self.Accept(",") || self.Accept(";") continue
+            if self.Accept(")") break
+            self.SetError(true)
+            break
+        }
+        return vals.Copy()
+    }
+
+    fn ParseAtom(self) f64 {
+        self.Skip()
+        if self.Accept("(") {
+            const v = self.ParseCmp()
+            if !self.Accept(")") {
+                self.SetError(true)
+            }
+            return v
+        }
+        const start = self.Pos()
+        if self.Pos() < cells.Length(self.S()) && (cells.IsDigit(values.UintOfI8(values.SmallOfU8(cells.ByteAt(self.S(), self.Pos())))) || cells.ByteAt(self.S(), self.Pos()) == 46) {
+            while self.Pos() < cells.Length(self.S()) && (cells.IsDigit(values.UintOfI8(values.SmallOfU8(cells.ByteAt(self.S(), self.Pos())))) || cells.ByteAt(self.S(), self.Pos()) == 46 || cells.ByteAt(self.S(), self.Pos()) == 44) {
+                self.SetPos(self.Pos() + 1)
+            }
+            var d = 0.0
+            if !values.TryReal(values.Replaced(cells.Substring(self.S(), start, self.Pos() - start), ",", ""), &d) {
+                self.SetError(true)
+            }
+            if self.Pos() < cells.Length(self.S()) && cells.ByteAt(self.S(), self.Pos()) == 37 {
+                self.SetPos(self.Pos() + 1)
+                d = d / 100.0
+            }
+            return d
+        }
+        while self.Pos() < cells.Length(self.S()) && (cells.IsAlphanumeric(values.UintOfI8(values.SmallOfU8(cells.ByteAt(self.S(), self.Pos())))) || cells.ByteAt(self.S(), self.Pos()) == 95) {
+            self.SetPos(self.Pos() + 1)
+        }
+        const name = cells.Substring(self.S(), start, self.Pos() - start)
+        if name == "" {
+            self.SetError(true)
+            return 0.0
+        }
+        const up = values.Up(name)
+        if up == "SUM" || up == "AVERAGE" || up == "MIN" || up == "MAX" || up == "COUNT" || up == "PRODUCT" || up == "ABS" || up == "ROUND" || up == "INT" || up == "MOD" || up == "SIGN" || up == "AND" || up == "OR" || up == "NOT" || up == "IF" || up == "TRUE" || up == "FALSE" || up == "DEFINED" {
+        }
+        if up != "SUM" && up != "AVERAGE" && up != "MIN" && up != "MAX" && up != "COUNT" && up != "PRODUCT" && up != "ABS" && up != "ROUND" && up != "INT" && up != "MOD" && up != "SIGN" && up != "AND" && up != "OR" && up != "NOT" && up != "IF" && up != "TRUE" && up != "FALSE" && up != "DEFINED" {
+            const t = self.Ctx().BookmarkText().Get(name)
+            var d = 0.0
+            if !t.IsNone() && values.TryReal(values.Replaced(cells.Strip(cells.OrEmpty(t)), ",", ""), &d) return d
+            self.SetError(true)
+            return 0.0
+        }
+        if up == "TRUE" return 1.0
+        if up == "FALSE" return 0.0
+        const a = self.ParseArgs()
+        if up == "SUM" {
+            var r = 0.0
+            for x in a.Items() {
+                r += x
+            }
+            return r
+        }
+        if up == "PRODUCT" {
+            var r = 1.0
+            for x in a.Items() {
+                r *= x
+            }
+            return r
+        }
+        if up == "AVERAGE" {
+            if a.Size() == 0 return 0.0
+            var r = 0.0
+            for x in a.Items() {
+                r += x
+            }
+            return r / f64.From(a.Size())
+        }
+        if up == "MIN" {
+            if a.Size() == 0 return 0.0
+            var r = a.At(0)
+            for x in a.Items() {
+                r = numeric.Min(r, x)
+            }
+            return r
+        }
+        if up == "MAX" {
+            if a.Size() == 0 return 0.0
+            var r = a.At(0)
+            for x in a.Items() {
+                r = numeric.Max(r, x)
+            }
+            return r
+        }
+        if up == "COUNT" return f64.From(a.Size())
+        if up == "ABS" {
+            return numeric.Abs(a.At(0)) if a.Size() > 0 else 0.0
+        }
+        if up == "INT" {
+            return numeric.Floor(a.At(0)) if a.Size() > 0 else 0.0
+        }
+        if up == "SIGN" {
+            return f64.From(1 if a.At(0) > 0.0 else (-1 if a.At(0) < 0.0 else 0)) if a.Size() > 0 else 0.0
+        }
+        if up == "ROUND" {
+            if a.Size() < 1 return 0.0
+            const p = numeric.Pow(10.0, a.At(1) if a.Size() > 1 else 0.0)
+            return numeric.Round(a.At(0) * p) / p
+        }
+        if up == "MOD" {
+            return numeric.Mod(a.At(0), a.At(1)) if a.Size() > 1 && a.At(1) != 0.0 else values.Gap()
+        }
+        if up == "AND" {
+            for x in a.Items() {
+                if x == 0.0 return 0.0
+            }
+            return 1.0
+        }
+        if up == "OR" {
+            for x in a.Items() {
+                if x != 0.0 return 1.0
+            }
+            return 0.0
+        }
+        if up == "NOT" {
+            return 1.0 if a.Size() > 0 && a.At(0) == 0.0 else 0.0
+        }
+        if up == "IF" {
+            return (a.At(1) if a.At(0) != 0.0 else a.At(2)) if a.Size() >= 3 else values.Gap()
+        }
+        if up == "DEFINED" {
+            return 0.0 if self.Error() else 1.0
+        }
+        return values.Gap()
+    }
+}
+
+fn NoFormula() Formula { Formula { cell = cells.NullCell<formulaData>() } }
+
+fn formulaFields() formulaData {
+
+    formulaData {
+        s = ""
+        pos = 0
+        ctx = NoFieldContext()
+        error = false
+    }
+}
+
+fn freshFormula() Formula {
+
+    Formula { cell = cells.NewCell(formulaFields()) }
+}
+
+fn NewFormula(s String, ctx FieldContext) Formula {
+    const made = freshFormula()
+    made.SetS(strings.Copy(s))
+    made.SetCtx(ctx.Clone())
+    made
+}
+
+fn FormulaEval(expr String, ctx FieldContext) f64 {
+    const f = NewFormula(cells.Strip(expr), ctx)
+    const v = f.ParseCmp()
+    f.Skip()
+    if f.Error() || f.Pos() < cells.Length(f.S()) return values.Gap()
+    return v
+}

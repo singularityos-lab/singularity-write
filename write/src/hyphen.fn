@@ -1,0 +1,407 @@
+package write
+
+import sinty.cells
+import sinty.numeric
+import sinty.values
+import std.text as strings
+
+struct hyphenPatternsData {
+    map cells.Map<String, String>
+    exceptions cells.Map<String, String>
+    maxlen i32
+    leftmin i32
+    rightmin i32
+}
+
+struct HyphenPatterns implements cells.Handle<HyphenPatterns> {
+    cell cells.Cell<hyphenPatternsData>
+
+    fn Clone(self) HyphenPatterns { HyphenPatterns { cell = self.cell.Clone() } }
+
+    fn Same(self, other HyphenPatterns) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Map(self) cells.Map<String, String> { cells.Read(self.cell, fn(data hyphenPatternsData) cells.Map<String, String> { data.map.Clone() }) }
+
+    fn SetMap(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data hyphenPatternsData) void capture(value) { data.map = value.Clone() }) }
+
+    fn Exceptions(self) cells.Map<String, String> { cells.Read(self.cell, fn(data hyphenPatternsData) cells.Map<String, String> { data.exceptions.Clone() }) }
+
+    fn SetExceptions(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data hyphenPatternsData) void capture(value) { data.exceptions = value.Clone() }) }
+
+    fn Maxlen(self) i32 { cells.Read(self.cell, fn(data hyphenPatternsData) i32 { data.maxlen }) }
+
+    fn SetMaxlen(self, value i32) void { self.cell.Edit(fn(&data hyphenPatternsData) void capture(value) { data.maxlen = value }) }
+
+    fn Leftmin(self) i32 { cells.Read(self.cell, fn(data hyphenPatternsData) i32 { data.leftmin }) }
+
+    fn SetLeftmin(self, value i32) void { self.cell.Edit(fn(&data hyphenPatternsData) void capture(value) { data.leftmin = value }) }
+
+    fn Rightmin(self) i32 { cells.Read(self.cell, fn(data hyphenPatternsData) i32 { data.rightmin }) }
+
+    fn SetRightmin(self, value i32) void { self.cell.Edit(fn(&data hyphenPatternsData) void capture(value) { data.rightmin = value }) }
+
+    fn AddPattern(self, raw String) void {
+        const pat = cells.Strip(raw)
+        if pat == "" || strings.StartsWith(pat, "%") return
+        const letters = cells.NewWriter()
+        const digits = cells.NewWriter()
+        var lastDigit = false
+        var c u32 = 0
+        var i = 0
+        while cells.NextChar(pat, &i, &c) {
+            if c >= 48 && c <= 57 {
+                digits.Append(values.ByteText(values.ByteOfU32(c)))
+                lastDigit = true
+            } else {
+                if !lastDigit {
+                    digits.AppendChar(48)
+                }
+                letters.AppendChar(values.LowerChar(c))
+                lastDigit = false
+            }
+        }
+        if !lastDigit {
+            digits.AppendChar(48)
+        }
+        self.Map().Set(letters.Text(), digits.Text())
+        const n = cells.CharCount(letters.Text())
+        if n > self.Maxlen() {
+            self.SetMaxlen(n)
+        }
+    }
+
+    fn AddException(self, raw String) void {
+        const w = cells.Strip(raw)
+        if w == "" return
+        self.MapException(w)
+    }
+
+    fn MapException(self, w String) void {
+        const plain = cells.NewWriter()
+        const pts = cells.NewWriterWith("0")
+        var c u32 = 0
+        var i = 0
+        while cells.NextChar(w, &i, &c) {
+            if c == 45 {
+                pts.Truncate(pts.Len() - 1)
+                pts.AppendChar(49)
+            } else {
+                plain.AppendChar(values.LowerChar(c))
+                pts.AppendChar(48)
+            }
+        }
+        self.Exceptions().Set(plain.Text(), pts.Text())
+    }
+
+    fn WordPoints(self, word String) cells.List<i32> {
+        const lw = values.Down(word)
+        const n = cells.CharCount(lw)
+        const result = values.IntsFilled(n + 1, 0)
+        if self.Exceptions().Has(lw) {
+            const e = self.Exceptions().Get(lw)
+            var i = 0
+            while i < cells.Length(cells.OrEmpty(e)) && i <= n {
+                result.Set(i, i32.From(values.SmallOfU8(cells.ByteAt(cells.OrEmpty(e), i))) - 48)
+                i += 1
+            }
+            return result.Copy()
+        }
+        const w = "." + lw + "."
+        var chars = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+        var c u32 = 0
+        var idx = 0
+        while cells.NextChar(w, &idx, &c) {
+            chars.Add(c)
+        }
+        const len = chars.Size()
+        const pts = values.IntsFilled(len + 1, 0)
+        for i in range(0, len, 1) {
+            const sb = cells.NewWriter()
+            var j = i
+            while j < len && j - i < self.Maxlen() {
+                sb.AppendChar(chars.At(j))
+                const v = self.Map().Get(sb.Text())
+                if v.IsNone() {
+                    j += 1
+                    continue
+                }
+                for k in range(0, cells.Length(cells.OrEmpty(v)), 1) {
+                    const d = i32.From(values.SmallOfU8(cells.ByteAt(cells.OrEmpty(v), k))) - 48
+                    if i + k < pts.Size() && d > pts.At(i + k) {
+                        pts.Set(i + k, d)
+                    }
+                }
+                j += 1
+            }
+        }
+        for i in range(0, n + 1, 1) {
+            result.Set(i, pts.At(i + 1))
+        }
+        return result.Copy()
+    }
+}
+
+fn NoHyphenPatterns() HyphenPatterns { HyphenPatterns { cell = cells.NullCell<hyphenPatternsData>() } }
+
+fn hyphenPatternsFields() hyphenPatternsData {
+
+    hyphenPatternsData {
+        map = cells.TextTable()
+        exceptions = cells.TextTable()
+        maxlen = 0
+        leftmin = 2
+        rightmin = 3
+    }
+}
+
+fn freshHyphenPatterns() HyphenPatterns {
+
+    HyphenPatterns { cell = cells.NewCell(hyphenPatternsFields()) }
+}
+
+fn NewHyphenPatterns() HyphenPatterns {
+    const made = freshHyphenPatterns()
+    made
+}
+
+fn HyphenPatternsParse(text String, tex bool) HyphenPatterns {
+    const p = NewHyphenPatterns()
+    const body = strings.Copy(text)
+    if tex {
+        const s = cells.IndexOf(body, "\\patterns{", 0)
+        if s >= 0 {
+            const e = cells.IndexOf(body, "}", s)
+            const pats = cells.Substring(body, s + 10, (e if e > s else cells.Length(body)) - s - 10)
+            for tok in values.SplitSet(pats, " \n\t\r").Items() {
+                p.AddPattern(tok)
+            }
+            const h = cells.IndexOf(body, "\\hyphenation{", 0)
+            if h >= 0 {
+                const he = cells.IndexOf(body, "}", h)
+                for tok2 in values.SplitSet(cells.Substring(body, h + 13, (he if he > h else cells.Length(body)) - h - 13), " \n\t\r").Items() {
+                    p.AddException(tok2)
+                }
+            }
+            return p
+        }
+        for tok in values.SplitSet(body, " \n\t\r").Items() {
+            p.AddPattern(tok)
+        }
+        return p
+    }
+    var first = true
+    for line in cells.Split(body, "\n", 0).Items() {
+        const l = cells.Strip(line)
+        if first {
+            first = false
+            if strings.StartsWith(values.Up(l), "UTF") || strings.StartsWith(values.Up(l), "ISO") || strings.StartsWith(values.Up(l), "KOI") continue
+        }
+        if strings.StartsWith(l, "LEFTHYPHENMIN") {
+            p.SetLeftmin(numeric.ParseInt(cells.Strip(cells.Substring(l, 13, -1))))
+            continue
+        }
+        if strings.StartsWith(l, "RIGHTHYPHENMIN") {
+            p.SetRightmin(numeric.ParseInt(cells.Strip(cells.Substring(l, 14, -1))))
+            continue
+        }
+        if strings.StartsWith(l, "%") || strings.StartsWith(l, "NEXTLEVEL") || strings.StartsWith(l, "COMPOUND") || strings.StartsWith(l, "NOHYPHEN") continue
+        if strings.Contains(l, "/") continue
+        p.AddPattern(l)
+    }
+    return p
+}
+
+struct hyphenatorData {
+    cache cells.Map<String, HyphenPatterns>
+    dirs cells.List<String>
+}
+
+struct Hyphenator implements cells.Handle<Hyphenator> {
+    cell cells.Cell<hyphenatorData>
+
+    fn Clone(self) Hyphenator { Hyphenator { cell = self.cell.Clone() } }
+
+    fn Same(self, other Hyphenator) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Cache(self) cells.Map<String, HyphenPatterns> { cells.Read(self.cell, fn(data hyphenatorData) cells.Map<String, HyphenPatterns> { data.cache.Clone() }) }
+
+    fn SetCache(self, value cells.Map<String, HyphenPatterns>) void { self.cell.Edit(fn(&data hyphenatorData) void capture(value) { data.cache = value.Clone() }) }
+
+    fn Dirs(self) cells.List<String> { cells.Read(self.cell, fn(data hyphenatorData) cells.List<String> { data.dirs.Clone() }) }
+
+    fn SetDirs(self, value cells.List<String>) void { self.cell.Edit(fn(&data hyphenatorData) void capture(value) { data.dirs = value.Clone() }) }
+
+    fn Register(self, lang String, p HyphenPatterns) void {
+        self.Cache().Set(HyphenatorNorm(lang), p.Clone())
+    }
+
+    fn Available(self, lang String) bool {
+        return !self.Patterns(lang).IsNull()
+    }
+
+    fn Patterns(self, lang String) HyphenPatterns {
+        const key = HyphenatorNorm(HyphenatorDefaultLang() if lang == "" else strings.Copy(lang))
+        if self.Cache().Has(key) return values.ValueOr<HyphenPatterns>(self.Cache().Get(key), NoHyphenPatterns())
+        var found = NoHyphenPatterns()
+        const parts = cells.Split(key, "_", 0)
+        const ll = parts.At(0)
+        const full = ll + "_" + values.Up(parts.At(1)) if parts.Size() > 1 else strings.Copy(ll)
+        var names = cells.TextsOf(["hyph_" + full + ".dic", "hyph_" + ll + ".dic", "hyph-" + values.Replaced(key, "_", "-") + ".pat.txt", "hyph-" + ll + ".pat.txt", "hyph-" + values.Replaced(key, "_", "-") + ".tex", "hyph-" + ll + ".tex"])
+        if ll == "en" {
+            names.Add("hyph-en-us.pat.txt")
+        }
+        for d in self.Dirs().Items() {
+            for n in names.Items() {
+                const path = values.JoinPath([strings.Copy(d), strings.Copy(n)])
+                if !values.IsRegularFile(path) continue
+                var failure Option<values.Fault> = .None
+                while true {
+                    var text Option<String> = .None
+                    const got = values.ReadFile(path) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    text = .Some(got.Text())
+                    if !values.IsUtf8(cells.OrEmpty(text)) {
+                        text = .Some(FormatsDecodeText(values.OctetsOfText(cells.OrEmpty(text))))
+                    }
+                    found = HyphenPatternsParse(cells.OrEmpty(text), !strings.EndsWith(n, ".dic"))
+                    break
+                }
+                if !found.IsNull() break
+            }
+            if !found.IsNull() break
+        }
+        self.Cache().Set(strings.Copy(key), found.Clone())
+        return found
+    }
+
+    fn Points(self, text String, lang String) cells.Set<i32> {
+        const pat = self.Patterns(lang)
+        if pat.IsNull() return cells.NullSet<i32>()
+        const result = cells.IntSet()
+        const word = cells.NewWriter()
+        var wordStart = 0
+        var ci = 0
+        var c u32 = 0
+        var i = 0
+        while true {
+            const more = cells.NextChar(text, &i, &c)
+            if more && cells.IsLetter(c) {
+                if word.Len() == 0 {
+                    wordStart = ci
+                }
+                word.AppendChar(c)
+                ci += 1
+                continue
+            }
+            if word.Len() > 0 {
+                const n = cells.CharCount(word.Text())
+                if n >= pat.Leftmin() + pat.Rightmin() {
+                    const pts = pat.WordPoints(word.Text())
+                    var k = pat.Leftmin()
+                    while k <= n - pat.Rightmin() {
+                        if (pts.At(k) & 1) == 1 {
+                            discard result.Add(wordStart + k)
+                        }
+                        k += 1
+                    }
+                }
+                word.Truncate(0)
+            }
+            if !more break
+            ci += 1
+        }
+        return result
+    }
+
+    fn HyphenateWord(self, word String, lang String) String {
+        const pts = self.Points(word, lang)
+        if pts.IsNull() return strings.Copy(word)
+        const sb = cells.NewWriter()
+        var ci = 0
+        var c u32 = 0
+        var i = 0
+        while cells.NextChar(word, &i, &c) {
+            if pts.Has(ci) {
+                sb.AppendChar(45)
+            }
+            sb.AppendChar(c)
+            ci += 1
+        }
+        return sb.Text()
+    }
+}
+
+fn NoHyphenator() Hyphenator { Hyphenator { cell = cells.NullCell<hyphenatorData>() } }
+
+fn hyphenatorFields() hyphenatorData {
+
+    hyphenatorData {
+        cache = cells.TextMap<HyphenPatterns>(fn(value HyphenPatterns) HyphenPatterns { value.Clone() })
+        dirs = cells.Texts()
+    }
+}
+
+fn freshHyphenator() Hyphenator {
+
+    Hyphenator { cell = cells.NewCell(hyphenatorFields()) }
+}
+
+fn NewHyphenator() Hyphenator {
+    const made = freshHyphenator()
+    const extra = values.EnvironmentText("SINGULARITY_HYPHEN_DIRS")
+    if !extra.IsNone() {
+        for d in cells.Split(cells.OrEmpty(extra), ":", 0).Items() {
+            if d != "" {
+                made.Dirs().Add(strings.Copy(d))
+            }
+        }
+    }
+    made.Dirs().Add(values.JoinPath([values.UserDataDirectory(), "hyphen"]))
+    for baseDir in values.SystemDataDirectories().Items() {
+        made.Dirs().Add(values.JoinPath([strings.Copy(baseDir), "hyphen"]))
+        made.Dirs().Add(values.JoinPath([strings.Copy(baseDir), "myspell", "dicts"]))
+        made.Dirs().Add(values.JoinPath([strings.Copy(baseDir), "hunspell"]))
+        made.Dirs().Add(values.JoinPath([strings.Copy(baseDir), "texmf", "tex", "generic", "hyph-utf8", "patterns", "txt"]))
+        made.Dirs().Add(values.JoinPath([strings.Copy(baseDir), "texlive", "texmf-dist", "tex", "generic", "hyph-utf8", "patterns", "txt"]))
+        made.Dirs().Add(values.JoinPath([strings.Copy(baseDir), "texlive", "texmf-dist", "tex", "generic", "hyph-utf8", "patterns", "tex"]))
+    }
+    made
+}
+
+@threadlocal
+var hyphenatorInstanceKept Hyphenator = NoHyphenator()
+
+fn HyphenatorInstance() Hyphenator { hyphenatorInstanceKept.With(fn(value Hyphenator) Hyphenator { value.Clone() }) }
+
+fn SetHyphenatorInstance(fresh Hyphenator) void {
+    hyphenatorInstanceKept.Edit(fn(&value Hyphenator) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn HyphenatorGetDefault() Hyphenator {
+    if HyphenatorInstance().IsNull() {
+        SetHyphenatorInstance(NewHyphenator())
+    }
+    return HyphenatorInstance()
+}
+
+fn HyphenatorNorm(lang String) String {
+    return values.Down(values.Replaced(lang, "-", "_"))
+}
+
+fn HyphenatorDefaultLang() String {
+    for n in values.LanguageNames().Items() {
+        if n == "C" || strings.Contains(n, ".") || strings.Contains(n, "@") continue
+        return strings.Copy(n)
+    }
+    return "en_US"
+}

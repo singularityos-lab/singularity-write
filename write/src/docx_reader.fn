@@ -1,0 +1,2994 @@
+package write
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.values
+import sinty.xmldoc
+import std.text as strings
+
+struct partCtxData {
+    part String
+    targets cells.Map<String, String>
+    types cells.Map<String, String>
+    modes cells.Map<String, String>
+    xdoc xmldoc.Document
+}
+
+struct PartCtx implements cells.Handle<PartCtx> {
+    cell cells.Cell<partCtxData>
+
+    fn Clone(self) PartCtx { PartCtx { cell = self.cell.Clone() } }
+
+    fn Same(self, other PartCtx) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Part(self) String { cells.Read(self.cell, fn(data partCtxData) String { strings.Copy(data.part) }) }
+
+    fn SetPart(self, value String) void { self.cell.Edit(fn(&data partCtxData) void capture(value) { data.part = strings.Copy(value) }) }
+
+    fn Targets(self) cells.Map<String, String> { cells.Read(self.cell, fn(data partCtxData) cells.Map<String, String> { data.targets.Clone() }) }
+
+    fn SetTargets(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data partCtxData) void capture(value) { data.targets = value.Clone() }) }
+
+    fn Types(self) cells.Map<String, String> { cells.Read(self.cell, fn(data partCtxData) cells.Map<String, String> { data.types.Clone() }) }
+
+    fn SetTypes(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data partCtxData) void capture(value) { data.types = value.Clone() }) }
+
+    fn Modes(self) cells.Map<String, String> { cells.Read(self.cell, fn(data partCtxData) cells.Map<String, String> { data.modes.Clone() }) }
+
+    fn SetModes(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data partCtxData) void capture(value) { data.modes = value.Clone() }) }
+
+    fn Xdoc(self) xmldoc.Document { cells.Read(self.cell, fn(data partCtxData) xmldoc.Document { data.xdoc.Clone() }) }
+
+    fn SetXdoc(self, value xmldoc.Document) void { self.cell.Edit(fn(&data partCtxData) void capture(value) { data.xdoc = value.Clone() }) }
+}
+
+fn NoPartCtx() PartCtx { PartCtx { cell = cells.NullCell<partCtxData>() } }
+
+fn partCtxFields() partCtxData {
+
+    partCtxData {
+        part = ""
+        targets = cells.TextTable()
+        types = cells.TextTable()
+        modes = cells.TextTable()
+        xdoc = xmldoc.NoDocument()
+    }
+}
+
+fn freshPartCtx() PartCtx {
+
+    PartCtx { cell = cells.NewCell(partCtxFields()) }
+}
+
+fn NewPartCtx() PartCtx {
+    const made = freshPartCtx()
+    made
+}
+
+struct fieldStateData {
+    code String
+    inResult bool
+    result cells.List<Inline>
+    block FieldBlock
+    props CharProps
+}
+
+struct FieldState implements cells.Handle<FieldState> {
+    cell cells.Cell<fieldStateData>
+
+    fn Clone(self) FieldState { FieldState { cell = self.cell.Clone() } }
+
+    fn Same(self, other FieldState) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Code(self) String { cells.Read(self.cell, fn(data fieldStateData) String { strings.Copy(data.code) }) }
+
+    fn SetCode(self, value String) void { self.cell.Edit(fn(&data fieldStateData) void capture(value) { data.code = strings.Copy(value) }) }
+
+    fn InResult(self) bool { cells.Read(self.cell, fn(data fieldStateData) bool { data.inResult }) }
+
+    fn SetInResult(self, value bool) void { self.cell.Edit(fn(&data fieldStateData) void capture(value) { data.inResult = value }) }
+
+    fn Result(self) cells.List<Inline> { cells.Read(self.cell, fn(data fieldStateData) cells.List<Inline> { data.result.Clone() }) }
+
+    fn SetResult(self, value cells.List<Inline>) void { self.cell.Edit(fn(&data fieldStateData) void capture(value) { data.result = value.Clone() }) }
+
+    fn Block(self) FieldBlock { cells.Read(self.cell, fn(data fieldStateData) FieldBlock { data.block.Clone() }) }
+
+    fn SetBlock(self, value FieldBlock) void { self.cell.Edit(fn(&data fieldStateData) void capture(value) { data.block = value.Clone() }) }
+
+    fn Props(self) CharProps { cells.Read(self.cell, fn(data fieldStateData) CharProps { data.props.Clone() }) }
+
+    fn SetProps(self, value CharProps) void { self.cell.Edit(fn(&data fieldStateData) void capture(value) { data.props = value.Clone() }) }
+}
+
+fn NoFieldState() FieldState { FieldState { cell = cells.NullCell<fieldStateData>() } }
+
+fn fieldStateFields() fieldStateData {
+
+    fieldStateData {
+        code = ""
+        inResult = false
+        result = cells.Handles<Inline>()
+        block = NoFieldBlock()
+        props = NoCharProps()
+    }
+}
+
+fn freshFieldState() FieldState {
+
+    FieldState { cell = cells.NewCell(fieldStateFields()) }
+}
+
+fn NewFieldState() FieldState {
+    const made = freshFieldState()
+    made
+}
+
+struct docxReaderData {
+    zip ZipReader
+    doc Document
+    mainPart String
+    relTarget cells.Map<String, String>
+    relType cells.Map<String, String>
+    relMode cells.Map<String, String>
+    footnotes cells.Map<String, Note>
+    endnotes cells.Map<String, Note>
+    hfCache cells.Map<String, HeaderFooter>
+    minorFont String
+    majorFont String
+    themeColors cells.Map<String, String>
+    consumed cells.Set<String>
+    commentParaIds cells.Map<String, String>
+    cur PartCtx
+    fields cells.List<FieldState>
+    redirect cells.List<BlockList>
+    curPara Paragraph
+    curList BlockList
+    pendingLink CharProps
+    pendingRev Revision
+    fieldTail Paragraph
+    bookmarkIds cells.Map<String, String>
+    linkDepth i32
+    hyperlinkMarkers cells.List<FieldState>
+}
+
+struct DocxReader implements cells.Handle<DocxReader> {
+    cell cells.Cell<docxReaderData>
+
+    fn Clone(self) DocxReader { DocxReader { cell = self.cell.Clone() } }
+
+    fn Same(self, other DocxReader) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Zip(self) ZipReader { cells.Read(self.cell, fn(data docxReaderData) ZipReader { data.zip.Clone() }) }
+
+    fn SetZip(self, value ZipReader) void { self.cell.Edit(fn(&data docxReaderData) void capture(value) { data.zip = value.Clone() }) }
+
+    fn Doc(self) Document { cells.Read(self.cell, fn(data docxReaderData) Document { data.doc.Clone() }) }
+
+    fn SetDoc(self, value Document) void { self.cell.Edit(fn(&data docxReaderData) void capture(value) { data.doc = value.Clone() }) }
+
+    fn MainPart(self) String { cells.Read(self.cell, fn(data docxReaderData) String { strings.Copy(data.mainPart) }) }
+
+    fn SetMainPart(self, value String) void { self.cell.Edit(fn(&data docxReaderData) void capture(value) { data.mainPart = strings.Copy(value) }) }
+
+    fn RelTarget(self) cells.Map<String, String> { cells.Read(self.cell, fn(data docxReaderData) cells.Map<String, String> { data.relTarget.Clone() }) }
+
+    fn SetRelTarget(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data docxReaderData) void capture(value) { data.relTarget = value.Clone() }) }
+
+    fn RelType(self) cells.Map<String, String> { cells.Read(self.cell, fn(data docxReaderData) cells.Map<String, String> { data.relType.Clone() }) }
+
+    fn SetRelType(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data docxReaderData) void capture(value) { data.relType = value.Clone() }) }
+
+    fn RelMode(self) cells.Map<String, String> { cells.Read(self.cell, fn(data docxReaderData) cells.Map<String, String> { data.relMode.Clone() }) }
+
+    fn SetRelMode(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data docxReaderData) void capture(value) { data.relMode = value.Clone() }) }
+
+    fn Footnotes(self) cells.Map<String, Note> { cells.Read(self.cell, fn(data docxReaderData) cells.Map<String, Note> { data.footnotes.Clone() }) }
+
+    fn SetFootnotes(self, value cells.Map<String, Note>) void { self.cell.Edit(fn(&data docxReaderData) void capture(value) { data.footnotes = value.Clone() }) }
+
+    fn Endnotes(self) cells.Map<String, Note> { cells.Read(self.cell, fn(data docxReaderData) cells.Map<String, Note> { data.endnotes.Clone() }) }
+
+    fn SetEndnotes(self, value cells.Map<String, Note>) void { self.cell.Edit(fn(&data docxReaderData) void capture(value) { data.endnotes = value.Clone() }) }
+
+    fn HfCache(self) cells.Map<String, HeaderFooter> { cells.Read(self.cell, fn(data docxReaderData) cells.Map<String, HeaderFooter> { data.hfCache.Clone() }) }
+
+    fn SetHfCache(self, value cells.Map<String, HeaderFooter>) void { self.cell.Edit(fn(&data docxReaderData) void capture(value) { data.hfCache = value.Clone() }) }
+
+    fn MinorFont(self) String { cells.Read(self.cell, fn(data docxReaderData) String { strings.Copy(data.minorFont) }) }
+
+    fn SetMinorFont(self, value String) void { self.cell.Edit(fn(&data docxReaderData) void capture(value) { data.minorFont = strings.Copy(value) }) }
+
+    fn MajorFont(self) String { cells.Read(self.cell, fn(data docxReaderData) String { strings.Copy(data.majorFont) }) }
+
+    fn SetMajorFont(self, value String) void { self.cell.Edit(fn(&data docxReaderData) void capture(value) { data.majorFont = strings.Copy(value) }) }
+
+    fn ThemeColors(self) cells.Map<String, String> { cells.Read(self.cell, fn(data docxReaderData) cells.Map<String, String> { data.themeColors.Clone() }) }
+
+    fn SetThemeColors(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data docxReaderData) void capture(value) { data.themeColors = value.Clone() }) }
+
+    fn Consumed(self) cells.Set<String> { cells.Read(self.cell, fn(data docxReaderData) cells.Set<String> { data.consumed.Clone() }) }
+
+    fn SetConsumed(self, value cells.Set<String>) void { self.cell.Edit(fn(&data docxReaderData) void capture(value) { data.consumed = value.Clone() }) }
+
+    fn CommentParaIds(self) cells.Map<String, String> { cells.Read(self.cell, fn(data docxReaderData) cells.Map<String, String> { data.commentParaIds.Clone() }) }
+
+    fn SetCommentParaIds(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data docxReaderData) void capture(value) { data.commentParaIds = value.Clone() }) }
+
+    fn Cur(self) PartCtx { cells.Read(self.cell, fn(data docxReaderData) PartCtx { data.cur.Clone() }) }
+
+    fn SetCur(self, value PartCtx) void { self.cell.Edit(fn(&data docxReaderData) void capture(value) { data.cur = value.Clone() }) }
+
+    fn Fields(self) cells.List<FieldState> { cells.Read(self.cell, fn(data docxReaderData) cells.List<FieldState> { data.fields.Clone() }) }
+
+    fn SetFields(self, value cells.List<FieldState>) void { self.cell.Edit(fn(&data docxReaderData) void capture(value) { data.fields = value.Clone() }) }
+
+    fn Redirect(self) cells.List<BlockList> { cells.Read(self.cell, fn(data docxReaderData) cells.List<BlockList> { data.redirect.Clone() }) }
+
+    fn SetRedirect(self, value cells.List<BlockList>) void { self.cell.Edit(fn(&data docxReaderData) void capture(value) { data.redirect = value.Clone() }) }
+
+    fn CurPara(self) Paragraph { cells.Read(self.cell, fn(data docxReaderData) Paragraph { data.curPara.Clone() }) }
+
+    fn SetCurPara(self, value Paragraph) void { self.cell.Edit(fn(&data docxReaderData) void capture(value) { data.curPara = value.Clone() }) }
+
+    fn CurList(self) BlockList { cells.Read(self.cell, fn(data docxReaderData) BlockList { data.curList.Clone() }) }
+
+    fn SetCurList(self, value BlockList) void { self.cell.Edit(fn(&data docxReaderData) void capture(value) { data.curList = value.Clone() }) }
+
+    fn PendingLink(self) CharProps { cells.Read(self.cell, fn(data docxReaderData) CharProps { data.pendingLink.Clone() }) }
+
+    fn SetPendingLink(self, value CharProps) void { self.cell.Edit(fn(&data docxReaderData) void capture(value) { data.pendingLink = value.Clone() }) }
+
+    fn PendingRev(self) Revision { cells.Read(self.cell, fn(data docxReaderData) Revision { data.pendingRev.Clone() }) }
+
+    fn SetPendingRev(self, value Revision) void { self.cell.Edit(fn(&data docxReaderData) void capture(value) { data.pendingRev = value.Clone() }) }
+
+    fn FieldTail(self) Paragraph { cells.Read(self.cell, fn(data docxReaderData) Paragraph { data.fieldTail.Clone() }) }
+
+    fn SetFieldTail(self, value Paragraph) void { self.cell.Edit(fn(&data docxReaderData) void capture(value) { data.fieldTail = value.Clone() }) }
+
+    fn BookmarkIds(self) cells.Map<String, String> { cells.Read(self.cell, fn(data docxReaderData) cells.Map<String, String> { data.bookmarkIds.Clone() }) }
+
+    fn SetBookmarkIds(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data docxReaderData) void capture(value) { data.bookmarkIds = value.Clone() }) }
+
+    fn LinkDepth(self) i32 { cells.Read(self.cell, fn(data docxReaderData) i32 { data.linkDepth }) }
+
+    fn SetLinkDepth(self, value i32) void { self.cell.Edit(fn(&data docxReaderData) void capture(value) { data.linkDepth = value }) }
+
+    fn HyperlinkMarkers(self) cells.List<FieldState> { cells.Read(self.cell, fn(data docxReaderData) cells.List<FieldState> { data.hyperlinkMarkers.Clone() }) }
+
+    fn SetHyperlinkMarkers(self, value cells.List<FieldState>) void { self.cell.Edit(fn(&data docxReaderData) void capture(value) { data.hyperlinkMarkers = value.Clone() }) }
+
+    fn Read(self, data values.Octets) Result<Document, values.Fault> {
+        const got = NewZipReader(data) else fault { return .Err(fault) }
+        self.SetZip(got.Clone())
+        if self.Zip().Has("EncryptionInfo") {
+            return .Err(values.NewFault("Write.FormatError.ENCRYPTED", i18n.TrIn("singularity-write", "The document is password protected.")))
+        }
+        self.SetDoc(NewDocument())
+        const done = self.FindMainPart() else fault { return .Err(fault) }
+        discard done
+        if !self.Zip().Has(self.MainPart()) {
+            return .Err(values.NewFault("Write.FormatError.INVALID", i18n.TrIn("singularity-write", "The file is not a Word document.")))
+        }
+        discard self.Consumed().Add("[Content_Types].xml")
+        discard self.Consumed().Add("_rels/.rels")
+        var failure Option<values.Fault> = .None
+        while true {
+            const got2 = self.Zip().ReadBytes("[Content_Types].xml") else fault {
+                failure = .Some(fault)
+                break
+            }
+            const ct = got2.Clone()
+            if !ct.IsNull() {
+                self.Doc().Passthrough().Set("[Content_Types].xml", ct.Clone())
+            }
+            break
+        }
+        discard self.Consumed().Add(self.MainPart())
+        discard self.Consumed().Add(DocxReaderRelsPath(self.MainPart()))
+        self.LoadTheme()
+        const done2 = self.LoadStyles() else fault { return .Err(fault) }
+        discard done2
+        const done3 = self.LoadNumbering() else fault { return .Err(fault) }
+        discard done3
+        const done4 = self.LoadSettings() else fault { return .Err(fault) }
+        discard done4
+        const done5 = self.LoadNotes("footnotes", NoteKind.Footnote, self.Footnotes()) else fault { return .Err(fault) }
+        discard done5
+        const done6 = self.LoadNotes("endnotes", NoteKind.Endnote, self.Endnotes()) else fault { return .Err(fault) }
+        discard done6
+        const done7 = self.LoadComments() else fault { return .Err(fault) }
+        discard done7
+        self.LoadProps()
+        self.LoadSources()
+        const done8 = self.LoadBody() else fault { return .Err(fault) }
+        discard done8
+        self.KeepPassthrough()
+        self.Doc().Styles().EnsureBuiltins()
+        return .Ok(self.Doc())
+    }
+
+    fn FindMainPart(self) Result<bool, values.Fault> {
+        const got = self.Zip().ReadText("_rels/.rels") else fault { return .Err(fault) }
+        const rels = cells.CopyOption(got)
+        if rels.IsNone() return .Ok(true)
+        const got2 = XParse(cells.OrEmpty(rels)) else fault { return .Err(fault) }
+        const x = got2.Clone()
+        for r in XKids(x.Root(), .Some("Relationship")).Items() {
+            const typeValue = XVal(r, "Type")
+            if strings.EndsWith(typeValue, "/officeDocument") {
+                self.SetMainPart(DocxReaderResolve("", XVal(r, "Target")))
+            }
+        }
+        .Ok(true)
+    }
+
+    fn OpenPart(self, part String) Result<PartCtx, values.Fault> {
+        const ctx = NewPartCtx()
+        ctx.SetPart(strings.Copy(part))
+        const got = self.Zip().ReadText(DocxReaderRelsPath(part)) else fault { return .Err(fault) }
+        const rels = cells.CopyOption(got)
+        if !rels.IsNone() {
+            discard self.Consumed().Add(DocxReaderRelsPath(part))
+            const got2 = XParse(cells.OrEmpty(rels)) else fault { return .Err(fault) }
+            const x = got2.Clone()
+            for r in XKids(x.Root(), .Some("Relationship")).Items() {
+                const id = XVal(r, "Id")
+                const mode = XVal(r, "TargetMode")
+                ctx.Types().Set(strings.Copy(id), XVal(r, "Type"))
+                ctx.Modes().Set(strings.Copy(id), strings.Copy(mode))
+                ctx.Targets().Set(strings.Copy(id), XVal(r, "Target") if mode == "External" else DocxReaderResolve(part, XVal(r, "Target")))
+            }
+        }
+        const got2 = self.Zip().ReadText(part) else fault { return .Err(fault) }
+        const text = cells.CopyOption(got2)
+        if text.IsNone() {
+            return .Err(values.NewFault("Write.FormatError.INVALID", "missing part " + part))
+        }
+        discard self.Consumed().Add(strings.Copy(part))
+        const got3 = XParse(cells.OrEmpty(text)) else fault { return .Err(fault) }
+        ctx.SetXdoc(got3.Clone())
+        return .Ok(ctx)
+    }
+
+    fn PartByType(self, suffix String) Option<String> {
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.Zip().ReadText(DocxReaderRelsPath(self.MainPart())) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const rels = cells.CopyOption(got)
+            if rels.IsNone() return .None
+            const got2 = XParse(cells.OrEmpty(rels)) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const x = got2.Clone()
+            var found Option<String> = .None
+            for r in XKids(x.Root(), .Some("Relationship")).Items() {
+                if strings.EndsWith(XVal(r, "Type"), suffix) {
+                    found = .Some(DocxReaderResolve(self.MainPart(), XVal(r, "Target")))
+                }
+            }
+            return found
+        }
+        match failure {
+            Some(e): {
+                return .None
+            }
+            None: {}
+        }
+        panic("not reached")
+    }
+
+    fn LoadTheme(self) void {
+        const part = self.PartByType("/theme")
+        if part.IsNone() return
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.Zip().ReadText(cells.OrEmpty(part)) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const t = cells.CopyOption(got)
+            if t.IsNone() return
+            const got2 = XParse(cells.OrEmpty(t)) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const x = got2.Clone()
+            const root = x.Root()
+            const fs = XFindDesc(root, "fontScheme")
+            if !fs.IsNull() {
+                const maj = XPath(fs, "majorFont/latin")
+                const min = XPath(fs, "minorFont/latin")
+                if !maj.IsNull() && XVal(maj, "typeface") != "" {
+                    self.SetMajorFont(XVal(maj, "typeface"))
+                }
+                if !min.IsNull() && XVal(min, "typeface") != "" {
+                    self.SetMinorFont(XVal(min, "typeface"))
+                }
+            }
+            const cs = XFindDesc(root, "clrScheme")
+            if !cs.IsNull() {
+                for c in XKids(cs, .None).Items() {
+                    const srgb = XChild(c, "srgbClr")
+                    const sys = XChild(c, "sysClr")
+                    const colValue = XVal(srgb, "val") if !srgb.IsNull() else (XVal(sys, "lastClr") if !sys.IsNull() else "")
+                    if colValue != "" {
+                        self.ThemeColors().Set(c.Name(), "#" + values.Down(colValue))
+                    }
+                }
+            }
+            break
+        }
+    }
+
+    fn LoadStyles(self) Result<bool, values.Fault> {
+        const part = self.PartByType("/styles")
+        if part.IsNone() || !self.Zip().Has(cells.OrEmpty(part)) return .Ok(true)
+        const got = self.OpenPart(cells.OrEmpty(part)) else fault { return .Err(fault) }
+        const ctx = got.Clone()
+        const root = ctx.Xdoc().Root()
+        const defs = XChild(root, "docDefaults")
+        const sheet = self.Doc().Styles()
+        sheet.SetDefaultChar(NewCharProps())
+        sheet.DefaultChar().SetFont(.Some(self.MinorFont()))
+        sheet.DefaultChar().SetSize(10.0)
+        const dp = NewParaProps()
+        dp.SetSpaceBefore(0.0)
+        dp.SetSpaceAfter(0.0)
+        dp.SetLine(1.0)
+        dp.SetIndLeft(0.0)
+        dp.SetIndRight(0.0)
+        dp.SetIndFirst(0.0)
+        dp.SetAlign(Align.Left)
+        sheet.SetDefaultPara(dp.Clone())
+        if !defs.IsNull() {
+            const rpr = XPath(defs, "rPrDefault/rPr")
+            if !rpr.IsNull() {
+                sheet.DefaultChar().Overlay(self.ReadRpr(rpr))
+            }
+            const ppr = XPath(defs, "pPrDefault/pPr")
+            if !ppr.IsNull() {
+                sheet.DefaultPara().Overlay(self.ReadPpr(ppr, NoParagraph()))
+            }
+        }
+        for s in XKids(root, .Some("style")).Items() {
+            const typeValue = XVal(s, "type")
+            var kind = StyleType.Paragraph
+            if typeValue == "character" {
+                kind = StyleType.Character
+            } else {
+                if typeValue == "table" {
+                    kind = StyleType.Table
+                } else {
+                    if typeValue == "numbering" {
+                        kind = StyleType.Numbering
+                    }
+                }
+            }
+            const id = XVal(s, "styleId")
+            const nm = XChild(s, "name")
+            const name = XVal(nm, "val") if !nm.IsNull() else strings.Copy(id)
+            const st = NewStyle(id, DocxReaderPrettyStyleName(name), kind)
+            const bo = XChild(s, "basedOn")
+            if !bo.IsNull() {
+                st.SetBasedOn(.Some(XVal(bo, "val")))
+            }
+            const nx = XChild(s, "next")
+            if !nx.IsNull() {
+                st.SetNext(.Some(XVal(nx, "val")))
+            }
+            const lk = XChild(s, "link")
+            if !lk.IsNull() {
+                st.SetLink(.Some(XVal(lk, "val")))
+            }
+            st.SetQuick(!XChild(s, "qFormat").IsNull())
+            st.SetHidden(!XChild(s, "semiHidden").IsNull() || !XChild(s, "hidden").IsNull())
+            const up = XChild(s, "uiPriority")
+            if !up.IsNull() {
+                st.SetPriority(XIval(up, "val", 99))
+            }
+            st.SetCustom(XVal(s, "customStyle") == "1")
+            const ppr = XChild(s, "pPr")
+            if !ppr.IsNull() {
+                st.SetPara(self.ReadPpr(ppr, NoParagraph()))
+            }
+            const rpr = XChild(s, "rPr")
+            if !rpr.IsNull() {
+                st.SetChr(self.ReadRpr(rpr))
+            }
+            if kind == StyleType.Table {
+                const tb = XPath(s, "tblPr/tblBorders")
+                if !tb.IsNull() {
+                    const found = self.ReadBorder(XChild(tb, "insideH"))
+                    const b = found.Clone() if !found.IsNull() else self.ReadBorder(XChild(tb, "top"))
+                    st.SetTableBorder(b.Clone())
+                }
+                for tsp in XKids(s, .Some("tblStylePr")).Items() {
+                    const tt = XVal(tsp, "type")
+                    const shd = XPath(tsp, "tcPr/shd")
+                    const fill = self.ColorOf(XVal(shd, "fill")) if !shd.IsNull() else .None
+                    if tt == "firstRow" {
+                        st.SetTableHeaderShading(cells.CopyOption(fill))
+                        const hr = XChild(tsp, "rPr")
+                        if !hr.IsNull() {
+                            st.SetTableHeaderChr(self.ReadRpr(hr))
+                        }
+                    } else {
+                        if tt == "band1Horz" {
+                            st.SetTableBandShading(cells.CopyOption(fill))
+                        }
+                    }
+                }
+            }
+            sheet.Add(st)
+        }
+        .Ok(true)
+    }
+
+    fn LoadNumbering(self) Result<bool, values.Fault> {
+        const part = self.PartByType("/numbering")
+        if part.IsNone() || !self.Zip().Has(cells.OrEmpty(part)) return .Ok(true)
+        const got = self.OpenPart(cells.OrEmpty(part)) else fault { return .Err(fault) }
+        const ctx = got.Clone()
+        const root = ctx.Xdoc().Root()
+        for an in XKids(root, .Some("abstractNum")).Items() {
+            const d = NewListDef(XIval(an, "abstractNumId", 0))
+            for lvl in XKids(an, .Some("lvl")).Items() {
+                const i = XIval(lvl, "ilvl", 0)
+                if i < 0 || i > 8 continue
+                const l = d.Levels().At(i)
+                const st = XChild(lvl, "start")
+                if !st.IsNull() {
+                    l.SetStart(XIval(st, "val", 1))
+                }
+                const fmt = XChild(lvl, "numFmt")
+                if !fmt.IsNull() {
+                    l.SetFormat(DocxReaderNumFormat(XVal(fmt, "val")))
+                }
+                const txt = XChild(lvl, "lvlText")
+                if !txt.IsNull() {
+                    l.SetText(XVal(txt, "val"))
+                }
+                const jc = XChild(lvl, "lvlJc")
+                if !jc.IsNull() {
+                    l.SetAlign(DocxReaderAlignOf(XVal(jc, "val")))
+                }
+                const suff = XChild(lvl, "suff")
+                if !suff.IsNull() {
+                    l.SetSuffix(XVal(suff, "val"))
+                }
+                const ind = XPath(lvl, "pPr/ind")
+                if !ind.IsNull() {
+                    l.SetIndLeft(DocxReaderTwip(values.EitherText(XAttr(ind, "left"), XAttr(ind, "start")), l.IndLeft()))
+                    if !XAttr(ind, "hanging").IsNone() {
+                        l.SetHanging(DocxReaderTwip(XAttr(ind, "hanging"), 0.0))
+                    } else {
+                        if !XAttr(ind, "firstLine").IsNone() {
+                            l.SetHanging(-DocxReaderTwip(XAttr(ind, "firstLine"), 0.0))
+                        }
+                    }
+                }
+                const rpr = XChild(lvl, "rPr")
+                if !rpr.IsNull() {
+                    l.SetLabelProps(self.ReadRpr(rpr))
+                    if !l.LabelProps().Font().IsNone() {
+                        l.SetBulletFont(l.LabelProps().Font())
+                    }
+                }
+                if l.Format() == NumFormat.Bullet {
+                    l.SetText(DocxReaderMapSymbolBullet(l.Text(), l.BulletFont()))
+                }
+            }
+            self.Doc().Numbering().Defs().Add(d.Clone())
+        }
+        for n in XKids(root, .Some("num")).Items() {
+            const aid = XChild(n, "abstractNumId")
+            const inst = NewListInstance(XIval(n, "numId", 0), XIval(aid, "val", 0) if !aid.IsNull() else 0)
+            for ov in XKids(n, .Some("lvlOverride")).Items() {
+                const so = XChild(ov, "startOverride")
+                if !so.IsNull() {
+                    inst.StartOverride().Set(XIval(ov, "ilvl", 0), XIval(so, "val", 1))
+                }
+            }
+            self.Doc().Numbering().Instances().Add(inst.Clone())
+        }
+        .Ok(true)
+    }
+
+    fn LoadSettings(self) Result<bool, values.Fault> {
+        const part = self.PartByType("/settings")
+        if part.IsNone() || !self.Zip().Has(cells.OrEmpty(part)) return .Ok(true)
+        const got = self.OpenPart(cells.OrEmpty(part)) else fault { return .Err(fault) }
+        const ctx = got.Clone()
+        const root = ctx.Xdoc().Root()
+        self.Doc().SetEvenOddHeaders(!XChild(root, "evenAndOddHeaders").IsNull() && XOn(XChild(root, "evenAndOddHeaders")))
+        self.Doc().SetTrackChanges(!XChild(root, "trackRevisions").IsNull() && XOn(XChild(root, "trackRevisions")))
+        const dt = XChild(root, "defaultTabStop")
+        if !dt.IsNull() {
+            self.Doc().SetDefaultTab(DocxReaderTwip(XAttr(dt, "val"), 36.0))
+        }
+        const prot = XChild(root, "documentProtection")
+        if !prot.IsNull() {
+            const editValue = XVal(prot, "edit")
+            if editValue == "readOnly" {
+                self.Doc().Protection().SetKind(ProtectKind.ReadOnly)
+            }
+            if editValue == "comments" {
+                self.Doc().Protection().SetKind(ProtectKind.Comments)
+            }
+            if editValue == "trackedChanges" {
+                self.Doc().Protection().SetKind(ProtectKind.Tracked)
+            }
+            if editValue == "forms" {
+                self.Doc().Protection().SetKind(ProtectKind.Forms)
+            }
+            self.Doc().Protection().SetEnforced(XVal(prot, "enforcement") == "1" || XVal(prot, "enforcement") == "true" || XVal(prot, "enforcement") == "on")
+            self.Doc().Protection().SetAlgorithm(cells.Or(XAttr(prot, "algorithmName"), "SHA-512"))
+            self.Doc().Protection().SetHash(cells.Or(XAttr(prot, "hashValue"), cells.Or(XAttr(prot, "hash"), "")))
+            self.Doc().Protection().SetSalt(cells.Or(XAttr(prot, "saltValue"), cells.Or(XAttr(prot, "salt"), "")))
+            self.Doc().Protection().SetSpin(XIval(prot, "spinCount", 100000) if !XAttr(prot, "spinCount").IsNone() else XIval(prot, "cryptSpinCount", 100000))
+        }
+        const fpr = XChild(root, "footnotePr")
+        if !fpr.IsNull() {
+            const nf = XChild(fpr, "numFmt")
+            if !nf.IsNull() {
+                self.Doc().SetFootnoteFormat(DocxReaderNumFormat(XVal(nf, "val")))
+            }
+        }
+        const epr = XChild(root, "endnotePr")
+        if !epr.IsNull() {
+            const nf = XChild(epr, "numFmt")
+            if !nf.IsNull() {
+                self.Doc().SetEndnoteFormat(DocxReaderNumFormat(XVal(nf, "val")))
+            }
+        }
+        const hy = XChild(root, "autoHyphenation")
+        self.Doc().SetHyphenate(!hy.IsNull() && XOn(hy))
+        const vars = XChild(root, "docVars")
+        if !vars.IsNull() {
+            for v in XKids(vars, .Some("docVar")).Items() {
+                const vn = XVal(v, "name")
+                if vn == "SingularityMergeSource" {
+                    self.Doc().SetMergeSource(.Some(XVal(v, "val")))
+                } else {
+                    if strings.StartsWith(vn, "SingularityMacro") {
+                        self.Doc().Macros().Add(XVal(v, "val"))
+                    } else {
+                        if vn == "SingularityBibStyle" {
+                            self.Doc().SetBibStyle(XVal(v, "val"))
+                        } else {
+                            self.Doc().Variables().Set(strings.Copy(vn), XVal(v, "val"))
+                        }
+                    }
+                }
+            }
+        }
+        const mm = XChild(root, "mailMerge")
+        if !mm.IsNull() {
+            const ds = XChild(mm, "dataSource")
+            if !ds.IsNull() {
+                const rid = cells.Or(XAttrP(ds, "r", "id"), "")
+                if ctx.Targets().Has(rid) {
+                    self.Doc().SetMergeSource(ctx.Targets().Get(rid))
+                }
+            }
+        }
+        const lang = XPath(root, "themeFontLang")
+        if !lang.IsNull() {
+            self.Doc().SetLang(XVal(lang, "val"))
+        }
+        .Ok(true)
+    }
+
+    fn LoadNotes(self, kind String, nk NoteKind, into cells.Map<String, Note>) Result<bool, values.Fault> {
+        const part = self.PartByType("/" + kind)
+        if part.IsNone() || !self.Zip().Has(cells.OrEmpty(part)) return .Ok(true)
+        const got = self.OpenPart(cells.OrEmpty(part)) else fault { return .Err(fault) }
+        const ctx = got.Clone()
+        const saved = self.Cur()
+        self.SetCur(ctx.Clone())
+        const root = ctx.Xdoc().Root()
+        for n in XKids(root, .None).Items() {
+            const t = XVal(n, "type")
+            if t == "separator" || t == "continuationSeparator" || t == "continuationNotice" continue
+            const note = NewNote(nk)
+            self.ReadBlocks(n, note.Blocks())
+            self.StripNoteRefMarks(note)
+            into.Set(XVal(n, "id"), note.Clone())
+        }
+        self.SetCur(saved.Clone())
+        .Ok(true)
+    }
+
+    fn StripNoteRefMarks(self, note Note) void {
+        const p = note.Blocks().FirstParagraph()
+        if p.IsNull() return
+        var i = 0
+        while i < p.Inlines().Size() {
+            const f = p.Inlines().At(i).AsFieldRun()
+            if !f.IsNull() && f.Code() == (cells.CharText(1) + "NOTEMARK") {
+                discard p.Inlines().RemoveAt(i)
+                if i < p.Inlines().Size() {
+                    const t = p.Inlines().At(i).AsTextRun()
+                    if !t.IsNull() && strings.StartsWith(t.Text(), " ") {
+                        t.SetText(cells.Substring(t.Text(), 1, -1))
+                    }
+                }
+                break
+            }
+            i += 1
+        }
+        p.Normalize()
+    }
+
+    fn LoadComments(self) Result<bool, values.Fault> {
+        const ext = self.PartByType("/commentsExtended")
+        const done = cells.TextMap<bool>(fn(value bool) bool { value })
+        const parents = cells.TextTable()
+        if !ext.IsNone() && self.Zip().Has(cells.OrEmpty(ext)) {
+            const got = self.OpenPart(cells.OrEmpty(ext)) else fault { return .Err(fault) }
+            const ectx = got.Clone()
+            for c in XKids(ectx.Xdoc().Root(), .Some("commentEx")).Items() {
+                const pid = XVal(c, "paraId")
+                done.Set(strings.Copy(pid), XVal(c, "done") == "1")
+                const par = XAttr(c, "paraIdParent")
+                if !par.IsNone() {
+                    parents.Set(strings.Copy(pid), cells.OrEmpty(par))
+                }
+            }
+        }
+        const part = self.PartByType("/comments")
+        if part.IsNone() || !self.Zip().Has(cells.OrEmpty(part)) return .Ok(true)
+        const got = self.OpenPart(cells.OrEmpty(part)) else fault { return .Err(fault) }
+        const ctx = got.Clone()
+        const saved = self.Cur()
+        self.SetCur(ctx.Clone())
+        const paraToComment = cells.TextTable()
+        for c in XKids(ctx.Xdoc().Root(), .Some("comment")).Items() {
+            const id = XVal(c, "id")
+            const com = NewComment(id, XVal(c, "author"))
+            com.SetInitials(cells.Or(XAttr(c, "initials"), CommentMakeInitials(com.Author())))
+            com.SetDate(XVal(c, "date"))
+            self.ReadBlocks(c, com.Blocks())
+            var lastPid Option<String> = .None
+            for p in XKids(c, .Some("p")).Items() {
+                const pid = XAttrP(p, "w14", "paraId")
+                if !pid.IsNone() {
+                    lastPid = cells.CopyOption(pid)
+                }
+            }
+            if !lastPid.IsNone() {
+                paraToComment.Set(cells.OrEmpty(lastPid), strings.Copy(id))
+                if done.Has(cells.OrEmpty(lastPid)) {
+                    com.SetDone(values.ValueOr<bool>(done.Get(cells.OrEmpty(lastPid)), false))
+                }
+                self.CommentParaIds().Set(strings.Copy(id), cells.OrEmpty(lastPid))
+            }
+            self.Doc().Comments().Add(com.Clone())
+            self.Doc().BumpId(numeric.ParseInt(id))
+        }
+        for com in self.Doc().Comments().Items() {
+            const pid = self.CommentParaIds().Get(com.IdValue())
+            if !pid.IsNone() && parents.Has(cells.OrEmpty(pid)) {
+                com.SetParentId(paraToComment.Get(cells.OrEmpty(parents.Get(cells.OrEmpty(pid)))))
+            }
+        }
+        self.SetCur(saved.Clone())
+        .Ok(true)
+    }
+
+    fn LoadProps(self) void {
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.Zip().ReadText("docProps/core.xml") else fault {
+                failure = .Some(fault)
+                break
+            }
+            const core = cells.CopyOption(got)
+            if !core.IsNone() {
+                discard self.Consumed().Add("docProps/core.xml")
+                const got2 = XParse(cells.OrEmpty(core)) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const x = got2.Clone()
+                for n in XKids(x.Root(), .None).Items() {
+                    const t = XText(n)
+                    const subject = n.Name()
+                    if subject == "title" {
+                        self.Doc().Meta().SetTitle(strings.Copy(t))
+                    }
+                    if subject == "subject" {
+                        self.Doc().Meta().SetSubject(strings.Copy(t))
+                    }
+                    if subject == "creator" {
+                        self.Doc().Meta().SetAuthor(strings.Copy(t))
+                    }
+                    if subject == "keywords" {
+                        self.Doc().Meta().SetKeywords(strings.Copy(t))
+                    }
+                    if subject == "description" {
+                        self.Doc().Meta().SetDescription(strings.Copy(t))
+                    }
+                    if subject == "category" {
+                        self.Doc().Meta().SetCategory(strings.Copy(t))
+                    }
+                    if subject == "lastModifiedBy" {
+                        self.Doc().Meta().SetLastModifiedBy(strings.Copy(t))
+                    }
+                    if subject == "created" {
+                        self.Doc().Meta().SetCreated(strings.Copy(t))
+                    }
+                    if subject == "modified" {
+                        self.Doc().Meta().SetModified(strings.Copy(t))
+                    }
+                    if subject == "revision" {
+                        self.Doc().Meta().SetRevision(numeric.ParseInt(t))
+                    }
+                }
+            }
+            const got2 = self.Zip().ReadText("docProps/app.xml") else fault {
+                failure = .Some(fault)
+                break
+            }
+            const app = cells.CopyOption(got2)
+            if !app.IsNone() {
+                discard self.Consumed().Add("docProps/app.xml")
+                const got3 = XParse(cells.OrEmpty(app)) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const x = got3.Clone()
+                for n in XKids(x.Root(), .None).Items() {
+                    if n.Name() == "Company" {
+                        self.Doc().Meta().SetCompany(XText(n))
+                    } else {
+                        if n.Name() == "Manager" {
+                            self.Doc().Meta().SetManager(XText(n))
+                        }
+                    }
+                }
+            }
+            const got3 = self.Zip().ReadText("docProps/custom.xml") else fault {
+                failure = .Some(fault)
+                break
+            }
+            const custom = cells.CopyOption(got3)
+            if !custom.IsNone() {
+                discard self.Consumed().Add("docProps/custom.xml")
+                const got4 = XParse(cells.OrEmpty(custom)) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const x = got4.Clone()
+                for n in XKids(x.Root(), .Some("property")).Items() {
+                    const name = XVal(n, "name")
+                    for v in XKids(n, .None).Items() {
+                        self.Doc().Meta().Custom().Set(strings.Copy(name), XText(v))
+                        break
+                    }
+                }
+            }
+            break
+        }
+    }
+
+    fn LoadSources(self) void {
+        for name in self.Zip().Names().Items() {
+            if !strings.StartsWith(name, "customXml/item") || !strings.EndsWith(name, ".xml") || strings.Contains(name, "Props") continue
+            var failure Option<values.Fault> = .None
+            var failureContinue = false
+            while true {
+                const got = self.Zip().ReadText(name) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const t = cells.CopyOption(got)
+                if t.IsNone() || !strings.Contains(cells.OrEmpty(t), "Sources") {
+                    failureContinue = true
+                    break
+                }
+                const got2 = XParse(cells.OrEmpty(t)) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const x = got2.Clone()
+                const root = x.Root()
+                if root.Name() != "Sources" {
+                    failureContinue = true
+                    break
+                }
+                const style = cells.Or(XAttr(root, "StyleName"), "")
+                if strings.Contains(style, "APA") {
+                    self.Doc().SetBibStyle("APA")
+                } else {
+                    if strings.Contains(style, "MLA") {
+                        self.Doc().SetBibStyle("MLA")
+                    } else {
+                        if strings.Contains(style, "Chicago") {
+                            self.Doc().SetBibStyle("Chicago")
+                        } else {
+                            if strings.Contains(style, "IEEE") {
+                                self.Doc().SetBibStyle("IEEE")
+                            } else {
+                                if strings.Contains(style, "Harvard") {
+                                    self.Doc().SetBibStyle("Harvard")
+                                }
+                            }
+                        }
+                    }
+                }
+                for s in XKids(root, .Some("Source")).Items() {
+                    const src = NewBibSource()
+                    for f in XKids(s, .None).Items() {
+                        const v = XText(f)
+                        const subject = f.Name()
+                        if subject == "Tag" {
+                            src.SetTag(strings.Copy(v))
+                        }
+                        if subject == "SourceType" {
+                            src.SetKind(strings.Copy(v))
+                        }
+                        if subject == "Title" {
+                            src.SetTitle(strings.Copy(v))
+                        }
+                        if subject == "Year" {
+                            src.SetYear(strings.Copy(v))
+                        }
+                        if subject == "Publisher" {
+                            src.SetPublisher(strings.Copy(v))
+                        }
+                        if subject == "City" {
+                            src.SetCity(strings.Copy(v))
+                        }
+                        if subject == "JournalName" {
+                            src.SetJournal(strings.Copy(v))
+                        }
+                        if subject == "Volume" {
+                            src.SetVolume(strings.Copy(v))
+                        }
+                        if subject == "Issue" {
+                            src.SetIssue(strings.Copy(v))
+                        }
+                        if subject == "Pages" {
+                            src.SetPages(strings.Copy(v))
+                        }
+                        if subject == "URL" {
+                            src.SetUrl(strings.Copy(v))
+                        }
+                        if subject == "Edition" {
+                            src.SetEdition(strings.Copy(v))
+                        }
+                        if subject == "DOI" {
+                            src.SetDoi(strings.Copy(v))
+                        }
+                        if subject == "Author" {
+                            const people = cells.NewList<xmldoc.Node>(fn(value xmldoc.Node) xmldoc.Node { value }, fn(left xmldoc.Node, right xmldoc.Node) bool { false })
+                            XDescendants(f, "Person", people)
+                            var names = cells.Texts()
+                            for p in people.Items() {
+                                const last = XText(XChild(p, "Last"))
+                                const first = XText(XChild(p, "First"))
+                                names.Add(last + ", " + first if first != "" else strings.Copy(last))
+                            }
+                            if names.Size() == 0 {
+                                const corp = XFindDesc(f, "Corporate")
+                                if !corp.IsNull() {
+                                    names.Add(XText(corp))
+                                }
+                            }
+                            src.SetAuthors(names.Copy())
+                        }
+                    }
+                    self.Doc().Sources().Add(src.Clone())
+                }
+                discard self.Consumed().Add(strings.Copy(name))
+                const num = cells.Substring(name, 14, cells.Length(name) - 18)
+                discard self.Consumed().Add("customXml/itemProps" + num + ".xml")
+                discard self.Consumed().Add("customXml/_rels/item" + num + ".xml.rels")
+                break
+            }
+            if failureContinue {
+                continue
+            }
+        }
+    }
+
+    fn LoadBody(self) Result<bool, values.Fault> {
+        const got = self.OpenPart(self.MainPart()) else fault { return .Err(fault) }
+        const ctx = got.Clone()
+        self.SetCur(ctx.Clone())
+        const root = ctx.Xdoc().Root()
+        const bg = XChild(root, "background")
+        if !bg.IsNull() {
+            const c = XVal(bg, "color")
+            if c != "" && c != "auto" {
+                self.Doc().SetPageColor(.Some("#" + values.Down(c)))
+            }
+        }
+        const body = XChild(root, "body")
+        if body.IsNull() {
+            return .Err(values.NewFault("Write.FormatError.INVALID", i18n.TrIn("singularity-write", "The document has no body.")))
+        }
+        self.ReadBlocks(body, self.Doc().Body())
+        const sect = XChild(body, "sectPr")
+        if !sect.IsNull() {
+            self.Doc().SetFinalSection(self.ReadSection(sect))
+        }
+        if self.Doc().Body().Size() == 0 {
+            self.Doc().Body().Add(NewParagraph("Normal").base)
+        }
+        .Ok(true)
+    }
+
+    fn KeepPassthrough(self) void {
+        self.Doc().SetPassthroughFormat("docx")
+        for name in self.Zip().Names().Items() {
+            if self.Consumed().Has(name) || strings.EndsWith(name, "/") continue
+            if strings.StartsWith(name, "word/media/") || name == "word/styles.xml" || name == "word/numbering.xml" || name == "word/settings.xml" || name == "word/footnotes.xml" || name == "word/endnotes.xml" || name == "word/comments.xml" || strings.StartsWith(name, "word/header") || strings.StartsWith(name, "word/footer") || name == "word/commentsExtended.xml" || name == "word/commentsIds.xml" || name == "word/commentsExtensible.xml" || name == "word/stylesWithEffects.xml" continue
+            var failure Option<values.Fault> = .None
+            while true {
+                const got = self.Zip().ReadBytes(name) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const b = got.Clone()
+                if !b.IsNull() {
+                    self.Doc().Passthrough().Set(strings.Copy(name), b.Clone())
+                }
+                break
+            }
+        }
+    }
+
+    fn Target(self, fallback BlockList) BlockList {
+        return self.Redirect().At(self.Redirect().Size() - 1) if self.Redirect().Size() > 0 else fallback.Clone()
+    }
+
+    fn ReadBlocks(self, parent xmldoc.Node, into BlockList) void {
+        var c = parent.Children()
+        while !c.IsNull() {
+            if c.Kind() != xmldoc.ElementNode() {
+                c = c.Next()
+                continue
+            }
+            const subject = c.Name()
+            if subject == "p" {
+                self.ReadParagraph(c, into)
+            }
+            if subject == "tbl" {
+                self.Target(into).Add(self.ReadTable(c).base)
+            }
+            if subject == "sdt" {
+                const content = XChild(c, "sdtContent")
+                if !content.IsNull() {
+                    self.ReadBlocks(content, into)
+                }
+            }
+            if subject == "customXml" || subject == "smartTag" {
+                self.ReadBlocks(c, into)
+            }
+            if subject == "AlternateContent" {
+                const fb = XChild(c, "Fallback")
+                if !fb.IsNull() {
+                    self.ReadBlocks(fb, into)
+                }
+            }
+            if subject == "ins" || subject == "del" || subject == "moveFrom" || subject == "moveTo" {
+                self.ReadBlocks(c, into)
+            }
+            c = c.Next()
+        }
+    }
+
+    fn ReadParagraph(self, pn xmldoc.Node, into BlockList) void {
+        const p = NewParagraph("Normal")
+        const ppr = XChild(pn, "pPr")
+        if !ppr.IsNull() {
+            const ps = XChild(ppr, "pStyle")
+            if !ps.IsNull() {
+                p.SetStyle(XVal(ps, "val"))
+            }
+            p.SetProps(self.ReadPpr(ppr, p))
+            const rpr = XChild(ppr, "rPr")
+            if !rpr.IsNull() {
+                p.SetMarkProps(self.ReadRpr(rpr))
+                const ins = XChild(rpr, "ins")
+                const del = XChild(rpr, "del")
+                if !ins.IsNull() {
+                    p.SetMarkRev(self.RevOf(ins, RevKind.Insert))
+                }
+                if !del.IsNull() {
+                    p.SetMarkRev(self.RevOf(del, RevKind.Delete))
+                }
+            }
+            const sect = XChild(ppr, "sectPr")
+            if !sect.IsNull() {
+                p.SetSection(self.ReadSection(sect))
+            }
+            const pch = XChild(ppr, "pPrChange")
+            if !pch.IsNull() {
+                p.SetPropsRev(self.RevOf(pch, RevKind.Format))
+                const oldp = XChild(pch, "pPr")
+                p.SetPropsOld(self.ReadPpr(oldp, NoParagraph()) if !oldp.IsNull() else NewParaProps())
+                const ops = XChild(oldp, "pStyle") if !oldp.IsNull() else xmldoc.NoNode()
+                p.SetStyleOld(.Some(XVal(ops, "val")) if !ops.IsNull() else .Some("Normal"))
+            }
+        }
+        self.SetCurPara(p.Clone())
+        self.SetCurList(into.Clone())
+        self.Target(into).Add(p.base)
+        self.ReadInlines(pn, .None, NoRevision())
+        self.FinishParagraph()
+        if !self.FieldTail().IsNull() {
+            if self.FieldTail().IsEmpty() && self.FieldTail().Section().IsNull() && !self.FieldTail().base.Parent().IsNull() {
+                const host = self.FieldTail().base.Parent()
+                host.RemoveAt(host.Items().IndexOf(self.FieldTail().base))
+            }
+            self.SetFieldTail(NoParagraph())
+        }
+    }
+
+    fn FinishParagraph(self) void {
+        const p = self.CurPara()
+        p.Normalize()
+        if p.Inlines().Size() == 1 {
+            const eq = p.Inlines().At(0).AsEquationRun()
+            if !eq.IsNull() && !eq.Omml().IsNone() && strings.Contains(cells.OrEmpty(eq.Omml()), "oMathPara") {
+                eq.SetDisplay(true)
+            }
+        }
+    }
+
+    fn Emit(self, item Inline) void {
+        if self.Fields().Size() > 0 {
+            const f = self.Fields().At(self.Fields().Size() - 1)
+            if !f.InResult() return
+            if f.Block().IsNull() {
+                f.Result().Add(item.Clone())
+                return
+            }
+        }
+        if !self.PendingLink().IsNull() && !self.PendingLink().Link().IsNone() {
+            item.Props().SetLink(self.PendingLink().Link())
+        }
+        if !self.PendingRev().IsNull() && item.Rev().IsNull() {
+            item.SetRev(self.PendingRev().Copy())
+        }
+        self.CurPara().Inlines().Add(item.Clone())
+    }
+
+    fn ReadInlines(self, parent xmldoc.Node, link Option<String>, rev Revision) void {
+        var c = parent.Children()
+        while !c.IsNull() {
+            if c.Kind() != xmldoc.ElementNode() {
+                c = c.Next()
+                continue
+            }
+            const subject = c.Name()
+            if subject == "r" {
+                self.ReadRun(c, link, rev)
+            }
+            if subject == "hyperlink" {
+                var url Option<String> = .None
+                const rid = XAttrP(c, "r", "id")
+                if !rid.IsNone() && self.Cur().Targets().Has(cells.OrEmpty(rid)) {
+                    url = self.Cur().Targets().Get(cells.OrEmpty(rid))
+                }
+                const anchor = XAttr(c, "anchor")
+                if !anchor.IsNone() {
+                    url = .Some(cells.Or(url, "") + "#" + cells.OrEmpty(anchor))
+                }
+                self.ReadInlines(c, url, rev)
+            }
+            if subject == "ins" || subject == "moveTo" {
+                self.ReadInlines(c, link, self.RevOf(c, RevKind.Insert))
+            }
+            if subject == "del" || subject == "moveFrom" {
+                self.ReadInlines(c, link, self.RevOf(c, RevKind.Delete))
+            }
+            if subject == "bookmarkStart" {
+                const bname = XVal(c, "name")
+                if bname != "_GoBack" {
+                    const m = NewMark(MarkKind.BookmarkStart, bname)
+                    self.BookmarkIds().Set(XVal(c, "id"), strings.Copy(bname))
+                    self.AddMark(m)
+                }
+            }
+            if subject == "bookmarkEnd" {
+                const bn = self.BookmarkIds().Get(XVal(c, "id"))
+                if !bn.IsNone() {
+                    self.AddMark(NewMark(MarkKind.BookmarkEnd, cells.OrEmpty(bn)))
+                }
+            }
+            if subject == "commentRangeStart" {
+                self.AddMark(NewMark(MarkKind.CommentStart, XVal(c, "id")))
+            }
+            if subject == "commentRangeEnd" {
+                self.AddMark(NewMark(MarkKind.CommentEnd, XVal(c, "id")))
+            }
+            if subject == "fldSimple" {
+                const code = cells.Strip(XVal(c, "instr"))
+                const inner = cells.NewWriter()
+                const ts = cells.NewList<xmldoc.Node>(fn(value xmldoc.Node) xmldoc.Node { value }, fn(left xmldoc.Node, right xmldoc.Node) bool { false })
+                XDescendants(c, "t", ts)
+                for t in ts.Items() {
+                    inner.Append(XText(t))
+                }
+                const firstR = XChild(c, "r")
+                const frpr = XChild(firstR, "rPr") if !firstR.IsNull() else xmldoc.NoNode()
+                if strings.StartsWith(values.Up(code), "HYPERLINK") {
+                    const toks = FieldsTokenize(code)
+                    var targetUrl = toks.At(1) if toks.Size() > 1 else ""
+                    const loc = FieldsSwitchArg(toks, "\\l")
+                    if !loc.IsNone() {
+                        targetUrl = targetUrl + "#" + cells.OrEmpty(loc)
+                    }
+                    self.ReadInlines(c, .Some(strings.Copy(targetUrl)), rev)
+                } else {
+                    const f = NewFieldRun(code, inner.Text())
+                    f.SetDirty(false)
+                    if !frpr.IsNull() {
+                        f.base.SetProps(self.ReadRpr(frpr))
+                    }
+                    if !rev.IsNull() {
+                        f.base.SetRev(rev.Copy())
+                    }
+                    self.Emit(f.base)
+                }
+            }
+            if subject == "oMath" || subject == "oMathPara" {
+                const eq = NewEquationRun("")
+                eq.SetOmml(.Some(XDump(self.Cur().Xdoc(), c)))
+                eq.SetDisplay(c.Name() == "oMathPara")
+                eq.SetMathml(cells.Or(EquationCodecOmmlToMathml().Call(cells.OrEmpty(eq.Omml()), eq.Display()) if !EquationCodecOmmlToMathml().IsNull() else OmmlToMathml(cells.OrEmpty(eq.Omml()), eq.Display()), ""))
+                self.Emit(eq.base)
+            }
+            if subject == "smartTag" || subject == "customXml" {
+                self.ReadInlines(c, link, rev)
+            }
+            if subject == "sdt" {
+                const sc = XChild(c, "sdtContent")
+                if !sc.IsNull() {
+                    const spr = XChild(c, "sdtPr")
+                    if !spr.IsNull() && (!XChild(spr, "checkbox").IsNull() || !XChild(spr, "dropDownList").IsNull() || !XChild(spr, "date").IsNull() || !XChild(spr, "text").IsNull()) {
+                        self.ReadFormSdt(spr, sc)
+                    } else {
+                        self.ReadInlines(sc, link, rev)
+                    }
+                }
+            }
+            if subject == "AlternateContent" {
+                const ch = XChild(c, "Choice")
+                const fb = XChild(c, "Fallback")
+                if !ch.IsNull() && (!XFindDesc(ch, "wsp").IsNull() || !XFindDesc(ch, "oMath").IsNull()) {
+                    self.ReadInlines(ch, link, rev)
+                } else {
+                    if !fb.IsNull() {
+                        self.ReadInlines(fb, link, rev)
+                    }
+                }
+            }
+            c = c.Next()
+        }
+    }
+
+    fn AddMark(self, m Mark) void {
+        if self.Fields().Size() > 0 {
+            const f = self.Fields().At(self.Fields().Size() - 1)
+            if f.Block().IsNull() {
+                if f.InResult() {
+                    f.Result().Add(m.base.Clone())
+                }
+                return
+            }
+        }
+        self.CurPara().Inlines().Add(m.base.Clone())
+    }
+
+    fn ReadFormSdt(self, spr xmldoc.Node, content xmldoc.Node) void {
+        var ff = NoFormField()
+        if !XChild(spr, "checkbox").IsNull() {
+            ff = NewFormField(FormKind.Checkbox)
+            const chk = XFindDesc(XChild(spr, "checkbox"), "checked")
+            ff.SetChecked(!chk.IsNull() && XVal(chk, "val") == "1")
+        } else {
+            if !XChild(spr, "dropDownList").IsNull() {
+                ff = NewFormField(FormKind.Dropdown)
+                var opts = cells.Texts()
+                for li in XKids(XChild(spr, "dropDownList"), .Some("listItem")).Items() {
+                    opts.Add(cells.Or(XAttr(li, "displayText"), XVal(li, "value")))
+                }
+                ff.SetOptions(opts.Copy())
+            } else {
+                if !XChild(spr, "date").IsNull() {
+                    ff = NewFormField(FormKind.Date)
+                } else {
+                    ff = NewFormField(FormKind.Text)
+                }
+            }
+        }
+        const alias = XChild(spr, "alias")
+        if !alias.IsNull() {
+            ff.SetName(XVal(alias, "val"))
+        }
+        const tag = XChild(spr, "tag")
+        if !tag.IsNull() && ff.Name() == "" {
+            ff.SetName(XVal(tag, "val"))
+        }
+        const placeholder = !XChild(spr, "showingPlcHdr").IsNull()
+        const ts = cells.NewList<xmldoc.Node>(fn(value xmldoc.Node) xmldoc.Node { value }, fn(left xmldoc.Node, right xmldoc.Node) bool { false })
+        XDescendants(content, "t", ts)
+        const sb = cells.NewWriter()
+        for t in ts.Items() {
+            sb.Append(XText(t))
+        }
+        if ff.Kind() != FormKind.Checkbox {
+            if placeholder {
+                ff.SetPlaceholder(sb.Text())
+            } else {
+                ff.SetValue(sb.Text())
+            }
+        }
+        self.Emit(ff.base)
+    }
+
+    fn RevOf(self, n xmldoc.Node, kind RevKind) Revision {
+        const r = NewRevision(kind, XVal(n, "author"), XVal(n, "date"))
+        r.SetIdValue(XIval(n, "id", 0))
+        return r
+    }
+
+    fn ReadRun(self, rn xmldoc.Node, link Option<String>, rev Revision) void {
+        var props = NewCharProps()
+        const rpr = XChild(rn, "rPr")
+        var fmtRev = NoRevision()
+        var fmtOld = NoCharProps()
+        if !rpr.IsNull() {
+            props = self.ReadRpr(rpr)
+            const ch = XChild(rpr, "rPrChange")
+            if !ch.IsNull() {
+                fmtRev = self.RevOf(ch, RevKind.Format)
+                const old = XChild(ch, "rPr")
+                fmtOld = self.ReadRpr(old) if !old.IsNull() else NewCharProps()
+            }
+        }
+        if !link.IsNone() {
+            props.SetLink(cells.CopyOption(link))
+        }
+        const text = cells.NewWriter()
+        var c = rn.Children()
+        while !c.IsNull() {
+            if c.Kind() != xmldoc.ElementNode() {
+                c = c.Next()
+                continue
+            }
+            const subject = c.Name()
+            if subject == "t" || subject == "delText" {
+                text.Append(XText(c))
+            }
+            if subject == "instrText" || subject == "delInstrText" {
+                if self.Fields().Size() > 0 && !self.Fields().At(self.Fields().Size() - 1).InResult() {
+                    const held = self.Fields().At(self.Fields().Size() - 1)
+                    held.SetCode(held.Code() + XText(c))
+                }
+            }
+            if subject == "noBreakHyphen" {
+                text.Append("‑")
+            }
+            if subject == "softHyphen" {
+                text.Append("­")
+            }
+            if subject == "sym" {
+                self.FlushText(text, props, rev, fmtRev, fmtOld)
+                const code = XVal(c, "char")
+                var cp i64 = 0
+                discard values.TryLong("0x" + code, &cp)
+                var v = values.UintOfI64(cp)
+                if v >= 0xF000 {
+                    v = values.SubU32(v, 0xF000)
+                }
+                const sp = props.Copy()
+                const symFont = XVal(c, "font")
+                const sb2 = cells.NewWriter()
+                sb2.AppendChar(DocxReaderMapSymbol(v, symFont))
+                if symFont != "Symbol" && symFont != "Wingdings" {
+                    sp.SetFont(.Some(strings.Copy(symFont)))
+                }
+                const tr = NewTextRun(sb2.Text(), sp)
+                tr.base.SetRev(rev.Copy() if !rev.IsNull() else NoRevision())
+                self.Emit(tr.base)
+            }
+            if subject == "tab" {
+                self.FlushText(text, props, rev, fmtRev, fmtOld)
+                const tab = NewTab()
+                tab.base.SetProps(props.Copy())
+                tab.base.SetRev(rev.Copy() if !rev.IsNull() else NoRevision())
+                self.Emit(tab.base)
+            }
+            if subject == "br" || subject == "cr" {
+                self.FlushText(text, props, rev, fmtRev, fmtOld)
+                const bt = XVal(c, "type")
+                const br = NewBreak(BreakKind.Page if bt == "page" else (BreakKind.Column if bt == "column" else BreakKind.Line))
+                br.base.SetProps(props.Copy())
+                br.base.SetRev(rev.Copy() if !rev.IsNull() else NoRevision())
+                self.Emit(br.base)
+            }
+            if subject == "fldChar" {
+                self.FlushText(text, props, rev, fmtRev, fmtOld)
+                self.FieldChar(XVal(c, "fldCharType"), props)
+            }
+            if subject == "footnoteReference" || subject == "endnoteReference" {
+                self.FlushText(text, props, rev, fmtRev, fmtOld)
+                const map = self.Footnotes() if c.Name() == "footnoteReference" else self.Endnotes()
+                var note = values.ValueOr<Note>(map.Get(XVal(c, "id")), NoNote())
+                if note.IsNull() {
+                    note = NewNote(NoteKind.Footnote if c.Name() == "footnoteReference" else NoteKind.Endnote)
+                }
+                if cells.IsText(XAttr(c, "customMarkFollows"), "1") || cells.IsText(XAttr(c, "customMarkFollows"), "true") {
+                    note.SetCustomMark(.Some(""))
+                }
+                const nr = NewNoteRef(note)
+                nr.base.SetProps(props.Copy())
+                nr.base.SetRev(rev.Copy() if !rev.IsNull() else NoRevision())
+                self.Emit(nr.base)
+            }
+            if subject == "footnoteRef" || subject == "endnoteRef" {
+                self.FlushText(text, props, rev, fmtRev, fmtOld)
+                self.Emit(NewFieldRun((cells.CharText(1) + "NOTEMARK"), "").base)
+            }
+            if subject == "drawing" {
+                self.FlushText(text, props, rev, fmtRev, fmtOld)
+                self.ReadDrawing(c, props, rev)
+            }
+            if subject == "pict" || subject == "object" {
+                self.FlushText(text, props, rev, fmtRev, fmtOld)
+                self.ReadVml(c, props, rev)
+            }
+            if subject == "AlternateContent" {
+                self.FlushText(text, props, rev, fmtRev, fmtOld)
+                const ch2 = XChild(c, "Choice")
+                const fb2 = XChild(c, "Fallback")
+                const drawingValue = XFindDesc(ch2, "drawing") if !ch2.IsNull() else xmldoc.NoNode()
+                if !drawingValue.IsNull() {
+                    self.ReadDrawing(drawingValue, props, rev)
+                } else {
+                    if !fb2.IsNull() {
+                        const pict = XFindDesc(fb2, "pict")
+                        if !pict.IsNull() {
+                            self.ReadVml(pict, props, rev)
+                        }
+                    }
+                }
+            }
+            c = c.Next()
+        }
+        self.FlushText(text, props, rev, fmtRev, fmtOld)
+    }
+
+    fn FlushText(self, text cells.Writer, props CharProps, rev Revision, fmtRev Revision, fmtOld CharProps) void {
+        if text.Len() == 0 return
+        const tr = NewTextRun(text.Text(), props)
+        tr.base.SetRev(rev.Copy() if !rev.IsNull() else NoRevision())
+        tr.base.SetFmtRev(fmtRev.Copy() if !fmtRev.IsNull() else NoRevision())
+        tr.base.SetFmtOld(fmtOld.Copy() if !fmtOld.IsNull() else NoCharProps())
+        text.Truncate(0)
+        self.Emit(tr.base)
+    }
+
+    fn FieldChar(self, typeValue String, props CharProps) void {
+        if typeValue == "begin" {
+            const f = NewFieldState()
+            f.SetProps(props.Copy())
+            self.Fields().Add(f.Clone())
+        } else {
+            if typeValue == "separate" {
+                if self.Fields().Size() == 0 return
+                const f = self.Fields().At(self.Fields().Size() - 1)
+                f.SetInResult(true)
+                if self.Fields().Size() == 1 && DocxReaderIsBlockField(f.Code()) {
+                    const fb = NewFieldBlock(cells.Strip(f.Code()))
+                    f.SetBlock(fb.Clone())
+                    const host = self.CurList()
+                    const idx = host.Items().IndexOf(self.CurPara().base)
+                    const trailing = self.CurPara()
+                    if trailing.IsEmpty() {
+                        if idx >= 0 {
+                            host.RemoveAt(idx)
+                        }
+                        host.Insert(idx if idx >= 0 else host.Size(), fb.base)
+                    } else {
+                        host.Insert(idx + 1, fb.base)
+                    }
+                    const start = trailing.Shell()
+                    fb.Result().Add(start.base)
+                    self.SetCurPara(start.Clone())
+                    self.Redirect().Add(fb.Result())
+                } else {
+                    if strings.StartsWith(values.Up(cells.Strip(f.Code())), "HYPERLINK") {
+                        const toks = FieldsTokenize(f.Code())
+                        var url = toks.At(1) if toks.Size() > 1 && !strings.StartsWith(toks.At(1), "\\") else ""
+                        const loc = FieldsSwitchArg(toks, "\\l")
+                        if !loc.IsNone() {
+                            url = url + "#" + cells.OrEmpty(loc)
+                        }
+                        discard self.Fields().RemoveAt(self.Fields().Size() - 1)
+                        self.SetPendingLink(NewCharProps())
+                        self.PendingLink().SetLink(.Some(strings.Copy(url)))
+                        self.SetLinkDepth(self.Fields().Size())
+                        const marker = NewFieldState()
+                        marker.SetCode((cells.CharText(2) + "LINK"))
+                        marker.SetInResult(true)
+                        self.HyperlinkMarkers().Add(marker.Clone())
+                    }
+                }
+            } else {
+                if typeValue == "end" {
+                    if self.HyperlinkMarkers().Size() > 0 && self.Fields().Size() == self.LinkDepth() {
+                        discard self.HyperlinkMarkers().RemoveAt(self.HyperlinkMarkers().Size() - 1)
+                        self.SetPendingLink(NoCharProps())
+                        return
+                    }
+                    if self.Fields().Size() == 0 return
+                    const f = self.Fields().RemoveAt(self.Fields().Size() - 1)
+                    if !f.Block().IsNull() {
+                        discard self.Redirect().RemoveAt(self.Redirect().Size() - 1)
+                        const fb = f.Block()
+                        const host = fb.base.Parent()
+                        const idx = host.Items().IndexOf(fb.base) if !host.IsNull() else -1
+                        const last = fb.Result().Get(fb.Result().Size() - 1).AsParagraph() if fb.Result().Size() > 0 else NoParagraph()
+                        if !last.IsNull() && last.Same(self.CurPara()) && last.IsEmpty() && fb.Result().Size() > 1 {
+                            fb.Result().RemoveAt(fb.Result().Size() - 1)
+                        }
+                        const after = self.CurPara().Shell()
+                        if !host.IsNull() {
+                            host.Insert(idx + 1, after.base)
+                        }
+                        self.SetCurPara(after.Clone())
+                        self.SetFieldTail(after.Clone())
+                        const found = host.Clone()
+                        self.SetCurList(found.Clone() if !found.IsNull() else self.CurList())
+                        return
+                    }
+                    const code = cells.Strip(f.Code())
+                    if strings.StartsWith(values.Up(code), "HYPERLINK") {
+                        for i in f.Result().Items() {
+                            self.Emit(i)
+                        }
+                        return
+                    }
+                    const sb = cells.NewWriter()
+                    var rp = NoCharProps()
+                    for i in f.Result().Items() {
+                        if rp.IsNull() && i.Length() > 0 {
+                            rp = i.Props()
+                        }
+                        if i.IsTextRun() {
+                            sb.Append(i.AsTextRun().Text())
+                        } else {
+                            if i.IsTab() {
+                                sb.AppendChar(9)
+                            } else {
+                                if i.IsFieldRun() {
+                                    sb.Append(i.AsFieldRun().Result())
+                                }
+                            }
+                        }
+                    }
+                    if code == "" && sb.Len() == 0 return
+                    if strings.StartsWith(values.Up(code), "FORMCHECKBOX") || strings.StartsWith(values.Up(code), "FORMTEXT") || strings.StartsWith(values.Up(code), "FORMDROPDOWN") {
+                        const ff = NewFormField(FormKind.Checkbox if strings.StartsWith(values.Up(code), "FORMCHECKBOX") else (FormKind.Dropdown if strings.StartsWith(values.Up(code), "FORMDROPDOWN") else FormKind.Text))
+                        ff.SetValue(sb.Text())
+                        ff.base.SetProps(rp.Copy() if !rp.IsNull() else f.Props())
+                        self.Emit(ff.base)
+                        return
+                    }
+                    if strings.StartsWith(values.Up(code), "XE") {
+                        const toks = FieldsTokenize(code)
+                        const m = NewMark(MarkKind.IndexEntry, toks.At(1) if toks.Size() > 1 else "")
+                        self.AddMark(m)
+                        return
+                    }
+                    const fr = NewFieldRun(code, sb.Text())
+                    fr.SetDirty(false)
+                    fr.base.SetProps(rp.Copy() if !rp.IsNull() else f.Props())
+                    if self.Fields().Size() > 0 && self.Fields().At(self.Fields().Size() - 1).Block().IsNull() && !self.Fields().At(self.Fields().Size() - 1).InResult() return
+                    self.Emit(fr.base)
+                }
+            }
+        }
+    }
+
+    fn ReadDrawing(self, dn xmldoc.Node, props CharProps, rev Revision) void {
+        var holder = XChild(dn, "inline")
+        var anchored = false
+        if holder.IsNull() {
+            holder = XChild(dn, "anchor")
+            anchored = true
+        }
+        if holder.IsNull() return
+        const ext = XChild(holder, "extent")
+        const w = XDval(ext, "cx", 914400.0) / 12700.0 if !ext.IsNull() else 72.0
+        const h = XDval(ext, "cy", 914400.0) / 12700.0 if !ext.IsNull() else 72.0
+        const pr = XChild(holder, "docPr")
+        const gd = XPath(holder, "graphic/graphicData")
+        if gd.IsNull() return
+        const uri = XVal(gd, "uri")
+        var obj = NoFloatingInline()
+        const pic = XChild(gd, "pic")
+        const wsp = XChild(gd, "wsp")
+        if !pic.IsNull() {
+            const blip = XFindDesc(pic, "blip")
+            const rid = XAttrP(blip, "r", "embed") if !blip.IsNull() else .None
+            if !rid.IsNone() && self.Cur().Targets().Has(cells.OrEmpty(rid)) {
+                var failure Option<values.Fault> = .None
+                while true {
+                    const got = self.Zip().ReadBytes(cells.OrEmpty(self.Cur().Targets().Get(cells.OrEmpty(rid)))) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    const bytes = got.Clone()
+                    if !bytes.IsNull() {
+                        const img = NewImageRun(bytes, ImageRunSniff(bytes))
+                        const src = XFindDesc(pic, "srcRect")
+                        if !src.IsNull() {
+                            img.SetCropL(XDval(src, "l", 0.0) / 100000.0)
+                            img.SetCropT(XDval(src, "t", 0.0) / 100000.0)
+                            img.SetCropR(XDval(src, "r", 0.0) / 100000.0)
+                            img.SetCropB(XDval(src, "b", 0.0) / 100000.0)
+                        }
+                        const gs = XFindDesc(blip, "grayscl")
+                        img.SetGrayscale(!gs.IsNull())
+                        const lum = XFindDesc(blip, "lum")
+                        if !lum.IsNull() {
+                            img.SetBrightness(XDval(lum, "bright", 0.0) / 100000.0)
+                            img.SetContrast(XDval(lum, "contrast", 0.0) / 100000.0)
+                        }
+                        obj = img.base.Clone()
+                    }
+                    break
+                }
+            }
+        } else {
+            if !wsp.IsNull() {
+                obj = self.ReadWsp(wsp).base.Clone()
+            }
+        }
+        if obj.IsNull() {
+            const op = NewOpaqueRun("docx-drawing", XDump(self.Cur().Xdoc(), dn), i18n.TrIn("singularity-write", "Chart") if strings.Contains(uri, "chart") else (i18n.TrIn("singularity-write", "SmartArt graphic") if strings.Contains(uri, "diagram") else i18n.TrIn("singularity-write", "Embedded object")))
+            op.SetWidth(w)
+            op.SetHeight(h)
+            self.CollectOpaqueParts(dn, op)
+            op.base.SetProps(props.Copy())
+            op.base.SetRev(rev.Copy() if !rev.IsNull() else NoRevision())
+            if strings.Contains(uri, "chart") {
+                var cn = xmldoc.NoNode()
+                var c = gd.Children()
+                while !c.IsNull() {
+                    if c.Kind() == xmldoc.ElementNode() {
+                        cn = c
+                    }
+                    c = c.Next()
+                }
+                const crid = XAttrP(cn, "r", "id") if !cn.IsNull() else .None
+                var cxml Option<String> = .None
+                var failure Option<values.Fault> = .None
+                while true {
+                    if !crid.IsNone() && self.Cur().Targets().Has(cells.OrEmpty(crid)) {
+                        const got = self.Zip().ReadText(cells.OrEmpty(self.Cur().Targets().Get(cells.OrEmpty(crid)))) else fault {
+                            failure = .Some(fault)
+                            break
+                        }
+                        cxml = cells.CopyOption(got)
+                    }
+                    break
+                }
+                if !cxml.IsNone() {
+                    const ch = NewChartRun()
+                    ch.SetChartXml(cells.OrEmpty(cxml))
+                    ch.SetExtended(strings.Contains(uri, "chartex") || strings.Contains(uri, "2014/chartex"))
+                    ch.SetOriginal(op.Clone())
+                    ch.base.SetWidth(w)
+                    ch.base.SetHeight(h)
+                    if !pr.IsNull() {
+                        ch.base.SetAlt(cells.Or(XAttr(pr, "descr"), ""))
+                        ch.base.SetTitle(cells.Or(XAttr(pr, "title"), ""))
+                        ch.base.SetName(cells.Or(XAttr(pr, "name"), ""))
+                    }
+                    if anchored {
+                        self.ReadAnchor(holder, ch.base)
+                    }
+                    ch.base.base.SetProps(props.Copy())
+                    ch.base.base.SetRev(rev.Copy() if !rev.IsNull() else NoRevision())
+                    self.Emit(ch.base.base)
+                    return
+                }
+            }
+            self.Emit(op.base)
+            return
+        }
+        obj.SetWidth(w)
+        obj.SetHeight(h)
+        if !pr.IsNull() {
+            obj.SetAlt(cells.Or(XAttr(pr, "descr"), ""))
+            obj.SetTitle(cells.Or(XAttr(pr, "title"), ""))
+            obj.SetName(cells.Or(XAttr(pr, "name"), ""))
+        }
+        if anchored {
+            self.ReadAnchor(holder, obj)
+        }
+        obj.base.SetProps(props.Copy())
+        obj.base.SetRev(rev.Copy() if !rev.IsNull() else NoRevision())
+        self.Emit(obj.base)
+    }
+
+    fn CollectOpaqueParts(self, n xmldoc.Node, op OpaqueRun) void {
+        var a = n.Properties()
+        while !a.IsNull() {
+            if a.Ns().IsNull() || !cells.IsText(a.Ns().Prefix(), "r") {
+                a = a.Next()
+                continue
+            }
+            const rid = cells.OrEmpty(a.Children().Text() if !a.Children().IsNull() else .Some(""))
+            if !self.Cur().Targets().Has(rid) {
+                a = a.Next()
+                continue
+            }
+            const targetPart = self.Cur().Targets().Get(rid)
+            op.Rels().Set(strings.Copy(rid), cells.OrEmpty(self.Cur().Types().Get(rid)) + "\n" + cells.OrEmpty(targetPart))
+            self.AddPartTree(cells.OrEmpty(targetPart), op)
+            a = a.Next()
+        }
+        var c = n.Children()
+        while !c.IsNull() {
+            if c.Kind() == xmldoc.ElementNode() {
+                self.CollectOpaqueParts(c, op)
+            }
+            c = c.Next()
+        }
+    }
+
+    fn AddPartTree(self, part String, op OpaqueRun) void {
+        if op.Parts().Has(part) return
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.Zip().ReadBytes(part) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const b = got.Clone()
+            if b.IsNull() return
+            op.Parts().Set(strings.Copy(part), b.Clone())
+            const rp = DocxReaderRelsPath(part)
+            const got2 = self.Zip().ReadBytes(rp) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const rb = got2.Clone()
+            if !rb.IsNull() {
+                op.Parts().Set(strings.Copy(rp), rb.Clone())
+                const got3 = self.Zip().ReadText(rp) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const rt = cells.CopyOption(got3)
+                const got4 = XParse(cells.OrEmpty(rt)) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const x = got4.Clone()
+                for r in XKids(x.Root(), .Some("Relationship")).Items() {
+                    if XVal(r, "TargetMode") == "External" continue
+                    self.AddPartTree(DocxReaderResolve(part, XVal(r, "Target")), op)
+                }
+            }
+            break
+        }
+    }
+
+    fn ReadWsp(self, wsp xmldoc.Node) ShapeRun {
+        const geom = XFindDesc(wsp, "prstGeom")
+        const prst = XVal(geom, "prst") if !geom.IsNull() else "rect"
+        var kind = ShapeKind.Rect
+        if prst == "roundRect" {
+            kind = ShapeKind.RoundRect
+        }
+        if prst == "ellipse" {
+            kind = ShapeKind.Ellipse
+        }
+        if prst == "line" || prst == "straightConnector1" {
+            kind = ShapeKind.Line
+        }
+        if prst == "rightArrow" {
+            kind = ShapeKind.Arrow
+        }
+        if prst == "triangle" {
+            kind = ShapeKind.Triangle
+        }
+        if prst != "roundRect" && prst != "ellipse" && prst != "line" && prst != "straightConnector1" && prst != "rightArrow" && prst != "triangle" {
+            kind = ShapeKind.Rect
+        }
+        const s = NewShapeRun(kind)
+        const sppr = XChild(wsp, "spPr")
+        if !sppr.IsNull() {
+            const fill = XChild(sppr, "solidFill")
+            if !fill.IsNull() {
+                s.SetFill(self.DrawingColor(fill))
+            } else {
+                if !XChild(sppr, "noFill").IsNull() {
+                    s.SetFill(.None)
+                }
+            }
+            const ln = XChild(sppr, "ln")
+            if !ln.IsNull() {
+                s.SetStrokeWidth(XDval(ln, "w", 12700.0) / 12700.0)
+                const lf = XChild(ln, "solidFill")
+                if !lf.IsNull() {
+                    s.SetStroke(self.DrawingColor(lf))
+                } else {
+                    if !XChild(ln, "noFill").IsNull() {
+                        s.SetStroke(.None)
+                    }
+                }
+            }
+            const xfrm = XChild(sppr, "xfrm")
+            if !xfrm.IsNull() {
+                s.SetRotation(XDval(xfrm, "rot", 0.0) / 60000.0)
+            }
+        }
+        const txbx = XChild(wsp, "txbx")
+        if !txbx.IsNull() {
+            const content = XChild(txbx, "txbxContent")
+            if !content.IsNull() {
+                const savedPara = self.CurPara()
+                const savedList = self.CurList()
+                const savedFields = self.Fields()
+                self.SetFields(cells.Handles<FieldState>())
+                self.ReadBlocks(content, s.Text())
+                self.SetFields(savedFields.Clone())
+                self.SetCurPara(savedPara.Clone())
+                self.SetCurList(savedList.Clone())
+            }
+            if kind == ShapeKind.Rect {
+                s.SetKind(ShapeKind.TextBox)
+            }
+        }
+        return s
+    }
+
+    fn DrawingColor(self, fill xmldoc.Node) Option<String> {
+        const srgb = XChild(fill, "srgbClr")
+        if !srgb.IsNull() return .Some("#" + values.Down(XVal(srgb, "val")))
+        const sch = XChild(fill, "schemeClr")
+        if !sch.IsNull() {
+            const v = XVal(sch, "val")
+            const key = "dk1" if v == "tx1" else ("lt1" if v == "bg1" else ("dk2" if v == "tx2" else ("lt2" if v == "bg2" else strings.Copy(v))))
+            return .Some(cells.Or(self.ThemeColors().Get(key), "#4472c4"))
+        }
+        return .Some("#4472c4")
+    }
+
+    fn ReadAnchor(self, a xmldoc.Node, obj FloatingInline) void {
+        obj.SetWrap(Wrap.Front)
+        if !XChild(a, "wrapSquare").IsNull() {
+            obj.SetWrap(Wrap.Square)
+        } else {
+            if !XChild(a, "wrapTight").IsNull() || !XChild(a, "wrapThrough").IsNull() {
+                obj.SetWrap(Wrap.Tight)
+            } else {
+                if !XChild(a, "wrapTopAndBottom").IsNull() {
+                    obj.SetWrap(Wrap.TopBottom)
+                } else {
+                    if !XChild(a, "wrapNone").IsNull() {
+                        obj.SetWrap(Wrap.Behind if XVal(a, "behindDoc") == "1" else Wrap.Front)
+                    }
+                }
+            }
+        }
+        obj.SetDist(XDval(a, "distL", 114300.0) / 12700.0)
+        const ph = XChild(a, "positionH")
+        if !ph.IsNull() {
+            const subject = XVal(ph, "relativeFrom")
+            if subject == "page" {
+                obj.SetHrel(HRel.Page)
+            }
+            if subject == "margin" {
+                obj.SetHrel(HRel.Margin)
+            }
+            if subject == "character" {
+                obj.SetHrel(HRel.Character)
+            }
+            if subject != "page" && subject != "margin" && subject != "character" {
+                obj.SetHrel(HRel.Column)
+            }
+            const off = XChild(ph, "posOffset")
+            if !off.IsNull() {
+                obj.SetHoff(values.ParseReal(XText(off)) / 12700.0)
+            }
+            const al = XChild(ph, "align")
+            if !al.IsNull() {
+                const v = XText(al)
+                obj.SetHalign(HAlignObj.Center if v == "center" else (HAlignObj.Right if v == "right" || v == "outside" else HAlignObj.Left))
+            }
+        }
+        const pv = XChild(a, "positionV")
+        if !pv.IsNull() {
+            const subject = XVal(pv, "relativeFrom")
+            if subject == "page" {
+                obj.SetVrel(VRel.Page)
+            }
+            if subject == "margin" {
+                obj.SetVrel(VRel.Margin)
+            }
+            if subject == "line" {
+                obj.SetVrel(VRel.Line)
+            }
+            if subject != "page" && subject != "margin" && subject != "line" {
+                obj.SetVrel(VRel.Paragraph)
+            }
+            const off = XChild(pv, "posOffset")
+            if !off.IsNull() {
+                obj.SetVoff(values.ParseReal(XText(off)) / 12700.0)
+            }
+        }
+    }
+
+    fn ReadVml(self, pict xmldoc.Node, props CharProps, rev Revision) void {
+        const shapes = cells.NewList<xmldoc.Node>(fn(value xmldoc.Node) xmldoc.Node { value }, fn(left xmldoc.Node, right xmldoc.Node) bool { false })
+        XDescendants(pict, "shape", shapes)
+        for shp in shapes.Items() {
+            const id = cells.Or(XAttr(shp, "id"), "")
+            const tp = XChild(shp, "textpath")
+            if strings.Contains(id, "PowerPlusWaterMarkObject") && !tp.IsNull() {
+                const wm = NewWatermark()
+                wm.SetText(XVal(tp, "string"))
+                const colValue = XAttr(shp, "fillcolor")
+                if !colValue.IsNone() && strings.StartsWith(cells.OrEmpty(colValue), "#") {
+                    wm.SetColor(cells.OrEmpty(colValue))
+                }
+                const style = XVal(tp, "style")
+                const ff = cells.IndexOf(style, "font-family:", 0)
+                if ff >= 0 {
+                    const rest = cells.Substring(style, ff + 12, -1)
+                    const semi = cells.IndexOfChar(rest, 59, 0)
+                    wm.SetFont(cells.Strip(values.Replaced(values.Replaced(cells.Substring(rest, 0, semi) if semi >= 0 else strings.Copy(rest), "\"", ""), "&quot;", "")))
+                }
+                wm.SetDiagonal(strings.Contains(cells.Or(XAttr(shp, "style"), ""), "rotation:315"))
+                self.Doc().SetWatermark(wm.Clone())
+                return
+            }
+            if strings.Contains(id, "WordPictureWatermark") {
+                const im = XChild(shp, "imagedata")
+                const rid = XAttrP(im, "r", "id") if !im.IsNull() else .None
+                if !rid.IsNone() && self.Cur().Targets().Has(cells.OrEmpty(rid)) {
+                    var failure Option<values.Fault> = .None
+                    while true {
+                        const wm = NewWatermark()
+                        const got = self.Zip().ReadBytes(cells.OrEmpty(self.Cur().Targets().Get(cells.OrEmpty(rid)))) else fault {
+                            failure = .Some(fault)
+                            break
+                        }
+                        wm.SetImage(got.Clone())
+                        if !wm.Image().IsNull() {
+                            wm.SetImageMime(ImageRunSniff(wm.Image()))
+                            self.Doc().SetWatermark(wm.Clone())
+                        }
+                        break
+                    }
+                }
+                return
+            }
+        }
+        const im = XFindDesc(pict, "imagedata")
+        if pict.Name() == "object" {
+            const op = NewOpaqueRun("docx-object", XDump(self.Cur().Xdoc(), pict), i18n.TrIn("singularity-write", "Embedded object"))
+            self.CollectOpaqueParts(pict, op)
+            const rid = XAttrP(im, "r", "id") if !im.IsNull() else .None
+            if !rid.IsNone() && self.Cur().Targets().Has(cells.OrEmpty(rid)) {
+                var failure Option<values.Fault> = .None
+                while true {
+                    const got = self.Zip().ReadBytes(cells.OrEmpty(self.Cur().Targets().Get(cells.OrEmpty(rid)))) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    op.SetPreview(got.Clone())
+                    break
+                }
+            }
+            const shp2 = XFindDesc(pict, "shape")
+            if !shp2.IsNull() {
+                var result f64 = 0.0
+                var result2 f64 = 0.0
+                DocxReaderVmlSize(XVal(shp2, "style"), &result, &result2)
+                op.SetWidth(result)
+                op.SetHeight(result2)
+            }
+            op.base.SetProps(props.Copy())
+            self.Emit(op.base)
+            return
+        }
+        if !im.IsNull() {
+            const rid = XAttrP(im, "r", "id")
+            if !rid.IsNone() && self.Cur().Targets().Has(cells.OrEmpty(rid)) {
+                var failure Option<values.Fault> = .None
+                while true {
+                    const got = self.Zip().ReadBytes(cells.OrEmpty(self.Cur().Targets().Get(cells.OrEmpty(rid)))) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    const b = got.Clone()
+                    if !b.IsNull() {
+                        const img = NewImageRun(b, ImageRunSniff(b))
+                        const shp2 = XFindDesc(pict, "shape")
+                        var w = 144.0
+                        var h = 144.0
+                        if !shp2.IsNull() {
+                            DocxReaderVmlSize(XVal(shp2, "style"), &w, &h)
+                        }
+                        img.base.SetWidth(w)
+                        img.base.SetHeight(h)
+                        img.base.base.SetProps(props.Copy())
+                        img.base.base.SetRev(rev.Copy() if !rev.IsNull() else NoRevision())
+                        self.Emit(img.base.base)
+                    }
+                    break
+                }
+            }
+            return
+        }
+        const tb = XFindDesc(pict, "txbxContent")
+        if !tb.IsNull() {
+            const s = NewShapeRun(ShapeKind.TextBox)
+            const found = XFindDesc(pict, "shape")
+            const shp2 = found if !found.IsNull() else XFindDesc(pict, "rect")
+            if !shp2.IsNull() {
+                var result f64 = 0.0
+                var result2 f64 = 0.0
+                DocxReaderVmlSize(XVal(shp2, "style"), &result, &result2)
+                s.base.SetWidth(result)
+                s.base.SetHeight(result2)
+            }
+            const savedPara = self.CurPara()
+            const savedList = self.CurList()
+            const savedFields = self.Fields()
+            self.SetFields(cells.Handles<FieldState>())
+            self.ReadBlocks(tb, s.Text())
+            self.SetFields(savedFields.Clone())
+            self.SetCurPara(savedPara.Clone())
+            self.SetCurList(savedList.Clone())
+            s.base.SetWrap(Wrap.Square)
+            s.base.base.SetProps(props.Copy())
+            self.Emit(s.base.base)
+            return
+        }
+        const op = NewOpaqueRun("docx-vml", XDump(self.Cur().Xdoc(), pict), i18n.TrIn("singularity-write", "Drawing"))
+        self.CollectOpaqueParts(pict, op)
+        op.base.SetProps(props.Copy())
+        self.Emit(op.base)
+    }
+
+    fn ReadTable(self, tn xmldoc.Node) Table {
+        const t = NewTable()
+        t.SetStyle(.None)
+        t.SetMarginL(5.4)
+        t.SetMarginR(5.4)
+        const tpr = XChild(tn, "tblPr")
+        if !tpr.IsNull() {
+            const ts = XChild(tpr, "tblStyle")
+            if !ts.IsNull() {
+                t.SetStyle(.Some(XVal(ts, "val")))
+            }
+            const tw = XChild(tpr, "tblW")
+            if !tw.IsNull() {
+                const typeValue = XVal(tw, "type")
+                if typeValue == "dxa" {
+                    t.SetWidth(DocxReaderTwip(XAttr(tw, "w"), 0.0))
+                } else {
+                    if typeValue == "pct" {
+                        const wv = XVal(tw, "w")
+                        t.SetWidth(values.ParseReal(cells.Substring(wv, 0, cells.Length(wv) - 1)) if strings.EndsWith(wv, "%") else values.ParseReal(wv) / 50.0)
+                        t.SetWidthPct(true)
+                    }
+                }
+            }
+            const jc = XChild(tpr, "jc")
+            if !jc.IsNull() {
+                t.SetAlign(DocxReaderAlignOf(XVal(jc, "val")))
+            }
+            const ind = XChild(tpr, "tblInd")
+            if !ind.IsNull() {
+                t.SetIndent(DocxReaderTwip(XAttr(ind, "w"), 0.0))
+            }
+            const bd = XChild(tpr, "tblBorders")
+            if !bd.IsNull() {
+                t.SetBorderTop(self.ReadBorder(XChild(bd, "top")))
+                t.SetBorderBottom(self.ReadBorder(XChild(bd, "bottom")))
+                const found = XChild(bd, "left")
+                t.SetBorderLeft(self.ReadBorder(found if !found.IsNull() else XChild(bd, "start")))
+                const found2 = XChild(bd, "right")
+                t.SetBorderRight(self.ReadBorder(found2 if !found2.IsNull() else XChild(bd, "end")))
+                t.SetBorderH(self.ReadBorder(XChild(bd, "insideH")))
+                t.SetBorderV(self.ReadBorder(XChild(bd, "insideV")))
+            }
+            const mar = XChild(tpr, "tblCellMar")
+            if !mar.IsNull() {
+                const found = XChild(mar, "left")
+                const l = found if !found.IsNull() else XChild(mar, "start")
+                const found2 = XChild(mar, "right")
+                const r = found2 if !found2.IsNull() else XChild(mar, "end")
+                const tt = XChild(mar, "top")
+                const bb = XChild(mar, "bottom")
+                if !l.IsNull() {
+                    t.SetMarginL(DocxReaderTwip(XAttr(l, "w"), 5.4))
+                }
+                if !r.IsNull() {
+                    t.SetMarginR(DocxReaderTwip(XAttr(r, "w"), 5.4))
+                }
+                if !tt.IsNull() {
+                    t.SetMarginT(DocxReaderTwip(XAttr(tt, "w"), 0.0))
+                }
+                if !bb.IsNull() {
+                    t.SetMarginB(DocxReaderTwip(XAttr(bb, "w"), 0.0))
+                }
+            }
+            const lay = XChild(tpr, "tblLayout")
+            t.SetFixedLayout(!lay.IsNull() && XVal(lay, "type") == "fixed")
+            const look = XChild(tpr, "tblLook")
+            if !look.IsNull() {
+                const v = XVal(look, "val")
+                if !XAttr(look, "firstRow").IsNone() {
+                    t.SetLookFirstRow(XVal(look, "firstRow") == "1")
+                    t.SetLookLastRow(XVal(look, "lastRow") == "1")
+                    t.SetLookFirstCol(XVal(look, "firstColumn") == "1")
+                    t.SetLookBandedRows(XVal(look, "noHBand") != "1")
+                } else {
+                    if v != "" {
+                        var bits i64 = 0
+                        discard values.TryLong("0x" + v, &bits)
+                        t.SetLookFirstRow((bits & 0x20) != 0)
+                        t.SetLookLastRow((bits & 0x40) != 0)
+                        t.SetLookFirstCol((bits & 0x80) != 0)
+                        t.SetLookBandedRows((bits & 0x200) == 0)
+                    }
+                }
+            }
+            const cap = XChild(tpr, "tblCaption")
+            if !cap.IsNull() {
+                t.SetCaption(XVal(cap, "val"))
+            }
+            const desc = XChild(tpr, "tblDescription")
+            if !desc.IsNull() {
+                t.SetDescription(XVal(desc, "val"))
+            }
+        }
+        if t.Style().IsNone() && t.BorderTop().IsNull() {
+            t.SetStyle(.Some("PlainTable"))
+        }
+        const grid = XChild(tn, "tblGrid")
+        if !grid.IsNull() {
+            var g = cells.Reals()
+            for gc in XKids(grid, .Some("gridCol")).Items() {
+                g.Add(DocxReaderTwip(XAttr(gc, "w"), 72.0))
+            }
+            t.SetGrid(g.Copy())
+        }
+        for tr in XKids(tn, .Some("tr")).Items() {
+            const row = NewTableRow()
+            const trpr = XChild(tr, "trPr")
+            if !trpr.IsNull() {
+                row.SetHeader(!XChild(trpr, "tblHeader").IsNull() && XOn(XChild(trpr, "tblHeader")))
+                row.SetCantSplit(!XChild(trpr, "cantSplit").IsNull() && XOn(XChild(trpr, "cantSplit")))
+                const th = XChild(trpr, "trHeight")
+                if !th.IsNull() {
+                    row.SetHeight(DocxReaderTwip(XAttr(th, "val"), 0.0))
+                    row.SetHeightExact(XVal(th, "hRule") == "exact")
+                }
+                const ins = XChild(trpr, "ins")
+                const del = XChild(trpr, "del")
+                if !ins.IsNull() {
+                    row.SetRev(self.RevOf(ins, RevKind.Insert))
+                }
+                if !del.IsNull() {
+                    row.SetRev(self.RevOf(del, RevKind.Delete))
+                }
+            }
+            const cellsValue = cells.NewList<xmldoc.Node>(fn(value xmldoc.Node) xmldoc.Node { value }, fn(left xmldoc.Node, right xmldoc.Node) bool { false })
+            for ch in XKids(tr, .None).Items() {
+                if ch.Name() == "tc" {
+                    cellsValue.Add(ch)
+                } else {
+                    if ch.Name() == "sdt" {
+                        const sc = XChild(ch, "sdtContent")
+                        if !sc.IsNull() {
+                            for c2 in XKids(sc, .Some("tc")).Items() {
+                                cellsValue.Add(c2)
+                            }
+                        }
+                    }
+                }
+            }
+            for tc in cellsValue.Items() {
+                const cell = NewTableCell()
+                const tcpr = XChild(tc, "tcPr")
+                if !tcpr.IsNull() {
+                    const w = XChild(tcpr, "tcW")
+                    if !w.IsNull() && XVal(w, "type") == "dxa" {
+                        cell.SetWidth(DocxReaderTwip(XAttr(w, "w"), 0.0))
+                    }
+                    const gs = XChild(tcpr, "gridSpan")
+                    if !gs.IsNull() {
+                        cell.SetSpan(numeric.MaxInt(1, XIval(gs, "val", 1)))
+                    }
+                    const vm = XChild(tcpr, "vMerge")
+                    if !vm.IsNull() {
+                        cell.SetVmerge(VMerge.Restart if XVal(vm, "val") == "restart" else VMerge.Continue)
+                    }
+                    const shd = XChild(tcpr, "shd")
+                    if !shd.IsNull() {
+                        cell.SetShading(self.ColorOf(XVal(shd, "fill")))
+                    }
+                    const va = XChild(tcpr, "vAlign")
+                    if !va.IsNull() {
+                        const v = XVal(va, "val")
+                        cell.SetValign(CellVAlign.Center if v == "center" else (CellVAlign.Bottom if v == "bottom" else CellVAlign.Top))
+                    }
+                    const cb = XChild(tcpr, "tcBorders")
+                    if !cb.IsNull() {
+                        cell.SetTop(self.ReadBorder(XChild(cb, "top")))
+                        cell.SetBottom(self.ReadBorder(XChild(cb, "bottom")))
+                        const found = XChild(cb, "left")
+                        cell.SetLeft(self.ReadBorder(found if !found.IsNull() else XChild(cb, "start")))
+                        const found2 = XChild(cb, "right")
+                        cell.SetRight(self.ReadBorder(found2 if !found2.IsNull() else XChild(cb, "end")))
+                    }
+                }
+                const savedPara = self.CurPara()
+                const savedList = self.CurList()
+                self.ReadBlocks(tc, cell.Blocks())
+                self.SetCurPara(savedPara.Clone())
+                self.SetCurList(savedList.Clone())
+                if cell.Blocks().Size() == 0 {
+                    cell.Blocks().Add(NewParagraph("Normal").base)
+                }
+                row.Cells().Add(cell.Clone())
+            }
+            t.Rows().Add(row.Clone())
+        }
+        if t.Grid().Size() == 0 {
+            const n = t.Columns()
+            const g = values.RealsFilled(n, 0.0)
+            for i in range(0, n, 1) {
+                g.Set(i, 468.0 / f64.From(numeric.MaxInt(1, n)))
+            }
+            t.SetGrid(g.Copy())
+        }
+        return t
+    }
+
+    fn ReadHf(self, rid String) HeaderFooter {
+        if !self.Cur().Targets().Has(rid) return NoHeaderFooter()
+        const part = self.Cur().Targets().Get(rid)
+        if self.HfCache().Has(cells.OrEmpty(part)) return values.ValueOr<HeaderFooter>(self.HfCache().Get(cells.OrEmpty(part)), NoHeaderFooter())
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = self.OpenPart(cells.OrEmpty(part)) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const ctx = got.Clone()
+            const saved = self.Cur()
+            const savedPara = self.CurPara()
+            const savedList = self.CurList()
+            const savedFields = self.Fields()
+            self.SetFields(cells.Handles<FieldState>())
+            self.SetCur(ctx.Clone())
+            const hf = NewHeaderFooter()
+            self.ReadBlocks(ctx.Xdoc().Root(), hf.Blocks())
+            if hf.Blocks().Size() == 0 {
+                hf.Blocks().Add(NewParagraph("Normal").base)
+            }
+            self.SetCur(saved.Clone())
+            self.SetCurPara(savedPara.Clone())
+            self.SetCurList(savedList.Clone())
+            self.SetFields(savedFields.Clone())
+            self.HfCache().Set(cells.OrEmpty(part), hf.Clone())
+            return hf
+        }
+        match failure {
+            Some(e): {
+                return NoHeaderFooter()
+            }
+            None: {}
+        }
+        panic("not reached")
+    }
+
+    fn ReadSection(self, sp xmldoc.Node) Section {
+        const s = NewSection()
+        const sz = XChild(sp, "pgSz")
+        if !sz.IsNull() {
+            s.SetPageW(DocxReaderTwip(XAttr(sz, "w"), 612.0))
+            s.SetPageH(DocxReaderTwip(XAttr(sz, "h"), 792.0))
+            s.SetLandscape(XVal(sz, "orient") == "landscape")
+        }
+        const mar = XChild(sp, "pgMar")
+        if !mar.IsNull() {
+            s.SetMarginTop(numeric.Abs(DocxReaderTwip(XAttr(mar, "top"), 72.0)))
+            s.SetMarginBottom(numeric.Abs(DocxReaderTwip(XAttr(mar, "bottom"), 72.0)))
+            s.SetMarginLeft(DocxReaderTwip(XAttr(mar, "left"), 72.0))
+            s.SetMarginRight(DocxReaderTwip(XAttr(mar, "right"), 72.0))
+            s.SetHeaderDist(DocxReaderTwip(XAttr(mar, "header"), 36.0))
+            s.SetFooterDist(DocxReaderTwip(XAttr(mar, "footer"), 36.0))
+            s.SetGutter(DocxReaderTwip(XAttr(mar, "gutter"), 0.0))
+        }
+        const cols = XChild(sp, "cols")
+        if !cols.IsNull() {
+            s.SetColumns(numeric.MaxInt(1, XIval(cols, "num", 1)))
+            s.SetColumnSpace(DocxReaderTwip(XAttr(cols, "space"), 36.0))
+            s.SetColumnSep(XVal(cols, "sep") == "1" || XVal(cols, "sep") == "true")
+        }
+        const typeValue = XChild(sp, "type")
+        if !typeValue.IsNull() {
+            const subject = XVal(typeValue, "val")
+            if subject == "continuous" {
+                s.SetStart(SectionStart.Continuous)
+            }
+            if subject == "evenPage" {
+                s.SetStart(SectionStart.EvenPage)
+            }
+            if subject == "oddPage" {
+                s.SetStart(SectionStart.OddPage)
+            }
+            if subject == "nextColumn" {
+                s.SetStart(SectionStart.NextColumn)
+            }
+            if subject != "continuous" && subject != "evenPage" && subject != "oddPage" && subject != "nextColumn" {
+                s.SetStart(SectionStart.NextPage)
+            }
+        }
+        s.SetTitlePage(!XChild(sp, "titlePg").IsNull() && XOn(XChild(sp, "titlePg")))
+        const pn = XChild(sp, "pgNumType")
+        if !pn.IsNull() {
+            if !XAttr(pn, "start").IsNone() {
+                s.SetPageStart(XIval(pn, "start", 1))
+            }
+            if !XAttr(pn, "fmt").IsNone() {
+                s.SetPageFormat(DocxReaderNumFormat(XVal(pn, "fmt")))
+            }
+        }
+        const ln = XChild(sp, "lnNumType")
+        s.SetLineNumbers(!ln.IsNull())
+        const pb = XChild(sp, "pgBorders")
+        if !pb.IsNull() {
+            s.SetPageBorderTop(self.ReadBorder(XChild(pb, "top")))
+            s.SetPageBorderBottom(self.ReadBorder(XChild(pb, "bottom")))
+            s.SetPageBorderLeft(self.ReadBorder(XChild(pb, "left")))
+            s.SetPageBorderRight(self.ReadBorder(XChild(pb, "right")))
+        }
+        for r in XKids(sp, .None).Items() {
+            const header = r.Name() == "headerReference"
+            const footer = r.Name() == "footerReference"
+            if !header && !footer continue
+            const rid = cells.Or(XAttrP(r, "r", "id"), "")
+            const hf = self.ReadHf(rid)
+            if hf.IsNull() continue
+            const kind = XVal(r, "type")
+            if header {
+                if kind == "first" {
+                    s.SetHeaderFirst(hf.Clone())
+                } else {
+                    if kind == "even" {
+                        s.SetHeaderEven(hf.Clone())
+                    } else {
+                        s.SetHeaderDefault(hf.Clone())
+                    }
+                }
+            } else {
+                if kind == "first" {
+                    s.SetFooterFirst(hf.Clone())
+                } else {
+                    if kind == "even" {
+                        s.SetFooterEven(hf.Clone())
+                    } else {
+                        s.SetFooterDefault(hf.Clone())
+                    }
+                }
+            }
+        }
+        return s
+    }
+
+    fn ColorOf(self, v String) Option<String> {
+        if v == "" || v == "auto" return .None
+        if cells.Length(v) == 6 return .Some("#" + values.Down(v))
+        return .None
+    }
+
+    fn ReadBorder(self, b xmldoc.Node) Border {
+        if b.IsNull() return NoBorder()
+        const style = XVal(b, "val")
+        if style == "nil" || style == "none" return NewBorderWith("none", 0.0, "#000000")
+        const colValue = XVal(b, "color")
+        const br = NewBorderWith("single" if style == "" else strings.Copy(style), XDval(b, "sz", 4.0) / 8.0, "#000000" if colValue == "" || colValue == "auto" else "#" + values.Down(colValue))
+        br.SetSpace(XDval(b, "space", 0.0))
+        return br
+    }
+
+    fn ReadPpr(self, ppr xmldoc.Node, p Paragraph) ParaProps {
+        const pp = NewParaProps()
+        const jc = XChild(ppr, "jc")
+        if !jc.IsNull() {
+            pp.SetAlign(DocxReaderAlignOf(XVal(jc, "val")))
+        }
+        const ind = XChild(ppr, "ind")
+        if !ind.IsNull() {
+            const l = values.EitherText(XAttr(ind, "left"), XAttr(ind, "start"))
+            const r = values.EitherText(XAttr(ind, "right"), XAttr(ind, "end"))
+            if !l.IsNone() {
+                pp.SetIndLeft(DocxReaderTwip(l, 0.0))
+            }
+            if !r.IsNone() {
+                pp.SetIndRight(DocxReaderTwip(r, 0.0))
+            }
+            if !XAttr(ind, "hanging").IsNone() {
+                pp.SetIndFirst(-DocxReaderTwip(XAttr(ind, "hanging"), 0.0))
+            } else {
+                if !XAttr(ind, "firstLine").IsNone() {
+                    pp.SetIndFirst(DocxReaderTwip(XAttr(ind, "firstLine"), 0.0))
+                }
+            }
+        }
+        const sp = XChild(ppr, "spacing")
+        if !sp.IsNull() {
+            if !XAttr(sp, "before").IsNone() && XVal(sp, "beforeAutospacing") != "1" {
+                pp.SetSpaceBefore(DocxReaderTwip(XAttr(sp, "before"), 0.0))
+            }
+            if !XAttr(sp, "after").IsNone() && XVal(sp, "afterAutospacing") != "1" {
+                pp.SetSpaceAfter(DocxReaderTwip(XAttr(sp, "after"), 0.0))
+            }
+            if XVal(sp, "beforeAutospacing") == "1" {
+                pp.SetSpaceBefore(14.0)
+            }
+            if XVal(sp, "afterAutospacing") == "1" {
+                pp.SetSpaceAfter(14.0)
+            }
+            const line = XAttr(sp, "line")
+            if !line.IsNone() {
+                const rule = XVal(sp, "lineRule")
+                const lv = values.ParseReal(cells.OrEmpty(line))
+                if rule == "exact" {
+                    pp.SetLineRule(LineRule.Exact)
+                    pp.SetLine(lv / 20.0)
+                } else {
+                    if rule == "atLeast" {
+                        pp.SetLineRule(LineRule.AtLeast)
+                        pp.SetLine(lv / 20.0)
+                    } else {
+                        pp.SetLineRule(LineRule.Auto)
+                        pp.SetLine(lv / 240.0)
+                    }
+                }
+            }
+        }
+        const kn = XChild(ppr, "keepNext")
+        if !kn.IsNull() {
+            pp.SetKeepNext(TriOf(XOn(kn)))
+        }
+        const kl = XChild(ppr, "keepLines")
+        if !kl.IsNull() {
+            pp.SetKeepLines(TriOf(XOn(kl)))
+        }
+        const pb = XChild(ppr, "pageBreakBefore")
+        if !pb.IsNull() {
+            pp.SetPageBreakBefore(TriOf(XOn(pb)))
+        }
+        const wc = XChild(ppr, "widowControl")
+        if !wc.IsNull() {
+            pp.SetWidow(TriOf(XOn(wc)))
+        }
+        const cs = XChild(ppr, "contextualSpacing")
+        if !cs.IsNull() {
+            pp.SetContextual(TriOf(XOn(cs)))
+        }
+        const ol = XChild(ppr, "outlineLvl")
+        if !ol.IsNull() {
+            pp.SetOutline(XIval(ol, "val", 9))
+        }
+        const shd = XChild(ppr, "shd")
+        if !shd.IsNull() {
+            pp.SetShading(self.ColorOf(XVal(shd, "fill")))
+        }
+        const bd = XChild(ppr, "pBdr")
+        if !bd.IsNull() {
+            pp.SetBorderTop(self.ReadBorder(XChild(bd, "top")))
+            pp.SetBorderBottom(self.ReadBorder(XChild(bd, "bottom")))
+            pp.SetBorderLeft(self.ReadBorder(XChild(bd, "left")))
+            pp.SetBorderRight(self.ReadBorder(XChild(bd, "right")))
+        }
+        const tabs = XChild(ppr, "tabs")
+        if !tabs.IsNull() {
+            pp.SetTabs(cells.Handles<TabStop>())
+            for t in XKids(tabs, .Some("tab")).Items() {
+                var al = TabAlign.Left
+                const subject = XVal(t, "val")
+                if subject == "center" {
+                    al = TabAlign.Center
+                }
+                if subject == "right" || subject == "end" {
+                    al = TabAlign.Right
+                }
+                if subject == "decimal" {
+                    al = TabAlign.Decimal
+                }
+                if subject == "bar" {
+                    al = TabAlign.Bar
+                }
+                if subject == "clear" {
+                    al = TabAlign.Clear
+                }
+                var ld = TabLeader.None
+                const subject2 = XVal(t, "leader")
+                if subject2 == "dot" {
+                    ld = TabLeader.Dot
+                }
+                if subject2 == "hyphen" {
+                    ld = TabLeader.Hyphen
+                }
+                if subject2 == "underscore" {
+                    ld = TabLeader.Underscore
+                }
+                pp.Tabs().Add(NewTabStop(DocxReaderTwip(XAttr(t, "pos"), 0.0), al, ld))
+            }
+        }
+        const np = XChild(ppr, "numPr")
+        if !np.IsNull() {
+            const ni = XChild(np, "numId")
+            const il = XChild(np, "ilvl")
+            if !ni.IsNull() {
+                pp.SetNumId(XIval(ni, "val", 0))
+            }
+            if !il.IsNull() {
+                pp.SetNumLevel(XIval(il, "val", 0))
+            } else {
+                if !ni.IsNull() {
+                    pp.SetNumLevel(0)
+                }
+            }
+        }
+        const fp = XChild(ppr, "framePr")
+        if !fp.IsNull() && !XAttr(fp, "dropCap").IsNone() {
+            const dc = XVal(fp, "dropCap")
+            if dc == "drop" || dc == "margin" {
+                pp.SetDropcapLines(XIval(fp, "lines", 3))
+                pp.SetDropcapMargin(dc == "margin")
+            }
+        }
+        return pp
+    }
+
+    fn ReadRpr(self, rpr xmldoc.Node) CharProps {
+        const c = NewCharProps()
+        var n = rpr.Children()
+        while !n.IsNull() {
+            if n.Kind() != xmldoc.ElementNode() {
+                n = n.Next()
+                continue
+            }
+            const subject = n.Name()
+            if subject == "rStyle" {
+                c.SetStyle(.Some(XVal(n, "val")))
+            }
+            if subject == "rFonts" {
+                var f = values.EitherText(XAttr(n, "ascii"), XAttr(n, "hAnsi"))
+                if f.IsNone() {
+                    const th = values.EitherText(XAttr(n, "asciiTheme"), XAttr(n, "hAnsiTheme"))
+                    if !th.IsNone() {
+                        f = .Some(self.MajorFont()) if strings.StartsWith(cells.OrEmpty(th), "major") else .Some(self.MinorFont())
+                    }
+                }
+                if !f.IsNone() {
+                    c.SetFont(cells.CopyOption(f))
+                }
+            }
+            if subject == "b" {
+                c.SetBold(TriOf(XOn(n)))
+            }
+            if subject == "i" {
+                c.SetItalic(TriOf(XOn(n)))
+            }
+            if subject == "strike" {
+                c.SetStrike(TriOf(XOn(n)))
+            }
+            if subject == "dstrike" {
+                c.SetDstrike(TriOf(XOn(n)))
+            }
+            if subject == "vanish" {
+                c.SetHidden(TriOf(XOn(n)))
+            }
+            if subject == "outline" {
+                c.SetOutline(TriOf(XOn(n)))
+            }
+            if subject == "shadow" {
+                c.SetShadow(TriOf(XOn(n)))
+            }
+            if subject == "caps" {
+                c.SetCaps(Caps.All if XOn(n) else Caps.None)
+            }
+            if subject == "smallCaps" {
+                c.SetCaps(Caps.Small if XOn(n) else Caps.None)
+            }
+            if subject == "u" {
+                const subject2 = XVal(n, "val")
+                if subject2 == "none" {
+                    c.SetUnderline(Underline.None)
+                }
+                if subject2 == "double" {
+                    c.SetUnderline(Underline.Double)
+                }
+                if subject2 == "dotted" || subject2 == "dottedHeavy" {
+                    c.SetUnderline(Underline.Dotted)
+                }
+                if subject2 == "dash" || subject2 == "dashedHeavy" || subject2 == "dashLong" {
+                    c.SetUnderline(Underline.Dashed)
+                }
+                if subject2 == "wave" || subject2 == "wavyHeavy" || subject2 == "wavyDouble" {
+                    c.SetUnderline(Underline.Wavy)
+                }
+                if subject2 == "thick" {
+                    c.SetUnderline(Underline.Thick)
+                }
+                if subject2 == "words" {
+                    c.SetUnderline(Underline.Words)
+                }
+                if subject2 != "none" && subject2 != "double" && subject2 != "dotted" && subject2 != "dottedHeavy" && subject2 != "dash" && subject2 != "dashedHeavy" && subject2 != "dashLong" && subject2 != "wave" && subject2 != "wavyHeavy" && subject2 != "wavyDouble" && subject2 != "thick" && subject2 != "words" {
+                    c.SetUnderline(Underline.Single)
+                }
+            }
+            if subject == "color" {
+                const v = XVal(n, "val")
+                if v != "" && v != "auto" && cells.Length(v) == 6 {
+                    c.SetColor(.Some("#" + values.Down(v)))
+                } else {
+                    if !XAttr(n, "themeColor").IsNone() {
+                        const tc = XVal(n, "themeColor")
+                        const key = "dk1" if tc == "text1" else ("lt1" if tc == "background1" else ("dk2" if tc == "text2" else ("lt2" if tc == "background2" else strings.Copy(tc))))
+                        if self.ThemeColors().Has(key) {
+                            c.SetColor(self.ThemeColors().Get(key))
+                        }
+                    }
+                }
+            }
+            if subject == "highlight" {
+                c.SetHighlight(DocxReaderHighlightHex(XVal(n, "val")))
+            }
+            if subject == "shd" {
+                const fill = XVal(n, "fill")
+                if fill != "" && fill != "auto" && cells.Length(fill) == 6 {
+                    c.SetShading(.Some("#" + values.Down(fill)))
+                }
+            }
+            if subject == "sz" {
+                c.SetSize(XDval(n, "val", 22.0) / 2.0)
+            }
+            if subject == "vertAlign" {
+                const va = XVal(n, "val")
+                c.SetValign(VAlign.Super if va == "superscript" else (VAlign.Sub if va == "subscript" else VAlign.Baseline))
+            }
+            if subject == "spacing" {
+                c.SetSpacing(DocxReaderTwip(XAttr(n, "val"), 0.0))
+            }
+            if subject == "position" {
+                c.SetPosition(XDval(n, "val", 0.0) / 2.0)
+            }
+            if subject == "lang" {
+                const l = XAttr(n, "val")
+                if !l.IsNone() {
+                    c.SetLang(cells.CopyOption(l))
+                }
+            }
+            n = n.Next()
+        }
+        return c
+    }
+}
+
+fn NoDocxReader() DocxReader { DocxReader { cell = cells.NullCell<docxReaderData>() } }
+
+fn docxReaderFields() docxReaderData {
+
+    docxReaderData {
+        zip = NoZipReader()
+        doc = NoDocument()
+        mainPart = "word/document.xml"
+        relTarget = cells.TextTable()
+        relType = cells.TextTable()
+        relMode = cells.TextTable()
+        footnotes = cells.TextMap<Note>(fn(value Note) Note { value.Clone() })
+        endnotes = cells.TextMap<Note>(fn(value Note) Note { value.Clone() })
+        hfCache = cells.TextMap<HeaderFooter>(fn(value HeaderFooter) HeaderFooter { value.Clone() })
+        minorFont = "Calibri"
+        majorFont = "Calibri Light"
+        themeColors = cells.TextTable()
+        consumed = cells.TextSet()
+        commentParaIds = cells.TextTable()
+        cur = NoPartCtx()
+        fields = cells.Handles<FieldState>()
+        redirect = cells.Handles<BlockList>()
+        curPara = NoParagraph()
+        curList = NoBlockList()
+        pendingLink = NoCharProps()
+        pendingRev = NoRevision()
+        fieldTail = NoParagraph()
+        bookmarkIds = cells.TextTable()
+        linkDepth = -1
+        hyperlinkMarkers = cells.Handles<FieldState>()
+    }
+}
+
+fn freshDocxReader() DocxReader {
+
+    DocxReader { cell = cells.NewCell(docxReaderFields()) }
+}
+
+fn NewDocxReader() DocxReader {
+    const made = freshDocxReader()
+    made
+}
+
+fn DocxReaderLoad(data values.Octets) Result<Document, values.Fault> {
+    const r = NewDocxReader()
+    const got = r.Read(data) else fault { return .Err(fault) }
+    return .Ok(got.Clone())
+}
+
+fn DocxReaderRelsPath(part String) String {
+    const slash = values.LastIndexOfChar(part, 47, 0)
+    const dir = cells.Substring(part, 0, slash + 1) if slash >= 0 else ""
+    const name = cells.Substring(part, slash + 1, -1) if slash >= 0 else strings.Copy(part)
+    return dir + "_rels/" + name + ".rels"
+}
+
+fn DocxReaderResolve(basePart String, target String) String {
+    if strings.StartsWith(target, "/") return cells.Substring(target, 1, -1)
+    const slash = values.LastIndexOfChar(basePart, 47, 0)
+    const dir = cells.Substring(basePart, 0, slash) if slash >= 0 else ""
+    const parts = cells.Texts()
+    if dir != "" {
+        for p in cells.Split(dir, "/", 0).Items() {
+            parts.Add(strings.Copy(p))
+        }
+    }
+    for p in cells.Split(target, "/", 0).Items() {
+        if p == ".." {
+            if parts.Size() > 0 {
+                discard parts.RemoveAt(parts.Size() - 1)
+            }
+        } else {
+            if p != "." && p != "" {
+                parts.Add(strings.Copy(p))
+            }
+        }
+    }
+    return cells.Join("/", parts.Copy())
+}
+
+fn DocxReaderPrettyStyleName(n String) String {
+    const l = values.Down(n)
+    if strings.StartsWith(l, "heading ") return "Heading " + cells.Substring(n, 8, -1)
+    if strings.StartsWith(l, "toc ") return "TOC " + cells.Substring(n, 4, -1)
+    if strings.StartsWith(l, "index ") return "Index " + cells.Substring(n, 6, -1)
+    if l == "normal" return "Normal"
+    if l == "title" return "Title"
+    if l == "subtitle" return "Subtitle"
+    if l == "caption" return "Caption"
+    if l == "footnote text" return "Footnote Text"
+    if l == "endnote text" return "Endnote Text"
+    if l == "footnote reference" return "Footnote Reference"
+    if l == "endnote reference" return "Endnote Reference"
+    if l == "header" return "Header"
+    if l == "footer" return "Footer"
+    if l == "hyperlink" return "Hyperlink"
+    if l == "list paragraph" return "List Paragraph"
+    if l == "table grid" return "Table Grid"
+    if l == "annotation text" return "Comment Text"
+    if l == "annotation reference" return "Comment Reference"
+    if l == "table of figures" return "Table of Figures"
+    if l == "index heading" return "Index Heading"
+    if l == "toc heading" return "TOC Heading"
+    return strings.Copy(n)
+}
+
+fn DocxReaderMapSymbolBullet(t String, font Option<String>) String {
+    if cells.Length(t) == 0 return "•"
+    const c = cells.CharAt(t, 0)
+    if c >= 0xF000 && c <= 0xF0FF {
+        const low = values.SubU32(c, 0xF000)
+        if low == 0xB7 return "•"
+        if low == 0xA7 return "▪"
+        if low == 0xD8 return "▸"
+        if low == 0xFC return "✓"
+        if low == 0x6F return "◦"
+        return "•"
+    }
+    if !font.IsNone() && (cells.IsText(font, "Symbol") || cells.IsText(font, "Wingdings")) {
+        if c == 0xB7 return "•"
+        if c == 0xA7 return "▪"
+    }
+    if c == 111 && cells.IsText(font, "Courier New") return "◦"
+    return strings.Copy(t)
+}
+
+fn DocxReaderNumFormat(v String) NumFormat {
+    if v == "lowerLetter" return NumFormat.LowerLetter
+    if v == "upperLetter" return NumFormat.UpperLetter
+    if v == "lowerRoman" return NumFormat.LowerRoman
+    if v == "upperRoman" return NumFormat.UpperRoman
+    if v == "bullet" return NumFormat.Bullet
+    if v == "none" return NumFormat.None
+    if v == "decimalZero" return NumFormat.DecimalZero
+    if v == "ordinal" return NumFormat.Ordinal
+    if v == "cardinalText" return NumFormat.CardinalText
+    return NumFormat.Decimal
+}
+
+fn DocxReaderMapSymbol(v u32, font String) u32 {
+    if font == "Symbol" {
+        if v >= 0x41 && v <= 0x5A {
+            const items = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+            items.Add(0x391)
+            items.Add(0x392)
+            items.Add(0x3A7)
+            items.Add(0x394)
+            items.Add(0x395)
+            items.Add(0x3A6)
+            items.Add(0x393)
+            items.Add(0x397)
+            items.Add(0x399)
+            items.Add(0x3D1)
+            items.Add(0x39A)
+            items.Add(0x39B)
+            items.Add(0x39C)
+            items.Add(0x39D)
+            items.Add(0x39F)
+            items.Add(0x3A0)
+            items.Add(0x398)
+            items.Add(0x3A1)
+            items.Add(0x3A3)
+            items.Add(0x3A4)
+            items.Add(0x3A5)
+            items.Add(0x3C2)
+            items.Add(0x3A9)
+            items.Add(0x39E)
+            items.Add(0x3A8)
+            items.Add(0x396)
+            const up = items.Clone()
+            return up.At(values.IntOfU32(values.SubU32(v, 0x41)))
+        }
+        if v >= 0x61 && v <= 0x7A {
+            const items = cells.NewList<u32>(fn(value u32) u32 { value }, fn(left u32, right u32) bool { left == right })
+            items.Add(0x3B1)
+            items.Add(0x3B2)
+            items.Add(0x3C7)
+            items.Add(0x3B4)
+            items.Add(0x3B5)
+            items.Add(0x3C6)
+            items.Add(0x3B3)
+            items.Add(0x3B7)
+            items.Add(0x3B9)
+            items.Add(0x3D5)
+            items.Add(0x3BA)
+            items.Add(0x3BB)
+            items.Add(0x3BC)
+            items.Add(0x3BD)
+            items.Add(0x3BF)
+            items.Add(0x3C0)
+            items.Add(0x3B8)
+            items.Add(0x3C1)
+            items.Add(0x3C3)
+            items.Add(0x3C4)
+            items.Add(0x3C5)
+            items.Add(0x3D6)
+            items.Add(0x3C9)
+            items.Add(0x3BE)
+            items.Add(0x3C8)
+            items.Add(0x3B6)
+            const lo = items.Clone()
+            return lo.At(values.IntOfU32(values.SubU32(v, 0x61)))
+        }
+        if v == 0xB7 return 0x2022
+        if v == 0xB4 return 0xD7
+        if v == 0xB1 return 0xB1
+        if v == 0xA3 return 0x2264
+        if v == 0xB3 return 0x2265
+        if v == 0xB9 return 0x2260
+        if v == 0xA5 return 0x221E
+        if v == 0xE5 return 0x2211
+        if v == 0xD6 return 0x221A
+    }
+    if font == "Wingdings" {
+        if v == 0xFC return 0x2713
+        if v == 0xFB return 0x2717
+        if v == 0xA7 return 0x25AA
+        if v == 0x6C return 0x25CF
+        if v == 0x4A return 0x263A
+        if v == 0xE0 return 0x2192
+    }
+    return v
+}
+
+fn DocxReaderIsBlockField(code String) bool {
+    const k = values.Up(cells.Strip(code))
+    return strings.StartsWith(k, "TOC") || strings.StartsWith(k, "INDEX") || strings.StartsWith(k, "BIBLIOGRAPHY")
+}
+
+fn DocxReaderVmlSize(style String, &w f64, &h f64) void {
+    w = 144.0
+    h = 72.0
+    for part in cells.Split(style, ";", 0).Items() {
+        const kv = cells.Split(part, ":", 0)
+        if kv.Size() != 2 continue
+        const k = cells.Strip(kv.At(0))
+        if k == "width" {
+            w = XLengthPt(.Some(cells.Strip(kv.At(1))), w)
+        } else {
+            if k == "height" {
+                h = XLengthPt(.Some(cells.Strip(kv.At(1))), h)
+            }
+        }
+    }
+}
+
+fn DocxReaderTwip(v Option<String>, fallback f64) f64 {
+    if v.IsNone() return fallback
+    const s = cells.Strip(cells.OrEmpty(v))
+    if strings.EndsWith(s, "pt") || strings.EndsWith(s, "in") || strings.EndsWith(s, "cm") || strings.EndsWith(s, "mm") return XLengthPt(.Some(strings.Copy(s)), fallback)
+    var d = 0.0
+    if !values.TryReal(s, &d) return fallback
+    return d / 20.0
+}
+
+fn DocxReaderAlignOf(v String) Align {
+    if v == "center" return Align.Center
+    if v == "right" || v == "end" return Align.Right
+    if v == "both" || v == "distribute" || v == "justify" return Align.Justify
+    return Align.Left
+}
+
+fn DocxReaderHighlightHex(name String) Option<String> {
+    if name == "yellow" return .Some("#ffff00")
+    if name == "green" return .Some("#00ff00")
+    if name == "cyan" return .Some("#00ffff")
+    if name == "magenta" return .Some("#ff00ff")
+    if name == "blue" return .Some("#0000ff")
+    if name == "red" return .Some("#ff0000")
+    if name == "darkBlue" return .Some("#000080")
+    if name == "darkCyan" return .Some("#008080")
+    if name == "darkGreen" return .Some("#008000")
+    if name == "darkMagenta" return .Some("#800080")
+    if name == "darkRed" return .Some("#800000")
+    if name == "darkYellow" return .Some("#808000")
+    if name == "darkGray" return .Some("#808080")
+    if name == "lightGray" return .Some("#c0c0c0")
+    if name == "black" return .Some("#000000")
+    if name == "white" return .Some("#ffffff")
+    if name == "none" return .Some("none")
+    return .None
+}

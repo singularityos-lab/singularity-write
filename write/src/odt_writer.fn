@@ -1,0 +1,1796 @@
+package write
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import std.format
+import std.text as strings
+
+struct odtWriterData {
+    doc Document
+    zip ZipWriter
+    manifest cells.List<String>
+    autoStyles cells.Writer
+    autoKeys cells.Map<String, String>
+    autoN i32
+    usedLists cells.Set<i32>
+    startedLists cells.Set<i32>
+    fonts cells.Set<String>
+    picN i32
+    objN i32
+    noteN i32
+    frameN i32
+    changeN i32
+    changes cells.Writer
+    sectionList cells.List<Section>
+    masters cells.Map<Section, String>
+    pendingMaster bool
+    pendingSection Section
+    inHeader bool
+    template bool
+}
+
+struct OdtWriter implements cells.Handle<OdtWriter> {
+    cell cells.Cell<odtWriterData>
+
+    fn Clone(self) OdtWriter { OdtWriter { cell = self.cell.Clone() } }
+
+    fn Same(self, other OdtWriter) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Doc(self) Document { cells.Read(self.cell, fn(data odtWriterData) Document { data.doc.Clone() }) }
+
+    fn SetDoc(self, value Document) void { self.cell.Edit(fn(&data odtWriterData) void capture(value) { data.doc = value.Clone() }) }
+
+    fn Zip(self) ZipWriter { cells.Read(self.cell, fn(data odtWriterData) ZipWriter { data.zip.Clone() }) }
+
+    fn SetZip(self, value ZipWriter) void { self.cell.Edit(fn(&data odtWriterData) void capture(value) { data.zip = value.Clone() }) }
+
+    fn Manifest(self) cells.List<String> { cells.Read(self.cell, fn(data odtWriterData) cells.List<String> { data.manifest.Clone() }) }
+
+    fn SetManifest(self, value cells.List<String>) void { self.cell.Edit(fn(&data odtWriterData) void capture(value) { data.manifest = value.Clone() }) }
+
+    fn AutoStyles(self) cells.Writer { cells.Read(self.cell, fn(data odtWriterData) cells.Writer { data.autoStyles.Clone() }) }
+
+    fn SetAutoStyles(self, value cells.Writer) void { self.cell.Edit(fn(&data odtWriterData) void capture(value) { data.autoStyles = value.Clone() }) }
+
+    fn AutoKeys(self) cells.Map<String, String> { cells.Read(self.cell, fn(data odtWriterData) cells.Map<String, String> { data.autoKeys.Clone() }) }
+
+    fn SetAutoKeys(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data odtWriterData) void capture(value) { data.autoKeys = value.Clone() }) }
+
+    fn AutoN(self) i32 { cells.Read(self.cell, fn(data odtWriterData) i32 { data.autoN }) }
+
+    fn SetAutoN(self, value i32) void { self.cell.Edit(fn(&data odtWriterData) void capture(value) { data.autoN = value }) }
+
+    fn UsedLists(self) cells.Set<i32> { cells.Read(self.cell, fn(data odtWriterData) cells.Set<i32> { data.usedLists.Clone() }) }
+
+    fn SetUsedLists(self, value cells.Set<i32>) void { self.cell.Edit(fn(&data odtWriterData) void capture(value) { data.usedLists = value.Clone() }) }
+
+    fn StartedLists(self) cells.Set<i32> { cells.Read(self.cell, fn(data odtWriterData) cells.Set<i32> { data.startedLists.Clone() }) }
+
+    fn SetStartedLists(self, value cells.Set<i32>) void { self.cell.Edit(fn(&data odtWriterData) void capture(value) { data.startedLists = value.Clone() }) }
+
+    fn Fonts(self) cells.Set<String> { cells.Read(self.cell, fn(data odtWriterData) cells.Set<String> { data.fonts.Clone() }) }
+
+    fn SetFonts(self, value cells.Set<String>) void { self.cell.Edit(fn(&data odtWriterData) void capture(value) { data.fonts = value.Clone() }) }
+
+    fn PicN(self) i32 { cells.Read(self.cell, fn(data odtWriterData) i32 { data.picN }) }
+
+    fn SetPicN(self, value i32) void { self.cell.Edit(fn(&data odtWriterData) void capture(value) { data.picN = value }) }
+
+    fn ObjN(self) i32 { cells.Read(self.cell, fn(data odtWriterData) i32 { data.objN }) }
+
+    fn SetObjN(self, value i32) void { self.cell.Edit(fn(&data odtWriterData) void capture(value) { data.objN = value }) }
+
+    fn NoteN(self) i32 { cells.Read(self.cell, fn(data odtWriterData) i32 { data.noteN }) }
+
+    fn SetNoteN(self, value i32) void { self.cell.Edit(fn(&data odtWriterData) void capture(value) { data.noteN = value }) }
+
+    fn FrameN(self) i32 { cells.Read(self.cell, fn(data odtWriterData) i32 { data.frameN }) }
+
+    fn SetFrameN(self, value i32) void { self.cell.Edit(fn(&data odtWriterData) void capture(value) { data.frameN = value }) }
+
+    fn ChangeN(self) i32 { cells.Read(self.cell, fn(data odtWriterData) i32 { data.changeN }) }
+
+    fn SetChangeN(self, value i32) void { self.cell.Edit(fn(&data odtWriterData) void capture(value) { data.changeN = value }) }
+
+    fn Changes(self) cells.Writer { cells.Read(self.cell, fn(data odtWriterData) cells.Writer { data.changes.Clone() }) }
+
+    fn SetChanges(self, value cells.Writer) void { self.cell.Edit(fn(&data odtWriterData) void capture(value) { data.changes = value.Clone() }) }
+
+    fn SectionList(self) cells.List<Section> { cells.Read(self.cell, fn(data odtWriterData) cells.List<Section> { data.sectionList.Clone() }) }
+
+    fn SetSectionList(self, value cells.List<Section>) void { self.cell.Edit(fn(&data odtWriterData) void capture(value) { data.sectionList = value.Clone() }) }
+
+    fn Masters(self) cells.Map<Section, String> { cells.Read(self.cell, fn(data odtWriterData) cells.Map<Section, String> { data.masters.Clone() }) }
+
+    fn SetMasters(self, value cells.Map<Section, String>) void { self.cell.Edit(fn(&data odtWriterData) void capture(value) { data.masters = value.Clone() }) }
+
+    fn PendingMaster(self) bool { cells.Read(self.cell, fn(data odtWriterData) bool { data.pendingMaster }) }
+
+    fn SetPendingMaster(self, value bool) void { self.cell.Edit(fn(&data odtWriterData) void capture(value) { data.pendingMaster = value }) }
+
+    fn PendingSection(self) Section { cells.Read(self.cell, fn(data odtWriterData) Section { data.pendingSection.Clone() }) }
+
+    fn SetPendingSection(self, value Section) void { self.cell.Edit(fn(&data odtWriterData) void capture(value) { data.pendingSection = value.Clone() }) }
+
+    fn InHeader(self) bool { cells.Read(self.cell, fn(data odtWriterData) bool { data.inHeader }) }
+
+    fn SetInHeader(self, value bool) void { self.cell.Edit(fn(&data odtWriterData) void capture(value) { data.inHeader = value }) }
+
+    fn Template(self) bool { cells.Read(self.cell, fn(data odtWriterData) bool { data.template }) }
+
+    fn SetTemplate(self, value bool) void { self.cell.Edit(fn(&data odtWriterData) void capture(value) { data.template = value }) }
+
+    fn Font(self, f Option<String>) void {
+        if !f.IsNone() {
+            discard self.Fonts().Add(cells.OrEmpty(f))
+        }
+    }
+
+    fn TextProps(self, c CharProps) String {
+        const sb = cells.NewWriter()
+        if !c.Font().IsNone() {
+            self.Font(c.Font())
+            sb.Append(" style:font-name=\"" + XEsc(cells.OrEmpty(c.Font())) + "\"")
+        }
+        if c.Size() > 0.0 {
+            sb.Append(" fo:font-size=\"" + OdtWriterPt(c.Size()) + "\" style:font-size-asian=\"" + OdtWriterPt(c.Size()) + "\" style:font-size-complex=\"" + OdtWriterPt(c.Size()) + "\"")
+        }
+        if c.Bold() != Tri.Inherit {
+            sb.Append(" fo:font-weight=\"" + ("bold" if c.Bold().On() else "normal") + "\" style:font-weight-asian=\"" + ("bold" if c.Bold().On() else "normal") + "\"")
+        }
+        if c.Italic() != Tri.Inherit {
+            sb.Append(" fo:font-style=\"" + ("italic" if c.Italic().On() else "normal") + "\" style:font-style-asian=\"" + ("italic" if c.Italic().On() else "normal") + "\"")
+        }
+        if c.Underline() != Underline.Inherit {
+            const subject = c.Underline()
+            match subject {
+                None: {
+                    sb.Append(" style:text-underline-style=\"none\"")
+                }
+                Double: {
+                    sb.Append(" style:text-underline-style=\"solid\" style:text-underline-type=\"double\" style:text-underline-width=\"auto\" style:text-underline-color=\"font-color\"")
+                }
+                Dotted: {
+                    sb.Append(" style:text-underline-style=\"dotted\" style:text-underline-width=\"auto\" style:text-underline-color=\"font-color\"")
+                }
+                Dashed: {
+                    sb.Append(" style:text-underline-style=\"dash\" style:text-underline-width=\"auto\" style:text-underline-color=\"font-color\"")
+                }
+                Wavy: {
+                    sb.Append(" style:text-underline-style=\"wave\" style:text-underline-width=\"auto\" style:text-underline-color=\"font-color\"")
+                }
+                Thick: {
+                    sb.Append(" style:text-underline-style=\"solid\" style:text-underline-width=\"bold\" style:text-underline-color=\"font-color\"")
+                }
+                _: {
+                    sb.Append(" style:text-underline-style=\"solid\" style:text-underline-width=\"auto\" style:text-underline-color=\"font-color\"")
+                }
+            }
+        }
+        if c.Strike() != Tri.Inherit {
+            sb.Append(" style:text-line-through-style=\"solid\" style:text-line-through-type=\"single\"" if c.Strike().On() else " style:text-line-through-style=\"none\"")
+        }
+        if c.Dstrike().On() {
+            sb.Append(" style:text-line-through-style=\"solid\" style:text-line-through-type=\"double\"")
+        }
+        if !c.Color().IsNone() {
+            sb.Append(" fo:color=\"" + cells.OrEmpty(c.Color()) + "\"")
+        }
+        const bg = c.Highlight() if !c.Highlight().IsNone() && !cells.IsText(c.Highlight(), "none") else c.Shading()
+        if !bg.IsNone() {
+            sb.Append(" fo:background-color=\"" + cells.OrEmpty(bg) + "\"")
+        }
+        if c.Caps() == Caps.Small {
+            sb.Append(" fo:font-variant=\"small-caps\"")
+        } else {
+            if c.Caps() == Caps.All {
+                sb.Append(" fo:text-transform=\"uppercase\"")
+            } else {
+                if c.Caps() == Caps.None {
+                    sb.Append(" fo:font-variant=\"normal\" fo:text-transform=\"none\"")
+                }
+            }
+        }
+        if c.Valign() == VAlign.Super {
+            sb.Append(" style:text-position=\"super 58%\"")
+        } else {
+            if c.Valign() == VAlign.Sub {
+                sb.Append(" style:text-position=\"sub 58%\"")
+            } else {
+                if c.Valign() == VAlign.Baseline {
+                    sb.Append(" style:text-position=\"0% 100%\"")
+                }
+            }
+        }
+        if !numeric.IsNaN(c.Spacing()) {
+            sb.Append(" fo:letter-spacing=\"" + OdtWriterPt(c.Spacing()) + "\"")
+        }
+        if !c.Lang().IsNone() {
+            const lc = cells.Split(cells.OrEmpty(c.Lang()), "-", 0)
+            sb.Append(" fo:language=\"" + XEsc(lc.At(0)) + "\"")
+            if lc.Size() > 1 {
+                sb.Append(" fo:country=\"" + XEsc(lc.At(1)) + "\"")
+            }
+        }
+        if c.Hidden().On() {
+            sb.Append(" text:display=\"none\"")
+        }
+        if c.Outline().On() {
+            sb.Append(" style:text-outline=\"true\"")
+        }
+        if c.Shadow().On() {
+            sb.Append(" fo:text-shadow=\"1pt 1pt\"")
+        }
+        if sb.Len() == 0 return ""
+        return "<style:text-properties" + sb.Text() + "/>"
+    }
+
+    fn ParaProps(self, p ParaProps) String {
+        const sb = cells.NewWriter()
+        const subject = p.Align()
+        match subject {
+            Left: {
+                sb.Append(" fo:text-align=\"start\"")
+            }
+            Center: {
+                sb.Append(" fo:text-align=\"center\"")
+            }
+            Right: {
+                sb.Append(" fo:text-align=\"end\"")
+            }
+            Justify: {
+                sb.Append(" fo:text-align=\"justify\"")
+            }
+            _: {
+            }
+        }
+        if !numeric.IsNaN(p.IndLeft()) {
+            sb.Append(" fo:margin-left=\"" + OdtWriterPt(p.IndLeft()) + "\"")
+        }
+        if !numeric.IsNaN(p.IndRight()) {
+            sb.Append(" fo:margin-right=\"" + OdtWriterPt(p.IndRight()) + "\"")
+        }
+        if !numeric.IsNaN(p.IndFirst()) {
+            sb.Append(" fo:text-indent=\"" + OdtWriterPt(p.IndFirst()) + "\"")
+        }
+        if !numeric.IsNaN(p.SpaceBefore()) {
+            sb.Append(" fo:margin-top=\"" + OdtWriterPt(p.SpaceBefore()) + "\"")
+        }
+        if !numeric.IsNaN(p.SpaceAfter()) {
+            sb.Append(" fo:margin-bottom=\"" + OdtWriterPt(p.SpaceAfter()) + "\"")
+        }
+        if !numeric.IsNaN(p.Line()) {
+            if p.LineRule() == LineRule.Auto {
+                sb.Append(" fo:line-height=\"" + format.I32(values.IntOfF64(numeric.Round(p.Line() * 100.0))) + "%\"")
+            } else {
+                if p.LineRule() == LineRule.Exact {
+                    sb.Append(" fo:line-height=\"" + OdtWriterPt(p.Line()) + "\"")
+                } else {
+                    sb.Append(" style:line-height-at-least=\"" + OdtWriterPt(p.Line()) + "\"")
+                }
+            }
+        }
+        if p.KeepNext() != Tri.Inherit {
+            sb.Append(" fo:keep-with-next=\"" + ("always" if p.KeepNext().On() else "auto") + "\"")
+        }
+        if p.KeepLines() != Tri.Inherit {
+            sb.Append(" fo:keep-together=\"" + ("always" if p.KeepLines().On() else "auto") + "\"")
+        }
+        if p.PageBreakBefore().On() {
+            sb.Append(" fo:break-before=\"page\"")
+        }
+        if p.Widow() != Tri.Inherit {
+            sb.Append(" fo:widows=\"" + format.I32(2 if p.Widow().On() else 0) + "\" fo:orphans=\"" + format.I32(2 if p.Widow().On() else 0) + "\"")
+        }
+        if !p.Shading().IsNone() {
+            sb.Append(" fo:background-color=\"" + cells.OrEmpty(p.Shading()) + "\"")
+        }
+        if !p.BorderTop().IsNull() {
+            sb.Append(" fo:border-top=\"" + OdtWriterBorderStr(p.BorderTop()) + "\"")
+        }
+        if !p.BorderBottom().IsNull() {
+            sb.Append(" fo:border-bottom=\"" + OdtWriterBorderStr(p.BorderBottom()) + "\"")
+        }
+        if !p.BorderLeft().IsNull() {
+            sb.Append(" fo:border-left=\"" + OdtWriterBorderStr(p.BorderLeft()) + "\"")
+        }
+        if !p.BorderRight().IsNull() {
+            sb.Append(" fo:border-right=\"" + OdtWriterBorderStr(p.BorderRight()) + "\"")
+        }
+        if !p.BorderTop().IsNull() || !p.BorderBottom().IsNull() {
+            sb.Append(" fo:padding=\"1pt\"")
+        }
+        if p.Contextual().On() {
+            sb.Append(" style:contextual-spacing=\"true\"")
+        }
+        const inner = cells.NewWriter()
+        if !p.Tabs().IsNull() && p.Tabs().Size() > 0 {
+            inner.Append("<style:tab-stops>")
+            for t in p.Tabs().Items() {
+                const typeValue = "center" if t.Align() == TabAlign.Center else ("right" if t.Align() == TabAlign.Right else ("char" if t.Align() == TabAlign.Decimal else "left"))
+                inner.Append("<style:tab-stop style:position=\"" + OdtWriterPt(t.Pos()) + "\" style:type=\"" + typeValue + "\"")
+                if t.Align() == TabAlign.Decimal {
+                    inner.Append(" style:char=\".\"")
+                }
+                if t.Leader() == TabLeader.Dot {
+                    inner.Append(" style:leader-style=\"dotted\" style:leader-text=\".\"")
+                } else {
+                    if t.Leader() == TabLeader.Hyphen {
+                        inner.Append(" style:leader-style=\"dash\" style:leader-text=\"-\"")
+                    } else {
+                        if t.Leader() == TabLeader.Underscore {
+                            inner.Append(" style:leader-style=\"solid\" style:leader-text=\"_\"")
+                        }
+                    }
+                }
+                inner.Append("/>")
+            }
+            inner.Append("</style:tab-stops>")
+        }
+        if p.DropcapLines() > 0 {
+            inner.Append("<style:drop-cap style:lines=\"" + format.I32(p.DropcapLines()) + "\" style:length=\"1\" style:distance=\"2pt\"/>")
+        }
+        if sb.Len() == 0 && inner.Len() == 0 return ""
+        if inner.Len() == 0 return "<style:paragraph-properties" + sb.Text() + "/>"
+        return "<style:paragraph-properties" + sb.Text() + ">" + inner.Text() + "</style:paragraph-properties>"
+    }
+
+    fn AutoStyle(self, family String, prefix String, parent String, body String, extraAttrs String) String {
+        const key = family + "|" + parent + "|" + body + "|" + extraAttrs
+        if self.AutoKeys().Has(key) return cells.OrEmpty(self.AutoKeys().Get(key))
+        self.SetAutoN(self.AutoN() + 1)
+        const name = prefix + format.I32(self.AutoN())
+        self.AutoKeys().Set(strings.Copy(key), strings.Copy(name))
+        self.AutoStyles().Append("<style:style style:name=\"" + name + "\" style:family=\"" + family + "\"")
+        if parent != "" {
+            self.AutoStyles().Append(" style:parent-style-name=\"" + parent + "\"")
+        }
+        self.AutoStyles().Append(extraAttrs)
+        self.AutoStyles().Append(">")
+        self.AutoStyles().Append(body)
+        self.AutoStyles().Append("</style:style>")
+        return name
+    }
+
+    fn ParaStyleName(self, p Paragraph, master Option<String>) String {
+        const parent = OdtWriterOdfName(self.Doc(), p.Style())
+        const body = self.ParaProps(p.Props()) + self.TextProps(p.MarkProps())
+        const extra = " style:master-page-name=\"" + cells.OrEmpty(master) + "\"" if !master.IsNone() else ""
+        if body == "" && extra == "" return parent
+        return self.AutoStyle("paragraph", "P", parent, body, extra)
+    }
+
+    fn SpanStyle(self, c CharProps) String {
+        const cc = c.Copy()
+        cc.SetLink(.None)
+        const parent Option<String> = .Some(OdtWriterOdfName(self.Doc(), cells.OrEmpty(cc.Style()))) if !cc.Style().IsNone() else .None
+        cc.SetStyle(.None)
+        const body = self.TextProps(cc)
+        if body == "" && parent.IsNone() return ""
+        if body == "" return cells.OrEmpty(parent)
+        return self.AutoStyle("text", "T", cells.Or(parent, ""), body, "")
+    }
+
+    fn Write(self) Result<values.Octets, values.Fault> {
+        self.SetSectionList(self.Doc().Sections())
+        for i in range(0, self.SectionList().Size(), 1) {
+            self.Masters().Set(self.SectionList().At(i), "Standard" if i == 0 else "MP" + format.I32(i))
+        }
+        const mime = "application/vnd.oasis.opendocument.text-template" if self.Template() else "application/vnd.oasis.opendocument.text"
+        const done = self.Zip().AddText("mimetype", mime, false) else fault { return .Err(fault) }
+        discard done
+        self.SetPendingSection(self.SectionList().At(0))
+        const body = cells.NewWriter()
+        self.WriteBody(body)
+        const content = cells.NewWriter()
+        content.Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-content " + OdtWriterNs() + ">")
+        content.Append(self.FontDecls())
+        content.Append("<office:automatic-styles>")
+        content.Append(self.AutoStyles().Text())
+        for id in self.UsedLists().Keys().Items() {
+            content.Append(self.ListStyle(id))
+        }
+        content.Append("</office:automatic-styles><office:body><office:text>")
+        if self.Changes().Len() > 0 {
+            content.Append("<text:tracked-changes text:track-changes=\"" + ("true" if self.Doc().TrackChanges() else "false") + "\">" + self.Changes().Text() + "</text:tracked-changes>")
+        }
+        content.Append("<text:sequence-decls><text:sequence-decl text:display-outline-level=\"0\" text:name=\"Illustration\"/><text:sequence-decl text:display-outline-level=\"0\" text:name=\"Table\"/><text:sequence-decl text:display-outline-level=\"0\" text:name=\"Text\"/><text:sequence-decl text:display-outline-level=\"0\" text:name=\"Drawing\"/><text:sequence-decl text:display-outline-level=\"0\" text:name=\"Figure\"/><text:sequence-decl text:display-outline-level=\"0\" text:name=\"Equation\"/></text:sequence-decls>")
+        content.Append(body.Text())
+        content.Append("</office:text></office:body></office:document-content>")
+        const styles = self.StylesXml()
+        const done2 = self.Zip().AddText("content.xml", content.Text(), true) else fault { return .Err(fault) }
+        discard done2
+        const done3 = self.Zip().AddText("styles.xml", styles, true) else fault { return .Err(fault) }
+        discard done3
+        const done4 = self.Zip().AddText("meta.xml", self.MetaXml(), true) else fault { return .Err(fault) }
+        discard done4
+        const done5 = self.Zip().AddText("settings.xml", self.SettingsXml(), true) else fault { return .Err(fault) }
+        discard done5
+        const m = cells.NewWriter()
+        m.Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"1.3\">")
+        m.Append("<manifest:file-entry manifest:full-path=\"/\" manifest:version=\"1.3\" manifest:media-type=\"" + mime + "\"/>")
+        for e in cells.TextsOf(["content.xml", "styles.xml", "meta.xml", "settings.xml"]).Items() {
+            m.Append("<manifest:file-entry manifest:full-path=\"" + e + "\" manifest:media-type=\"text/xml\"/>")
+        }
+        for e2 in self.Manifest().Items() {
+            m.Append(e2)
+        }
+        m.Append("</manifest:manifest>")
+        const done6 = self.Zip().AddText("META-INF/manifest.xml", m.Text(), true) else fault { return .Err(fault) }
+        discard done6
+        return .Ok(self.Zip().Finish())
+    }
+
+    fn FontDecls(self) String {
+        const sb = cells.NewWriterWith("<office:font-face-decls>")
+        for f in self.Fonts().Keys().Items() {
+            sb.Append("<style:font-face style:name=\"" + XEsc(f) + "\" svg:font-family=\"'" + XEsc(f) + "'\"/>")
+        }
+        sb.Append("</office:font-face-decls>")
+        return sb.Text()
+    }
+
+    fn WriteBlocks(self, o cells.Writer, list BlockList, top bool) void {
+        var i = 0
+        while i < list.Size() {
+            const b = list.Get(i)
+            const p = b.AsParagraph()
+            if !p.IsNull() && p.Props().NumId() > 0 && !self.Doc().Numbering().Instance(p.Props().NumId()).IsNull() {
+                var j = i
+                while j < list.Size() && list.Get(j).IsParagraph() && list.Get(j).AsParagraph().Props().NumId() > 0 && !self.Doc().Numbering().Instance(list.Get(j).AsParagraph().Props().NumId()).IsNull() {
+                    if !list.Get(j).AsParagraph().Section().IsNull() && j > i break
+                    j += 1
+                    if !list.Get(j - 1).AsParagraph().Section().IsNull() break
+                }
+                self.WriteListRun(o, list, i, j, top)
+                i = j
+                continue
+            }
+            self.WriteBlock(o, b, top)
+            i += 1
+        }
+    }
+
+    fn WriteBlock(self, o cells.Writer, b Block, top bool) void {
+        if b.IsParagraph() {
+            self.WriteParagraph(o, b.AsParagraph(), top)
+        } else {
+            if b.IsTable() {
+                self.WriteTable(o, b.AsTable(), top)
+            } else {
+                if b.IsFieldBlock() {
+                    self.WriteFieldBlock(o, b.AsFieldBlock(), top)
+                }
+            }
+        }
+    }
+
+    fn WriteListRun(self, o cells.Writer, list BlockList, from i32, to i32, top bool) void {
+        var k = from
+        while k < to {
+            const p = list.Get(k).AsParagraph()
+            const num = p.Props().NumId()
+            var m = k
+            while m < to && list.Get(m).AsParagraph().Props().NumId() == num {
+                m += 1
+            }
+            discard self.UsedLists().Add(num)
+            const cont = self.StartedLists().Has(num)
+            discard self.StartedLists().Add(num)
+            self.WriteListLevel(o, list, k, m, 0, num, cont, top)
+            k = m
+        }
+    }
+
+    fn WriteListLevel(self, o cells.Writer, list BlockList, from i32, to i32, level i32, num i32, cont bool, top bool) void {
+        o.Append("<text:list")
+        if level == 0 {
+            o.Append(" text:style-name=\"L" + format.I32(num) + "\"")
+            if cont {
+                o.Append(" text:continue-numbering=\"true\"")
+            }
+        }
+        o.Append(">")
+        var k = from
+        while k < to {
+            const p = list.Get(k).AsParagraph()
+            const lvl = numeric.MaxInt(0, p.Props().NumLevel())
+            o.Append("<text:list-item>")
+            if lvl <= level {
+                self.WriteParagraph(o, p, top)
+                k += 1
+            }
+            var m = k
+            while m < to && numeric.MaxInt(0, list.Get(m).AsParagraph().Props().NumLevel()) > level {
+                m += 1
+            }
+            if m > k {
+                self.WriteListLevel(o, list, k, m, level + 1, num, false, top)
+                k = m
+            }
+            o.Append("</text:list-item>")
+        }
+        o.Append("</text:list>")
+    }
+
+    fn ListStyle(self, numId i32) String {
+        const inst = self.Doc().Numbering().Instance(numId)
+        const d = self.Doc().Numbering().Def(inst.DefId()) if !inst.IsNull() else NoListDef()
+        const sb = cells.NewWriterWith("<text:list-style style:name=\"L" + format.I32(numId) + "\">")
+        if d.IsNull() {
+            sb.Append("</text:list-style>")
+            return sb.Text()
+        }
+        for i in range(0, 9, 1) {
+            const l = d.Levels().At(i)
+            const props = "<style:list-level-properties text:list-level-position-and-space-mode=\"label-alignment\"><style:list-level-label-alignment text:label-followed-by=\"listtab\" text:list-tab-stop-position=\"" + OdtWriterPt(l.IndLeft()) + "\" fo:text-indent=\"" + OdtWriterPt(-l.Hanging()) + "\" fo:margin-left=\"" + OdtWriterPt(l.IndLeft()) + "\"/></style:list-level-properties>"
+            if l.Format() == NumFormat.Bullet {
+                const ch = l.Text() if l.Text() != "" else "•"
+                sb.Append("<text:list-level-style-bullet text:level=\"" + format.I32(i + 1) + "\" text:bullet-char=\"" + XEsc(Usub(ch, 0, 1)) + "\">" + props + "</text:list-level-style-bullet>")
+            } else {
+                var fmt = "1"
+                const subject = l.Format()
+                match subject {
+                    LowerLetter: {
+                        fmt = "a"
+                    }
+                    UpperLetter: {
+                        fmt = "A"
+                    }
+                    LowerRoman: {
+                        fmt = "i"
+                    }
+                    UpperRoman: {
+                        fmt = "I"
+                    }
+                    None: {
+                        fmt = ""
+                    }
+                    _: {
+                    }
+                }
+                const t = l.Text()
+                const first = cells.IndexOfChar(t, 37, 0)
+                const last = values.LastIndexOfChar(t, 37, 0)
+                const prefix = cells.Substring(t, 0, first) if first > 0 else ""
+                const suffix = cells.Substring(t, last + 2, -1) if last >= 0 && last + 2 <= cells.Length(t) else ""
+                var display = 0
+                for k in range(0, cells.Length(t), 1) {
+                    if cells.ByteAt(t, k) == 37 {
+                        display += 1
+                    }
+                }
+                var start = l.Start()
+                if inst.StartOverride().Has(i) {
+                    start = values.ValueOr<i32>(inst.StartOverride().Get(i), 0)
+                }
+                sb.Append("<text:list-level-style-number text:level=\"" + format.I32(i + 1) + "\" style:num-prefix=\"" + XEsc(prefix) + "\" style:num-suffix=\"" + XEsc(suffix) + "\" style:num-format=\"" + fmt + "\" text:start-value=\"" + format.I32(start) + "\"" + (" text:display-levels=\"" + format.I32(display) + "\"" if display > 1 else "") + ">" + props + "</text:list-level-style-number>")
+            }
+        }
+        sb.Append("</text:list-style>")
+        return sb.Text()
+    }
+
+    fn WriteParagraph(self, o cells.Writer, p Paragraph, top bool) void {
+        var master Option<String> = .None
+        if top && self.PendingMaster() && !self.InHeader() {
+            master = self.Masters().Get(self.PendingSection())
+            self.SetPendingMaster(false)
+        }
+        var tag = "text:p"
+        const lvl = self.Doc().Styles().OutlineLevel(p)
+        if lvl >= 0 && strings.StartsWith(p.Style(), "Heading") {
+            tag = "text:h"
+        }
+        const chunks = cells.Handles<cells.List<Inline>>()
+        chunks.Add(cells.Handles<Inline>())
+        for it in p.Inlines().Items() {
+            const br = it.AsBreak()
+            if !br.IsNull() && br.Kind() == BreakKind.Page && it.Rev().IsNull() {
+                chunks.Add(cells.Handles<Inline>())
+                continue
+            }
+            chunks.At(chunks.Size() - 1).Add(it.Clone())
+        }
+        for c in range(0, chunks.Size(), 1) {
+            var sname Option<String> = .None
+            if c == 0 {
+                sname = .Some(self.ParaStyleName(p, master))
+            } else {
+                const q = p.Shell()
+                q.Props().SetPageBreakBefore(Tri.On)
+                sname = .Some(self.ParaStyleName(q, .None))
+            }
+            o.Append("<" + tag + " text:style-name=\"" + cells.OrEmpty(sname) + "\"")
+            if tag == "text:h" {
+                o.Append(" text:outline-level=\"" + format.I32(lvl + 1) + "\"")
+            }
+            o.Append(">")
+            self.WriteInlines(o, chunks.At(c))
+            o.Append("</" + tag + ">")
+        }
+    }
+
+    fn WriteBody(self, o cells.Writer) void {
+        const group = NewBlockList(NoOwner())
+        var k = 0
+        const items = cells.Handles<Block>()
+        for b in self.Doc().Body().Items().Items() {
+            items.Add(b.Clone())
+        }
+        const current = cells.Handles<Block>()
+        var i = 0
+        while i <= items.Size() {
+            const end = i == items.Size()
+            if !end {
+                current.Add(items.At(i))
+            }
+            const p = NoParagraph() if end else items.At(i).AsParagraph()
+            if !end && (p.IsNull() || p.Section().IsNull()) {
+                i += 1
+                continue
+            }
+            if current.Size() == 0 break
+            const sec = self.SectionList().At(numeric.MinInt(k, self.SectionList().Size() - 1))
+            const continuous = k > 0 && sec.Start() == SectionStart.Continuous && OdtWriterSamePage(self.SectionList().At(k - 1), sec)
+            self.SetPendingSection(sec.Clone())
+            self.SetPendingMaster(!continuous)
+            const wrap = continuous && sec.Columns() > 1
+            if wrap {
+                self.SetFrameN(self.FrameN() + 1)
+                const cs = cells.NewWriterWith("<style:section-properties text:dont-balance-text-columns=\"false\"><style:columns fo:column-count=\"" + format.I32(sec.Columns()) + "\" fo:column-gap=\"" + OdtWriterPt(sec.ColumnSpace()) + "\">")
+                if sec.ColumnSep() {
+                    cs.Append("<style:column-sep style:width=\"0.5pt\" style:color=\"#000000\" style:height=\"100%\"/>")
+                }
+                cs.Append("</style:columns></style:section-properties>")
+                const sname = self.AutoStyle("section", "Sect", "", cs.Text(), "")
+                o.Append("<text:section text:style-name=\"" + sname + "\" text:name=\"Section" + format.I32(self.FrameN()) + "\">")
+            }
+            group.Items().Clear()
+            for b2 in current.Items() {
+                group.Items().Add(b2.Clone())
+            }
+            self.WriteBlocks(o, group, true)
+            if wrap {
+                o.Append("</text:section>")
+            }
+            current.Clear()
+            k += 1
+            i += 1
+        }
+        group.Items().Clear()
+    }
+
+    fn WriteInlines(self, o cells.Writer, inlines cells.List<Inline>) void {
+        var i = 0
+        while i < inlines.Size() {
+            const link = inlines.At(i).Props().Link()
+            var j = i
+            while j < inlines.Size() && cells.SameOption(inlines.At(j).Props().Link(), link) {
+                j += 1
+            }
+            if !link.IsNone() && !cells.IsText(link, "") {
+                o.Append("<text:a xlink:type=\"simple\" xlink:href=\"" + XEsc(cells.OrEmpty(link)) + "\">")
+            }
+            var k = i
+            while k < j {
+                const it = inlines.At(k)
+                if !it.Rev().IsNull() && it.Rev().Kind() == RevKind.Delete {
+                    var m = k
+                    while m < j && !inlines.At(m).Rev().IsNull() && inlines.At(m).Rev().Kind() == RevKind.Delete {
+                        m += 1
+                    }
+                    self.WriteDeletion(o, inlines, k, m)
+                    k = m - 1
+                    k += 1
+                    continue
+                }
+                if !it.Rev().IsNull() && it.Rev().Kind() == RevKind.Insert {
+                    var m = k
+                    while m < j && !inlines.At(m).Rev().IsNull() && inlines.At(m).Rev().Kind() == RevKind.Insert {
+                        m += 1
+                    }
+                    const id = self.AddChange("insertion", it.Rev(), "")
+                    o.Append("<text:change-start text:change-id=\"" + id + "\"/>")
+                    for q in range(k, m, 1) {
+                        self.WriteInline(o, inlines.At(q))
+                    }
+                    o.Append("<text:change-end text:change-id=\"" + id + "\"/>")
+                    k = m - 1
+                    k += 1
+                    continue
+                }
+                if !it.FmtRev().IsNull() && it.Rev().IsNull() {
+                    const fid = self.AddChange("format-change", it.FmtRev(), "")
+                    o.Append("<text:change-start text:change-id=\"" + fid + "\"/>")
+                    self.WriteInline(o, it)
+                    o.Append("<text:change-end text:change-id=\"" + fid + "\"/>")
+                    k += 1
+                    continue
+                }
+                self.WriteInline(o, it)
+                k += 1
+            }
+            if !link.IsNone() && !cells.IsText(link, "") {
+                o.Append("</text:a>")
+            }
+            i = j
+        }
+    }
+
+    fn AddChange(self, kind String, r Revision, content String) String {
+        self.SetChangeN(self.ChangeN() + 1)
+        const id = "ct" + format.I32(self.ChangeN())
+        self.Changes().Append("<text:changed-region xml:id=\"" + id + "\" text:id=\"" + id + "\"><text:" + kind + "><office:change-info><dc:creator>" + XEsc(r.Author()) + "</dc:creator><dc:date>" + XEsc(values.Replaced(r.Date(), "Z", "")) + "</dc:date></office:change-info>" + content + "</text:" + kind + "></text:changed-region>")
+        return id
+    }
+
+    fn WriteDeletion(self, o cells.Writer, inlines cells.List<Inline>, from i32, to i32) void {
+        const sb = cells.NewWriterWith("<text:p>")
+        for q in range(from, to, 1) {
+            const copy = inlines.At(q).Copy()
+            copy.SetRev(NoRevision())
+            self.WriteInline(sb, copy)
+        }
+        sb.Append("</text:p>")
+        const id = self.AddChange("deletion", inlines.At(from).Rev(), sb.Text())
+        o.Append("<text:change text:change-id=\"" + id + "\"/>")
+    }
+
+    fn WriteText(self, o cells.Writer, text String) void {
+        var spaces = 0
+        var c u32 = 0
+        var i = 0
+        var atStart = true
+        while cells.NextChar(text, &i, &c) {
+            if c == 32 {
+                spaces += 1
+                continue
+            }
+            self.FlushSpaces(o, &spaces, atStart)
+            atStart = false
+            if c == 9 {
+                o.Append("<text:tab/>")
+            }
+            if c == 10 {
+                o.Append("<text:line-break/>")
+            }
+            if c == 38 {
+                o.Append("&amp;")
+            }
+            if c == 60 {
+                o.Append("&lt;")
+            }
+            if c == 62 {
+                o.Append("&gt;")
+            }
+            if c != 9 && c != 10 && c != 38 && c != 60 && c != 62 {
+                while true {
+                    if c < 0x20 break
+                    o.AppendChar(c)
+                    break
+                }
+            }
+        }
+        if spaces > 0 {
+            if spaces == 1 && !atStart {
+                o.Append(" ")
+            } else {
+                o.Append("<text:s text:c=\"" + format.I32(spaces) + "\"/>")
+            }
+        }
+    }
+
+    fn FlushSpaces(self, o cells.Writer, &spaces i32, atStart bool) void {
+        if spaces == 0 return
+        if atStart {
+            o.Append("<text:s text:c=\"" + format.I32(spaces) + "\"/>")
+        } else {
+            o.Append(" ")
+            if spaces > 1 {
+                o.Append("<text:s text:c=\"" + format.I32(spaces - 1) + "\"/>")
+            }
+        }
+        spaces = 0
+    }
+
+    fn SpanOpen(self, o cells.Writer, c CharProps, &opened bool) void {
+        const st = self.SpanStyle(c)
+        opened = st != ""
+        if opened {
+            o.Append("<text:span text:style-name=\"" + st + "\">")
+        }
+    }
+
+    fn WriteInline(self, o cells.Writer, it Inline) void {
+        var opened = false
+        if it.IsTextRun() {
+            self.SpanOpen(o, it.Props(), &opened)
+            self.WriteText(o, it.AsTextRun().Text())
+            if opened {
+                o.Append("</text:span>")
+            }
+        } else {
+            if it.IsTab() {
+                o.Append("<text:tab/>")
+            } else {
+                if it.IsBreak() {
+                    const b = it.AsBreak()
+                    if b.Kind() == BreakKind.Line {
+                        o.Append("<text:line-break/>")
+                    } else {
+                        o.Append("<text:soft-page-break/>")
+                    }
+                } else {
+                    if it.IsFieldRun() {
+                        self.SpanOpen(o, it.Props(), &opened)
+                        self.WriteField(o, it.AsFieldRun())
+                        if opened {
+                            o.Append("</text:span>")
+                        }
+                    } else {
+                        if it.IsNoteRef() {
+                            self.WriteNote(o, it.AsNoteRef())
+                        } else {
+                            if it.IsMark() {
+                                const m = it.AsMark()
+                                const subject = m.Kind()
+                                match subject {
+                                    BookmarkStart: {
+                                        o.Append("<text:bookmark-start text:name=\"" + XEsc(m.Name()) + "\"/>")
+                                    }
+                                    BookmarkEnd: {
+                                        o.Append("<text:bookmark-end text:name=\"" + XEsc(m.Name()) + "\"/>")
+                                    }
+                                    CommentStart: {
+                                        self.WriteAnnotation(o, m.Name())
+                                    }
+                                    CommentEnd: {
+                                        o.Append("<office:annotation-end office:name=\"c" + XEsc(m.Name()) + "\"/>")
+                                    }
+                                    IndexEntry: {
+                                        o.Append("<text:alphabetical-index-mark text:string-value=\"" + XEsc(m.Name()) + "\"/>")
+                                    }
+                                }
+                            } else {
+                                if it.IsImageRun() {
+                                    self.WriteImage(o, it.AsImageRun())
+                                } else {
+                                    if it.IsShapeRun() {
+                                        self.WriteShape(o, it.AsShapeRun())
+                                    } else {
+                                        if it.IsEquationRun() {
+                                            self.WriteEquation(o, it.AsEquationRun())
+                                        } else {
+                                            if it.IsFormField() {
+                                                const f = it.AsFormField()
+                                                self.SpanOpen(o, it.Props(), &opened)
+                                                self.WriteText(o, f.DisplayText())
+                                                if opened {
+                                                    o.Append("</text:span>")
+                                                }
+                                            } else {
+                                                if it.IsChartRun() {
+                                                    self.WriteChart(o, it.AsChartRun())
+                                                } else {
+                                                    if it.IsOpaqueRun() && it.AsOpaqueRun().Format() == "odt-object" {
+                                                        self.WriteObject(o, it.AsOpaqueRun())
+                                                    } else {
+                                                        if it.IsOpaqueRun() {
+                                                            const op = it.AsOpaqueRun()
+                                                            if !op.Preview().IsNull() {
+                                                                const img = NewImageRun(op.Preview(), ImageRunSniff(op.Preview()))
+                                                                img.base.SetWidth(op.Width())
+                                                                img.base.SetHeight(op.Height())
+                                                                img.base.SetAlt(op.Description())
+                                                                self.WriteImage(o, img)
+                                                            } else {
+                                                                const box = NewShapeRun(ShapeKind.TextBox)
+                                                                box.base.SetWidth(op.Width())
+                                                                box.base.SetHeight(op.Height())
+                                                                box.Text().Add(NewParagraphWithText(op.Description(), "Normal", NoCharProps()).base)
+                                                                self.WriteShape(o, box)
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn WriteObject(self, o cells.Writer, op OpaqueRun) void {
+        self.SetObjN(self.ObjN() + 1)
+        const dir = "Object " + format.I32(self.ObjN())
+        const table = op.Parts()
+        for key in table.Keys().Items() {
+            const entry = table.At(key)
+            var failure Option<values.Fault> = .None
+            while true {
+                const done = self.Zip().Add(dir + "/" + key, entry, true) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                discard done
+                break
+            }
+            if strings.EndsWith(key, ".xml") {
+                self.Manifest().Add("<manifest:file-entry manifest:full-path=\"" + dir + "/" + XEsc(key) + "\" manifest:media-type=\"text/xml\"/>")
+            }
+        }
+        self.Manifest().Add("<manifest:file-entry manifest:full-path=\"" + dir + "/\" manifest:media-type=\"" + XEsc(cells.Or(op.Rels().Get("mediatype"), "application/vnd.oasis.opendocument.chart")) + "\"/>")
+        const style = self.AutoStyle("graphic", "fr", "", "<style:graphic-properties style:vertical-pos=\"top\" style:vertical-rel=\"baseline\"/>", "")
+        o.Append("<draw:frame draw:style-name=\"" + style + "\" text:anchor-type=\"as-char\" svg:width=\"" + OdtWriterPt(op.Width()) + "\" svg:height=\"" + OdtWriterPt(op.Height()) + "\"><draw:object xlink:href=\"./" + dir + "\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>")
+        if !op.Preview().IsNull() {
+            const rp = "ObjectReplacements/" + dir
+            var failure Option<values.Fault> = .None
+            while true {
+                const done = self.Zip().Add(rp, op.Preview(), false) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                discard done
+                break
+            }
+            self.Manifest().Add("<manifest:file-entry manifest:full-path=\"" + rp + "\" manifest:media-type=\"image/png\"/>")
+            o.Append("<draw:image xlink:href=\"./" + rp + "\"/>")
+        }
+        o.Append("</draw:frame>")
+    }
+
+    fn WriteChart(self, o cells.Writer, ch ChartRun) void {
+        if !ch.Edited() && !ch.Original().IsNull() && ch.Original().Format() == "odt-object" {
+            self.WriteObject(o, ch.Original())
+            return
+        }
+        if ch.OdfContent() != "" {
+            const op = NewOpaqueRun("odt-object", "", i18n.TrIn("singularity-write", "Chart"))
+            op.Parts().Set("content.xml", values.OctetsOfText(ch.OdfContent()))
+            if ch.OdfStyles() != "" {
+                op.Parts().Set("styles.xml", values.OctetsOfText(ch.OdfStyles()))
+            }
+            op.Rels().Set("mediatype", "application/vnd.oasis.opendocument.chart")
+            op.SetWidth(ch.base.Width())
+            op.SetHeight(ch.base.Height())
+            op.SetPreview(ch.Preview())
+            self.WriteObject(o, op)
+            return
+        }
+        if !ch.Preview().IsNull() {
+            const img = NewImageRun(ch.Preview(), "image/png")
+            img.base.SetWidth(ch.base.Width())
+            img.base.SetHeight(ch.base.Height())
+            img.base.SetAlt(ch.base.Alt())
+            img.base.SetTitle(ch.base.Title())
+            self.WriteImage(o, img)
+        }
+    }
+
+    fn WriteField(self, o cells.Writer, f FieldRun) void {
+        const t = f.Args()
+        const kind = f.Kind()
+        const res = XEsc(f.Result())
+        if kind == "PAGE" {
+            o.Append("<text:page-number text:select-page=\"current\">" + res + "</text:page-number>")
+        }
+        if kind == "NUMPAGES" {
+            o.Append("<text:page-count>" + res + "</text:page-count>")
+        }
+        if kind == "DATE" {
+            o.Append("<text:date>" + res + "</text:date>")
+        }
+        if kind == "TIME" {
+            o.Append("<text:time>" + res + "</text:time>")
+        }
+        if kind == "TITLE" {
+            o.Append("<text:title>" + res + "</text:title>")
+        }
+        if kind == "SUBJECT" {
+            o.Append("<text:subject>" + res + "</text:subject>")
+        }
+        if kind == "AUTHOR" {
+            o.Append("<text:initial-creator>" + res + "</text:initial-creator>")
+        }
+        if kind == "FILENAME" {
+            o.Append("<text:file-name text:display=\"" + ("full" if FieldsHasSwitch(t, "\\p") else "name-and-extension") + "\">" + res + "</text:file-name>")
+        }
+        if kind == "NUMWORDS" {
+            o.Append("<text:word-count>" + res + "</text:word-count>")
+        }
+        if kind == "NUMCHARS" {
+            o.Append("<text:character-count>" + res + "</text:character-count>")
+        }
+        if kind == "SEQ" {
+            const name = t.At(1) if t.Size() > 1 else "Figure"
+            o.Append("<text:sequence text:name=\"" + XEsc(name) + "\" text:formula=\"ooow:" + XEsc(name) + "+1\" style:num-format=\"1\">" + res + "</text:sequence>")
+        }
+        if kind == "REF" {
+            o.Append("<text:bookmark-ref text:reference-format=\"text\" text:ref-name=\"" + XEsc(t.At(1) if t.Size() > 1 else "") + "\">" + res + "</text:bookmark-ref>")
+        }
+        if kind == "PAGEREF" {
+            o.Append("<text:bookmark-ref text:reference-format=\"page\" text:ref-name=\"" + XEsc(t.At(1) if t.Size() > 1 else "") + "\">" + res + "</text:bookmark-ref>")
+        }
+        if kind == "NOTEREF" {
+            o.Append("<text:note-ref text:note-class=\"footnote\" text:reference-format=\"text\" text:ref-name=\"" + XEsc(t.At(1) if t.Size() > 1 else "") + "\">" + res + "</text:note-ref>")
+        }
+        if kind == "CITATION" {
+            const tag = t.At(1) if t.Size() > 1 else ""
+            const s = self.Doc().FindSource(tag)
+            o.Append("<text:bibliography-mark text:identifier=\"" + XEsc(tag) + "\" text:bibliography-type=\"" + ("article" if !s.IsNull() && s.Journal() != "" else ("www" if !s.IsNull() && s.Url() != "" && s.Publisher() == "" else "book")) + "\"")
+            if !s.IsNull() {
+                if s.Authors().Size() > 0 {
+                    o.Append(" text:author=\"" + XEsc(cells.Join("; ", s.Authors())) + "\"")
+                }
+                const kv = values.GridOf<String>(cells.TextsOf(["title", s.Title(), "year", s.Year(), "publisher", s.Publisher(), "address", s.City(), "journal", s.Journal(), "volume", s.Volume(), "number", s.Issue(), "pages", s.Pages(), "url", s.Url(), "edition", s.Edition()]), 2)
+                var i = 0
+                while i < kv.Rows() {
+                    if kv.At(i, 1) != "" {
+                        o.Append(" text:" + kv.At(i, 0) + "=\"" + XEsc(kv.At(i, 1)) + "\"")
+                    }
+                    i += 1
+                }
+            }
+            o.Append(">" + res + "</text:bibliography-mark>")
+        }
+        if kind == "MERGEFIELD" {
+            o.Append("<text:database-display text:table-name=\"\" text:table-type=\"table\" text:column-name=\"" + XEsc(t.At(1) if t.Size() > 1 else "") + "\">" + res + "</text:database-display>")
+        }
+        if kind == "DOCVARIABLE" {
+            o.Append("<text:user-field-get text:name=\"" + XEsc(t.At(1) if t.Size() > 1 else "") + "\">" + res + "</text:user-field-get>")
+        }
+        if kind == "DOCPROPERTY" {
+            o.Append("<text:user-defined text:name=\"" + XEsc(t.At(1) if t.Size() > 1 else "") + "\">" + res + "</text:user-defined>")
+        }
+        if kind == "=" {
+            o.Append("<text:expression text:formula=\"ooow:" + XEsc(cells.Strip(cells.Substring(cells.Strip(f.Code()), 1, -1))) + "\">" + res + "</text:expression>")
+        }
+        if kind != "PAGE" && kind != "NUMPAGES" && kind != "DATE" && kind != "TIME" && kind != "TITLE" && kind != "SUBJECT" && kind != "AUTHOR" && kind != "FILENAME" && kind != "NUMWORDS" && kind != "NUMCHARS" && kind != "SEQ" && kind != "REF" && kind != "PAGEREF" && kind != "NOTEREF" && kind != "CITATION" && kind != "MERGEFIELD" && kind != "DOCVARIABLE" && kind != "DOCPROPERTY" && kind != "=" {
+            self.WriteText(o, f.Result())
+        }
+    }
+
+    fn WriteNote(self, o cells.Writer, r NoteRef) void {
+        self.SetNoteN(self.NoteN() + 1)
+        const foot = r.Note().Kind() == NoteKind.Footnote
+        o.Append("<text:note text:id=\"ftn" + format.I32(self.NoteN()) + "\" text:note-class=\"" + ("footnote" if foot else "endnote") + "\"><text:note-citation" + (" text:label=\"" + XEsc(cells.OrEmpty(r.Note().CustomMark())) + "\"" if !r.Note().CustomMark().IsNone() && !cells.IsText(r.Note().CustomMark(), "") else "") + ">" + format.I32(self.NoteN()) + "</text:note-citation><text:note-body>")
+        const saved = self.InHeader()
+        self.SetInHeader(true)
+        self.WriteBlocks(o, r.Note().Blocks(), false)
+        self.SetInHeader(saved)
+        if r.Note().Blocks().Size() == 0 {
+            o.Append("<text:p text:style-name=\"Footnote\"/>")
+        }
+        o.Append("</text:note-body></text:note>")
+    }
+
+    fn WriteAnnotation(self, o cells.Writer, id String) void {
+        const c = self.Doc().FindComment(id)
+        if c.IsNull() return
+        o.Append("<office:annotation office:name=\"c" + XEsc(id) + "\"")
+        if c.Done() {
+            o.Append(" loext:resolved=\"true\"")
+        }
+        if !c.ParentId().IsNone() {
+            o.Append(" loext:parent-name=\"c" + XEsc(cells.OrEmpty(c.ParentId())) + "\"")
+        }
+        o.Append("><dc:creator>" + XEsc(c.Author()) + "</dc:creator><dc:date>" + XEsc(values.Replaced(c.Date(), "Z", "")) + "</dc:date><meta:creator-initials>" + XEsc(c.Initials()) + "</meta:creator-initials>")
+        const saved = self.InHeader()
+        self.SetInHeader(true)
+        for b in c.Blocks().Items().Items() {
+            const p = b.AsParagraph()
+            if p.IsNull() continue
+            o.Append("<text:p>")
+            self.WriteInlines(o, p.Inlines())
+            o.Append("</text:p>")
+        }
+        self.SetInHeader(saved)
+        o.Append("</office:annotation>")
+        for reply in self.Doc().Comments().Items() {
+            if !cells.IsText(reply.ParentId(), id) continue
+            var ranged = false
+            for p in self.Doc().Paragraphs(true).Items() {
+                for i in p.Inlines().Items() {
+                    if i.IsMark() && i.AsMark().Kind() == MarkKind.CommentStart && i.AsMark().Name() == reply.IdValue() {
+                        ranged = true
+                    }
+                }
+            }
+            if !ranged {
+                self.WriteAnnotation(o, reply.IdValue())
+                o.Append("<office:annotation-end office:name=\"c" + XEsc(reply.IdValue()) + "\"/>")
+            }
+        }
+    }
+
+    fn FrameStyle(self, f FloatingInline) String {
+        const sb = cells.NewWriterWith("<style:graphic-properties")
+        if f.Floating() {
+            var wrap = "parallel"
+            const subject = f.Wrap()
+            if subject == Wrap.TopBottom {
+                wrap = "none"
+            }
+            if subject == Wrap.Behind || subject == Wrap.Front {
+                wrap = "run-through"
+            }
+            sb.Append(" style:wrap=\"" + wrap + "\" style:number-wrapped-paragraphs=\"no-limit\"")
+            if f.Wrap() == Wrap.Behind {
+                sb.Append(" style:run-through=\"background\"")
+            } else {
+                if f.Wrap() == Wrap.Front {
+                    sb.Append(" style:run-through=\"foreground\"")
+                }
+            }
+            if f.Wrap() == Wrap.Tight {
+                sb.Append(" style:wrap-contour=\"true\" style:wrap-contour-mode=\"outside\"")
+            }
+            const hp = "center" if f.Halign() == HAlignObj.Center else ("right" if f.Halign() == HAlignObj.Right else ("left" if f.Halign() == HAlignObj.Left else "from-left"))
+            sb.Append(" style:horizontal-pos=\"" + hp + "\" style:horizontal-rel=\"" + ("page" if f.Hrel() == HRel.Page else ("char" if f.Hrel() == HRel.Character else "paragraph")) + "\"")
+            sb.Append(" style:vertical-pos=\"from-top\" style:vertical-rel=\"" + ("page" if f.Vrel() == VRel.Page else ("line" if f.Vrel() == VRel.Line else "paragraph")) + "\"")
+            sb.Append(" fo:margin-left=\"" + OdtWriterPt(f.Dist()) + "\" fo:margin-right=\"" + OdtWriterPt(f.Dist()) + "\" fo:margin-top=\"" + OdtWriterPt(f.Dist()) + "\" fo:margin-bottom=\"" + OdtWriterPt(f.Dist()) + "\"")
+        } else {
+            sb.Append(" style:vertical-pos=\"top\" style:vertical-rel=\"baseline\"")
+        }
+        const sh = f.base.AsShapeRun()
+        if !sh.IsNull() {
+            if !sh.Fill().IsNone() {
+                sb.Append(" draw:fill=\"solid\" draw:fill-color=\"" + cells.OrEmpty(sh.Fill()) + "\"")
+            } else {
+                sb.Append(" draw:fill=\"none\"")
+            }
+            if !sh.Stroke().IsNone() {
+                sb.Append(" draw:stroke=\"solid\" svg:stroke-color=\"" + cells.OrEmpty(sh.Stroke()) + "\" svg:stroke-width=\"" + OdtWriterPt(sh.StrokeWidth()) + "\"")
+            } else {
+                sb.Append(" draw:stroke=\"none\"")
+            }
+            if sh.Kind() == ShapeKind.TextBox {
+                sb.Append(" fo:border=\"" + (OdtWriterPt(sh.StrokeWidth()) + " solid " + cells.OrEmpty(sh.Stroke()) if !sh.Stroke().IsNone() else "none") + "\" fo:padding=\"4pt\"")
+            }
+        }
+        sb.Append("/>")
+        return self.AutoStyle("graphic", "fr", "", sb.Text(), "")
+    }
+
+    fn FrameAttrs(self, f FloatingInline) String {
+        self.SetFrameN(self.FrameN() + 1)
+        const name = f.Name() if f.Name() != "" else "Object" + format.I32(self.FrameN())
+        const sb = cells.NewWriterWith(" draw:style-name=\"" + self.FrameStyle(f) + "\" draw:name=\"" + XEsc(name) + "\"")
+        if f.Floating() {
+            sb.Append(" text:anchor-type=\"" + ("paragraph" if f.Hrel() == HRel.Page && f.Vrel() == VRel.Page else ("char" if f.Hrel() == HRel.Character else "paragraph")) + "\"")
+            if f.Halign() == HAlignObj.None {
+                sb.Append(" svg:x=\"" + OdtWriterPt(f.Hoff()) + "\"")
+            }
+            sb.Append(" svg:y=\"" + OdtWriterPt(f.Voff()) + "\"")
+        } else {
+            sb.Append(" text:anchor-type=\"as-char\"")
+        }
+        sb.Append(" svg:width=\"" + OdtWriterPt(f.Width()) + "\" svg:height=\"" + OdtWriterPt(f.Height()) + "\" draw:z-index=\"" + format.I32(self.FrameN()) + "\"")
+        return sb.Text()
+    }
+
+    fn MetaChildren(self, f FloatingInline) String {
+        const sb = cells.NewWriter()
+        if f.Title() != "" {
+            sb.Append("<svg:title>" + XEsc(f.Title()) + "</svg:title>")
+        }
+        if f.Alt() != "" {
+            sb.Append("<svg:desc>" + XEsc(f.Alt()) + "</svg:desc>")
+        }
+        return sb.Text()
+    }
+
+    fn AddPicture(self, data values.Octets, ext String, mime String) String {
+        self.SetPicN(self.PicN() + 1)
+        const path = "Pictures/image" + format.I32(self.PicN()) + "." + ext
+        var failure Option<values.Fault> = .None
+        while true {
+            const done = self.Zip().Add(path, data, false) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            break
+        }
+        self.Manifest().Add("<manifest:file-entry manifest:full-path=\"" + path + "\" manifest:media-type=\"" + mime + "\"/>")
+        return path
+    }
+
+    fn WriteImage(self, o cells.Writer, img ImageRun) void {
+        const path = self.AddPicture(img.Data(), img.Extension(), img.Mime())
+        o.Append("<draw:frame" + self.FrameAttrs(img.base) + ("><draw:image xlink:href=\"" + path + "\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>"))
+        o.Append(self.MetaChildren(img.base))
+        o.Append("</draw:frame>")
+    }
+
+    fn WriteShape(self, o cells.Writer, s ShapeRun) void {
+        if s.Kind() == ShapeKind.TextBox {
+            o.Append("<draw:frame" + self.FrameAttrs(s.base) + "><draw:text-box>")
+            const saved = self.InHeader()
+            self.SetInHeader(true)
+            self.WriteBlocks(o, s.Text(), false)
+            self.SetInHeader(saved)
+            if s.Text().Size() == 0 {
+                o.Append("<text:p/>")
+            }
+            o.Append("</draw:text-box>" + self.MetaChildren(s.base) + "</draw:frame>")
+            return
+        }
+        if s.Kind() == ShapeKind.Line {
+            self.SetFrameN(self.FrameN() + 1)
+            o.Append("<draw:line draw:style-name=\"" + self.FrameStyle(s.base) + "\" text:anchor-type=\"paragraph\" svg:x1=\"" + OdtWriterPt(s.base.Hoff()) + "\" svg:y1=\"" + OdtWriterPt(s.base.Voff()) + "\" svg:x2=\"" + OdtWriterPt(s.base.Hoff() + s.base.Width()) + "\" svg:y2=\"" + OdtWriterPt(s.base.Voff() + s.base.Height()) + "\"/>")
+            return
+        }
+        var typeValue = "rectangle"
+        var path = "M 0 0 L 21600 0 21600 21600 0 21600 Z N"
+        const subject = s.Kind()
+        match subject {
+            Ellipse: {
+                typeValue = "ellipse"
+                path = "U 10800 10800 10800 10800 0 360 Z N"
+            }
+            RoundRect: {
+                typeValue = "round-rectangle"
+                path = "M 3600 0 L 18000 0 21600 3600 21600 18000 18000 21600 3600 21600 0 18000 0 3600 Z N"
+            }
+            Arrow: {
+                typeValue = "right-arrow"
+                path = "M 0 5400 L 16200 5400 16200 0 21600 10800 16200 21600 16200 16200 0 16200 Z N"
+            }
+            Triangle: {
+                typeValue = "isosceles-triangle"
+                path = "M 10800 0 L 21600 21600 0 21600 Z N"
+            }
+            _: {
+            }
+        }
+        o.Append("<draw:custom-shape" + self.FrameAttrs(s.base) + ">")
+        const saved = self.InHeader()
+        self.SetInHeader(true)
+        for b in s.Text().Items().Items() {
+            const p = b.AsParagraph()
+            if p.IsNull() || p.IsEmpty() continue
+            o.Append("<text:p>")
+            self.WriteInlines(o, p.Inlines())
+            o.Append("</text:p>")
+        }
+        self.SetInHeader(saved)
+        o.Append("<draw:enhanced-geometry svg:viewBox=\"0 0 21600 21600\" draw:type=\"" + typeValue + "\" draw:enhanced-path=\"" + path + "\"/>")
+        o.Append(self.MetaChildren(s.base) + "</draw:custom-shape>")
+    }
+
+    fn WriteEquation(self, o cells.Writer, e EquationRun) void {
+        var mathml Option<String> = .Some(e.Mathml()) if e.Mathml() != "" else .None
+        if mathml.IsNone() && !e.Omml().IsNone() {
+            mathml = EquationCodecOmmlToMathml().Call(cells.OrEmpty(e.Omml()), e.Display()) if !EquationCodecOmmlToMathml().IsNull() else OmmlToMathml(cells.OrEmpty(e.Omml()), e.Display())
+        }
+        if mathml.IsNone() {
+            self.WriteText(o, e.LinearText())
+            return
+        }
+        self.SetObjN(self.ObjN() + 1)
+        const dir = "Object " + format.I32(self.ObjN())
+        var content Option<String> = .None
+        if !EquationCodecMathmlToOdf().IsNull() {
+            content = .Some(cells.Or(EquationCodecMathmlToOdf().Call(cells.OrEmpty(mathml), e.Display()), ""))
+        } else {
+            content = .Some("")
+        }
+        if cells.IsText(content, "") {
+            var m = cells.CopyOption(mathml)
+            if !strings.Contains(cells.OrEmpty(m), "xmlns") {
+                m = .Some(values.Replaced(cells.OrEmpty(m), "<math", "<math xmlns=\"http://www.w3.org/1998/Math/MathML\""))
+            }
+            content = .Some("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" + cells.OrEmpty(m))
+        }
+        var failure Option<values.Fault> = .None
+        while true {
+            const done = self.Zip().AddText(dir + "/content.xml", cells.OrEmpty(content), true) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            break
+        }
+        self.Manifest().Add("<manifest:file-entry manifest:full-path=\"" + dir + "/\" manifest:version=\"1.3\" manifest:media-type=\"application/vnd.oasis.opendocument.formula\"/>")
+        self.Manifest().Add("<manifest:file-entry manifest:full-path=\"" + dir + "/content.xml\" manifest:media-type=\"text/xml\"/>")
+        const w = e.Width() if e.Width() > 0.0 else 40.0
+        const asc = e.Ascent() if e.Ascent() > 0.0 else 10.0
+        const h = asc + (e.Descent() if e.Descent() > 0.0 else 4.0)
+        const style = self.AutoStyle("graphic", "fr", "", "<style:graphic-properties style:vertical-pos=\"from-top\" style:vertical-rel=\"baseline\" fo:margin-left=\"0pt\" fo:margin-right=\"0pt\" draw:ole-draw-aspect=\"1\"/>", "")
+        o.Append("<draw:frame draw:style-name=\"" + style + "\" draw:name=\"Formula" + format.I32(self.ObjN()) + "\" text:anchor-type=\"as-char\" svg:y=\"" + OdtWriterPt(-asc) + "\" svg:width=\"" + OdtWriterPt(w) + "\" svg:height=\"" + OdtWriterPt(h) + "\" draw:z-index=\"" + format.I32(self.ObjN()) + "\">")
+        o.Append("<draw:object xlink:href=\"./" + dir + "\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>")
+        if !e.Preview().IsNull() {
+            const rp = "ObjectReplacements/Object " + format.I32(self.ObjN())
+            var failure2 Option<values.Fault> = .None
+            while true {
+                const done = self.Zip().Add(rp, e.Preview(), false) else fault {
+                    failure2 = .Some(fault)
+                    break
+                }
+                discard done
+                break
+            }
+            self.Manifest().Add("<manifest:file-entry manifest:full-path=\"" + rp + "\" manifest:media-type=\"image/png\"/>")
+            o.Append("<draw:image xlink:href=\"./" + rp + "\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>")
+        }
+        o.Append("<svg:desc>" + XEsc(e.LinearText()) + "</svg:desc></draw:frame>")
+    }
+
+    fn WriteFieldBlock(self, o cells.Writer, fb FieldBlock, top bool) void {
+        const k = fb.Kind()
+        var tag = "text:table-of-content"
+        var src = "<text:table-of-content-source text:outline-level=\"" + format.I32(OdtWriterTocLevels(fb.Code())) + "\"/>"
+        if k == "INDEX" {
+            tag = "text:alphabetical-index"
+            src = "<text:alphabetical-index-source text:main-entry-style-name=\"Index_20_1\"/>"
+        } else {
+            if k == "BIBLIOGRAPHY" {
+                tag = "text:bibliography"
+                src = "<text:bibliography-source/>"
+            } else {
+                if strings.Contains(fb.Code(), "\\c") {
+                    tag = "text:illustration-index"
+                    const t = FieldsTokenize(fb.Code())
+                    src = "<text:illustration-index-source text:caption-sequence-name=\"" + XEsc(cells.Or(FieldsSwitchArg(t, "\\c"), "Figure")) + "\"/>"
+                }
+            }
+        }
+        self.SetFrameN(self.FrameN() + 1)
+        o.Append("<" + tag + " text:name=\"Index" + format.I32(self.FrameN()) + "\">" + src + "<text:index-body>")
+        for b in fb.Result().Items().Items() {
+            self.WriteBlock(o, b, false)
+        }
+        o.Append("</text:index-body></" + tag + ">")
+    }
+
+    fn WriteTable(self, o cells.Writer, t Table, top bool) void {
+        self.SetFrameN(self.FrameN() + 1)
+        const tname = "Table" + format.I32(self.FrameN())
+        var total = 0.0
+        for g in t.Grid().Items() {
+            total += g
+        }
+        const al = "center" if t.Align() == Align.Center else ("right" if t.Align() == Align.Right else ("margins" if t.Indent() != 0.0 else "left"))
+        var tmaster = ""
+        if top && self.PendingMaster() && !self.InHeader() {
+            tmaster = " style:master-page-name=\"" + cells.OrEmpty(self.Masters().Get(self.PendingSection())) + "\""
+            self.SetPendingMaster(false)
+        }
+        const tstyle = self.AutoStyle("table", "Tbl", "", "<style:table-properties style:width=\"" + OdtWriterPt(total) + "\" table:align=\"" + al + "\"" + (" fo:margin-left=\"" + OdtWriterPt(t.Indent()) + "\"" if t.Indent() != 0.0 else "") + "/>", tmaster)
+        o.Append("<table:table table:name=\"" + tname + "\" table:style-name=\"" + tstyle + "\">")
+        for g2 in t.Grid().Items() {
+            const cs = self.AutoStyle("table-column", "TC", "", "<style:table-column-properties style:column-width=\"" + OdtWriterPt(g2) + "\"/>", "")
+            o.Append("<table:table-column table:style-name=\"" + cs + "\"/>")
+        }
+        const style = self.Doc().Styles().Get(t.Style())
+        var headerRows = 0
+        while headerRows < t.Rows().Size() && t.Rows().At(headerRows).Header() {
+            headerRows += 1
+        }
+        var r = 0
+        while r < t.Rows().Size() {
+            if r == 0 && headerRows > 0 {
+                o.Append("<table:table-header-rows>")
+            }
+            const row = t.Rows().At(r)
+            var rs = ""
+            if row.Height() > 0.0 {
+                rs = self.AutoStyle("table-row", "TR", "", "<style:table-row-properties " + ("style:row-height" if row.HeightExact() else "style:min-row-height") + "=\"" + OdtWriterPt(row.Height()) + "\"" + (" fo:keep-together=\"always\"" if row.CantSplit() else "") + "/>", "")
+            }
+            o.Append("<table:table-row table:style-name=\"" + rs + "\">" if rs != "" else "<table:table-row>")
+            var colValue = 0
+            var c = 0
+            while c < row.Cells().Size() {
+                const cell = row.Cells().At(c)
+                if cell.Vmerge() == VMerge.Continue {
+                    var k = 0
+                    while k < cell.Span() {
+                        o.Append("<table:covered-table-cell/>")
+                        k += 1
+                    }
+                    colValue += cell.Span()
+                    c += 1
+                    continue
+                }
+                var rspan = 1
+                if cell.Vmerge() == VMerge.Restart {
+                    var rr = r + 1
+                    while rr < t.Rows().Size() {
+                        const below = t.CellAtGrid(t.Rows().At(rr), colValue)
+                        if below.IsNull() || below.Vmerge() != VMerge.Continue break
+                        rspan += 1
+                        rr += 1
+                    }
+                }
+                const cp = cells.NewWriterWith("<style:table-cell-properties fo:padding-left=\"" + OdtWriterPt(t.MarginL()) + "\" fo:padding-right=\"" + OdtWriterPt(t.MarginR()) + "\" fo:padding-top=\"" + OdtWriterPt(numeric.Max(1.0, t.MarginT())) + "\" fo:padding-bottom=\"" + OdtWriterPt(numeric.Max(1.0, t.MarginB())) + "\"")
+                const found2 = cell.Top()
+                const found = t.BorderTop() if r == 0 else t.BorderH()
+                const bt = found2.Clone() if !found2.IsNull() else found.Clone() if !found.IsNull() else style.TableBorder() if !style.IsNull() else NoBorder()
+                const found4 = cell.Bottom()
+                const found3 = t.BorderBottom() if r + rspan >= t.Rows().Size() else t.BorderH()
+                const bb = found4.Clone() if !found4.IsNull() else found3.Clone() if !found3.IsNull() else style.TableBorder() if !style.IsNull() else NoBorder()
+                const found6 = cell.Left()
+                const found5 = t.BorderLeft() if colValue == 0 else t.BorderV()
+                const bl = found6.Clone() if !found6.IsNull() else found5.Clone() if !found5.IsNull() else style.TableBorder() if !style.IsNull() else NoBorder()
+                const found8 = cell.Right()
+                const found7 = t.BorderRight() if colValue + cell.Span() >= t.Grid().Size() else t.BorderV()
+                const br = found8.Clone() if !found8.IsNull() else found7.Clone() if !found7.IsNull() else style.TableBorder() if !style.IsNull() else NoBorder()
+                cp.Append(" fo:border-top=\"" + OdtWriterBorderStr(bt) + "\" fo:border-bottom=\"" + OdtWriterBorderStr(bb) + "\" fo:border-left=\"" + OdtWriterBorderStr(bl) + "\" fo:border-right=\"" + OdtWriterBorderStr(br) + "\"")
+                var shade = cell.Shading()
+                if shade.IsNone() && !style.IsNull() && row.Header() && !style.TableHeaderShading().IsNone() && t.LookFirstRow() {
+                    shade = style.TableHeaderShading()
+                }
+                if !shade.IsNone() {
+                    cp.Append(" fo:background-color=\"" + cells.OrEmpty(shade) + "\"")
+                }
+                if cell.Valign() != CellVAlign.Top {
+                    cp.Append(" style:vertical-align=\"" + ("middle" if cell.Valign() == CellVAlign.Center else "bottom") + "\"")
+                }
+                cp.Append("/>")
+                const cs = self.AutoStyle("table-cell", "TD", "", cp.Text(), "")
+                o.Append("<table:table-cell table:style-name=\"" + cs + "\" office:value-type=\"string\"")
+                if cell.Span() > 1 {
+                    o.Append(" table:number-columns-spanned=\"" + format.I32(cell.Span()) + "\"")
+                }
+                if rspan > 1 {
+                    o.Append(" table:number-rows-spanned=\"" + format.I32(rspan) + "\"")
+                }
+                o.Append(">")
+                self.WriteBlocks(o, cell.Blocks(), false)
+                if cell.Blocks().Size() == 0 {
+                    o.Append("<text:p/>")
+                }
+                o.Append("</table:table-cell>")
+                var k = 1
+                while k < cell.Span() {
+                    o.Append("<table:covered-table-cell/>")
+                    k += 1
+                }
+                colValue += cell.Span()
+                c += 1
+            }
+            o.Append("</table:table-row>")
+            if headerRows > 0 && r == headerRows - 1 {
+                o.Append("</table:table-header-rows>")
+            }
+            r += 1
+        }
+        o.Append("</table:table>")
+    }
+
+    fn PageLayout(self, s Section, idx i32) String {
+        const sb = cells.NewWriter()
+        const hasHeader = !s.HeaderDefault().IsNull() || !s.HeaderFirst().IsNull() || !s.HeaderEven().IsNull()
+        const hasFooter = !s.FooterDefault().IsNull() || !s.FooterFirst().IsNull() || !s.FooterEven().IsNull()
+        const headerH = numeric.Max(0.0, s.MarginTop() - s.HeaderDist()) if hasHeader else 0.0
+        const footerH = numeric.Max(0.0, s.MarginBottom() - s.FooterDist()) if hasFooter else 0.0
+        sb.Append("<style:page-layout style:name=\"pm" + format.I32(idx) + "\"><style:page-layout-properties fo:page-width=\"" + OdtWriterPt(s.PageW()) + "\" fo:page-height=\"" + OdtWriterPt(s.PageH()) + "\" style:print-orientation=\"" + ("landscape" if s.Landscape() else "portrait") + "\"")
+        sb.Append(" fo:margin-top=\"" + OdtWriterPt(s.HeaderDist() if hasHeader else s.MarginTop()) + "\" fo:margin-bottom=\"" + OdtWriterPt(s.FooterDist() if hasFooter else s.MarginBottom()) + "\" fo:margin-left=\"" + OdtWriterPt(s.MarginLeft() + s.Gutter()) + "\" fo:margin-right=\"" + OdtWriterPt(s.MarginRight()) + "\"")
+        const fmt = "i" if s.PageFormat() == NumFormat.LowerRoman else ("I" if s.PageFormat() == NumFormat.UpperRoman else ("a" if s.PageFormat() == NumFormat.LowerLetter else ("A" if s.PageFormat() == NumFormat.UpperLetter else "1")))
+        sb.Append(" style:num-format=\"" + fmt + "\"")
+        if !self.Doc().PageColor().IsNone() {
+            sb.Append(" fo:background-color=\"" + cells.OrEmpty(self.Doc().PageColor()) + "\"")
+        }
+        if !s.PageBorderTop().IsNull() {
+            sb.Append(" fo:border=\"" + OdtWriterBorderStr(s.PageBorderTop()) + "\" fo:padding=\"12pt\"")
+        }
+        sb.Append(">")
+        if s.Columns() > 1 {
+            sb.Append("<style:columns fo:column-count=\"" + format.I32(s.Columns()) + "\" fo:column-gap=\"" + OdtWriterPt(s.ColumnSpace()) + "\">")
+            if s.ColumnSep() {
+                sb.Append("<style:column-sep style:width=\"0.5pt\" style:color=\"#000000\" style:height=\"100%\"/>")
+            }
+            sb.Append("</style:columns>")
+        }
+        sb.Append("</style:page-layout-properties>")
+        if hasHeader {
+            sb.Append("<style:header-style><style:header-footer-properties fo:min-height=\"" + OdtWriterPt(headerH) + "\" fo:margin-bottom=\"0pt\" style:dynamic-spacing=\"true\"/></style:header-style>")
+        } else {
+            sb.Append("<style:header-style/>")
+        }
+        if hasFooter {
+            sb.Append("<style:footer-style><style:header-footer-properties fo:min-height=\"" + OdtWriterPt(footerH) + "\" fo:margin-top=\"0pt\" style:dynamic-spacing=\"true\"/></style:footer-style>")
+        } else {
+            sb.Append("<style:footer-style/>")
+        }
+        sb.Append("</style:page-layout>")
+        return sb.Text()
+    }
+
+    fn HfContent(self, hf HeaderFooter) String {
+        const sb = cells.NewWriter()
+        const saved = self.InHeader()
+        self.SetInHeader(true)
+        self.WriteBlocks(sb, hf.Blocks(), false)
+        self.SetInHeader(saved)
+        return sb.Text()
+    }
+
+    fn StylesXml(self) String {
+        const named = cells.NewWriter()
+        named.Append("<style:default-style style:family=\"paragraph\">")
+        named.Append(self.ParaProps(self.Doc().Styles().DefaultPara()))
+        named.Append(self.TextProps(self.Doc().Styles().DefaultChar()))
+        named.Append("</style:default-style>")
+        for s in self.Doc().Styles().List().Items() {
+            if s.Kind() != StyleType.Paragraph && s.Kind() != StyleType.Character continue
+            const name = OdtWriterOdfName(self.Doc(), s.IdValue())
+            named.Append("<style:style style:name=\"" + XEsc(name) + "\" style:display-name=\"" + XEsc(s.Name()) + "\" style:family=\"" + ("text" if s.Kind() == StyleType.Character else "paragraph") + "\"")
+            if !s.BasedOn().IsNone() && !self.Doc().Styles().Get(s.BasedOn()).IsNull() {
+                named.Append(" style:parent-style-name=\"" + XEsc(OdtWriterOdfName(self.Doc(), cells.OrEmpty(s.BasedOn()))) + "\"")
+            }
+            if !s.Next().IsNone() && s.Kind() == StyleType.Paragraph && !self.Doc().Styles().Get(s.Next()).IsNull() {
+                named.Append(" style:next-style-name=\"" + XEsc(OdtWriterOdfName(self.Doc(), cells.OrEmpty(s.Next()))) + "\"")
+            }
+            if s.Para().Outline() >= 0 && s.Para().Outline() < 9 {
+                named.Append(" style:default-outline-level=\"" + format.I32(s.Para().Outline() + 1) + "\"")
+            }
+            named.Append(" style:class=\"text\">" if strings.StartsWith(s.IdValue(), "Heading") || s.IdValue() == "Title" else ">")
+            if s.Kind() == StyleType.Paragraph {
+                named.Append(self.ParaProps(s.Para()))
+            }
+            named.Append(self.TextProps(s.Chr()))
+            named.Append("</style:style>")
+        }
+        const layouts = cells.NewWriter()
+        const mp = cells.NewWriter()
+        var i = 0
+        while i < self.SectionList().Size() {
+            const s2 = self.SectionList().At(i)
+            layouts.Append(self.PageLayout(s2, i))
+            mp.Append("<style:master-page style:name=\"" + cells.OrEmpty(self.Masters().Get(s2)) + "\" style:page-layout-name=\"pm" + format.I32(i) + "\">")
+            if !s2.HeaderDefault().IsNull() || !s2.HeaderFirst().IsNull() || !s2.HeaderEven().IsNull() {
+                const found = s2.HeaderDefault()
+                const h = found.Clone() if !found.IsNull() else NewHeaderFooter()
+                mp.Append("<style:header>" + self.HfContent(h) + "</style:header>")
+                if !s2.HeaderEven().IsNull() && self.Doc().EvenOddHeaders() {
+                    mp.Append("<style:header-left>" + self.HfContent(s2.HeaderEven()) + "</style:header-left>")
+                }
+                if s2.TitlePage() {
+                    mp.Append("<style:header-first>" + (self.HfContent(s2.HeaderFirst()) if !s2.HeaderFirst().IsNull() else "<text:p/>") + "</style:header-first>")
+                }
+            }
+            if !s2.FooterDefault().IsNull() || !s2.FooterFirst().IsNull() || !s2.FooterEven().IsNull() {
+                const found = s2.FooterDefault()
+                const f = found.Clone() if !found.IsNull() else NewHeaderFooter()
+                mp.Append("<style:footer>" + self.HfContent(f) + "</style:footer>")
+                if !s2.FooterEven().IsNull() && self.Doc().EvenOddHeaders() {
+                    mp.Append("<style:footer-left>" + self.HfContent(s2.FooterEven()) + "</style:footer-left>")
+                }
+                if s2.TitlePage() {
+                    mp.Append("<style:footer-first>" + (self.HfContent(s2.FooterFirst()) if !s2.FooterFirst().IsNull() else "<text:p/>") + "</style:footer-first>")
+                }
+            }
+            mp.Append("</style:master-page>")
+            i += 1
+        }
+        const sb = cells.NewWriter()
+        sb.Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-styles " + OdtWriterNs() + ">")
+        sb.Append(self.FontDecls())
+        sb.Append("<office:styles>")
+        sb.Append(named.Text())
+        sb.Append("<text:notes-configuration text:note-class=\"footnote\" style:num-format=\"" + OdtWriterOdfFmt(self.Doc().FootnoteFormat()) + "\" text:start-value=\"0\" text:footnotes-position=\"page\" text:start-numbering-at=\"document\"/>")
+        sb.Append("<text:notes-configuration text:note-class=\"endnote\" style:num-format=\"" + OdtWriterOdfFmt(self.Doc().EndnoteFormat()) + "\" text:start-value=\"0\"/>")
+        sb.Append("</office:styles><office:automatic-styles>")
+        sb.Append(layouts.Text())
+        sb.Append(self.AutoStylesHf())
+        sb.Append("</office:automatic-styles><office:master-styles>")
+        sb.Append(mp.Text())
+        sb.Append("</office:master-styles></office:document-styles>")
+        return sb.Text()
+    }
+
+    fn AutoStylesHf(self) String {
+        return self.AutoStyles().Text()
+    }
+
+    fn MetaXml(self) String {
+        const m = self.Doc().Meta()
+        const now = platform.DateTimeNowUtc().Format("%Y-%m-%dT%H:%M:%S")
+        const sb = cells.NewWriterWith("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-meta " + OdtWriterNs() + "><office:meta>")
+        sb.Append("<meta:generator>Singularity Write</meta:generator>")
+        if m.Title() != "" {
+            sb.Append("<dc:title>" + XEsc(m.Title()) + "</dc:title>")
+        }
+        if m.Subject() != "" {
+            sb.Append("<dc:subject>" + XEsc(m.Subject()) + "</dc:subject>")
+        }
+        if m.Description() != "" {
+            sb.Append("<dc:description>" + XEsc(m.Description()) + "</dc:description>")
+        }
+        if m.Author() != "" {
+            sb.Append("<meta:initial-creator>" + XEsc(m.Author()) + "</meta:initial-creator>")
+        }
+        if m.LastModifiedBy() != "" {
+            sb.Append("<dc:creator>" + XEsc(m.LastModifiedBy()) + "</dc:creator>")
+        }
+        if m.Keywords() != "" {
+            for k in cells.Split(m.Keywords(), ",", 0).Items() {
+                if cells.Strip(k) != "" {
+                    sb.Append("<meta:keyword>" + XEsc(cells.Strip(k)) + "</meta:keyword>")
+                }
+            }
+        }
+        sb.Append("<meta:creation-date>" + XEsc(values.Replaced(m.Created(), "Z", "") if m.Created() != "" else strings.Copy(now)) + "</meta:creation-date>")
+        sb.Append("<dc:date>" + XEsc(values.Replaced(m.Modified(), "Z", "") if m.Modified() != "" else strings.Copy(now)) + "</dc:date>")
+        sb.Append("<meta:editing-cycles>" + format.I32(numeric.MaxInt(1, m.Revision())) + "</meta:editing-cycles>")
+        const st = StatsCompute(self.Doc(), false)
+        sb.Append("<meta:document-statistic meta:paragraph-count=\"" + format.I32(st.Paragraphs) + "\" meta:word-count=\"" + format.I32(st.Words) + "\" meta:character-count=\"" + format.I32(st.Chars) + "\" meta:non-whitespace-character-count=\"" + format.I32(st.CharsNoSpaces) + "\"/>")
+        const table = m.Custom()
+        for key in table.Keys().Items() {
+            const entry = table.At(key)
+            sb.Append("<meta:user-defined meta:name=\"" + XEsc(key) + "\">" + XEsc(entry) + "</meta:user-defined>")
+        }
+        sb.Append("</office:meta></office:document-meta>")
+        return sb.Text()
+    }
+
+    fn SettingsXml(self) String {
+        const sb = cells.NewWriterWith("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-settings " + OdtWriterNs() + " xmlns:config=\"urn:oasis:names:tc:opendocument:xmlns:config:1.0\"><office:settings><config:config-item-set config:name=\"ooo:configuration-settings\">")
+        sb.Append("<config:config-item config:name=\"LoadReadonly\" config:type=\"boolean\">" + ("true" if self.Doc().Protection().Kind() == ProtectKind.ReadOnly && self.Doc().Protection().Enforced() else "false") + "</config:config-item>")
+        sb.Append("<config:config-item config:name=\"ProtectForm\" config:type=\"boolean\">" + ("true" if self.Doc().Protection().Kind() == ProtectKind.Forms && self.Doc().Protection().Enforced() else "false") + "</config:config-item>")
+        sb.Append("<config:config-item config:name=\"RecordChanges\" config:type=\"boolean\">" + ("true" if self.Doc().TrackChanges() else "false") + "</config:config-item>")
+        var i = 0
+        while i < self.Doc().Macros().Size() {
+            sb.Append("<config:config-item config:name=\"SingularityMacro" + values.PadZero(format.I32(i), 2) + "\" config:type=\"string\">" + XEsc(self.Doc().Macros().At(i)) + "</config:config-item>")
+            i += 1
+        }
+        sb.Append("</config:config-item-set></office:settings></office:document-settings>")
+        return sb.Text()
+    }
+}
+
+fn NoOdtWriter() OdtWriter { OdtWriter { cell = cells.NullCell<odtWriterData>() } }
+
+fn odtWriterFields() odtWriterData {
+
+    odtWriterData {
+        doc = NoDocument()
+        zip = NewZipWriter()
+        manifest = cells.Texts()
+        autoStyles = cells.NewWriter()
+        autoKeys = cells.TextTable()
+        autoN = 0
+        usedLists = cells.IntSet()
+        startedLists = cells.IntSet()
+        fonts = cells.TextSet()
+        picN = 0
+        objN = 0
+        noteN = 0
+        frameN = 0
+        changeN = 0
+        changes = cells.NewWriter()
+        sectionList = cells.NullList<Section>()
+        masters = cells.NewMap<Section, String>(fn(value Section) Section { value.Clone() }, fn(left Section, right Section) bool { left.Same(right) }, fn(value Section) u64 { value.Id() }, fn(value String) String { strings.Copy(value) })
+        pendingMaster = true
+        pendingSection = NoSection()
+        inHeader = false
+        template = false
+    }
+}
+
+fn freshOdtWriter() OdtWriter {
+
+    OdtWriter { cell = cells.NewCell(odtWriterFields()) }
+}
+
+fn NewOdtWriter(doc Document) OdtWriter {
+    const made = freshOdtWriter()
+    made.SetDoc(doc.Clone())
+    made
+}
+
+fn OdtWriterNs() String { "xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\" xmlns:number=\"urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" xmlns:math=\"http://www.w3.org/1998/Math/MathML\" xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\" xmlns:officeooo=\"http://openoffice.org/2009/office\" xmlns:ooow=\"http://openoffice.org/2004/writer\" office:version=\"1.3\"" }
+
+fn OdtWriterSave(doc Document, template bool) Result<values.Octets, values.Fault> {
+    const w = NewOdtWriter(doc)
+    w.SetTemplate(template)
+    const got = w.Write() else fault { return .Err(fault) }
+    return .Ok(got.Clone())
+}
+
+fn OdtWriterOdfName(doc Document, id String) String {
+    if strings.StartsWith(id, "Heading") && cells.Length(id) > 7 && cells.IsDigit(values.UintOfI8(values.SmallOfU8(cells.ByteAt(id, 7)))) return "Heading_20_" + cells.Substring(id, 7, -1)
+    if strings.StartsWith(id, "TOC") && cells.Length(id) > 3 && cells.IsDigit(values.UintOfI8(values.SmallOfU8(cells.ByteAt(id, 3)))) return "Contents_20_" + cells.Substring(id, 3, -1)
+    if strings.StartsWith(id, "Index") && cells.Length(id) > 5 && cells.IsDigit(values.UintOfI8(values.SmallOfU8(cells.ByteAt(id, 5)))) return "Index_20_" + cells.Substring(id, 5, -1)
+    if id == "Normal" return "Standard"
+    if id == "Title" return "Title"
+    if id == "Subtitle" return "Subtitle"
+    if id == "Quote" return "Quotations"
+    if id == "SourceCode" return "Preformatted_20_Text"
+    if id == "FootnoteText" return "Footnote"
+    if id == "EndnoteText" return "Endnote"
+    if id == "Header" return "Header"
+    if id == "Footer" return "Footer"
+    if id == "Caption" return "Caption"
+    if id == "TOCHeading" return "Contents_20_Heading"
+    if id == "ListParagraph" return "List_20_Paragraph"
+    if id == "Hyperlink" return "Internet_20_link"
+    if id == "Strong" return "Strong_20_Emphasis"
+    if id == "Emphasis" return "Emphasis"
+    if id == "FootnoteReference" return "Footnote_20_Symbol"
+    if id == "EndnoteReference" return "Endnote_20_Symbol"
+    if id == "Bibliography" return "Bibliography_20_1"
+    if id == "IndexHeading" return "Index_20_Heading"
+    if id == "TableofFigures" return "Figure_20_Index_20_1"
+    if id == "CommentText" return "Comment"
+    const s = doc.Styles().Get(.Some(strings.Copy(id)))
+    const n = s.Name() if !s.IsNull() else strings.Copy(id)
+    return OdtWriterEncode(n)
+}
+
+fn OdtWriterEncode(n String) String {
+    const sb = cells.NewWriter()
+    var c u32 = 0
+    var i = 0
+    while cells.NextChar(n, &i, &c) {
+        if c == 32 {
+            sb.Append("_20_")
+        } else {
+            if cells.IsAlphanumeric(c) || c == 95 || c == 45 {
+                sb.AppendChar(c)
+            } else {
+                sb.Append("_" + values.HexUpper(u64.From(c), 0) + "_")
+            }
+        }
+    }
+    return sb.Text()
+}
+
+fn OdtWriterPt(v f64) String {
+    return XNum(numeric.Round(v * 100.0) / 100.0) + "pt"
+}
+
+fn OdtWriterBorderStr(b Border) String {
+    if b.IsNull() || !b.Visible() return "none"
+    const st = "double" if b.Style() == "double" else ("dotted" if b.Style() == "dotted" else ("dashed" if b.Style() == "dashed" else "solid"))
+    return OdtWriterPt(b.Width()) + " " + st + " " + b.Color()
+}
+
+fn OdtWriterSamePage(a Section, b Section) bool {
+    return numeric.Abs(a.PageW() - b.PageW()) < 1.0 && numeric.Abs(a.PageH() - b.PageH()) < 1.0 && numeric.Abs(a.MarginLeft() - b.MarginLeft()) < 1.0 && numeric.Abs(a.MarginRight() - b.MarginRight()) < 1.0
+}
+
+fn OdtWriterTocLevels(code String) i32 {
+    const t = FieldsTokenize(code)
+    const o = FieldsSwitchArg(t, "\\o")
+    if !o.IsNone() {
+        const r = cells.Split(cells.OrEmpty(o), "-", 0)
+        if r.Size() == 2 return numeric.ClampInt(numeric.ParseInt(r.At(1)), 1, 9)
+    }
+    return 3
+}
+
+fn OdtWriterOdfFmt(f NumFormat) String {
+    match f {
+        LowerRoman: {
+            return "i"
+        }
+        UpperRoman: {
+            return "I"
+        }
+        LowerLetter: {
+            return "a"
+        }
+        UpperLetter: {
+            return "A"
+        }
+        _: {
+            return "1"
+        }
+    }
+}

@@ -1,0 +1,511 @@
+package write
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import std.format
+import std.text as strings
+
+struct pageLookupData {
+    run fn(Paragraph) i32
+}
+
+struct PageLookup implements cells.Handle<PageLookup> {
+    cell cells.Cell<pageLookupData>
+
+    fn Clone(self) PageLookup { PageLookup { cell = self.cell.Clone() } }
+
+    fn Same(self, other PageLookup) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, p Paragraph) i32 { cells.Read(self.cell, fn(data pageLookupData) i32 capture(p) { runPageLookup(data.run, p) }) }
+}
+
+fn NoPageLookup() PageLookup { PageLookup { cell = cells.NullCell<pageLookupData>() } }
+
+fn NewPageLookup($run fn(Paragraph) i32) PageLookup { PageLookup { cell = cells.NewCell<pageLookupData>(pageLookupData { run = run }) } }
+
+fn runPageLookup(call fn(Paragraph) i32, p Paragraph) i32 { call(p) }
+
+struct fieldUpdaterData {
+    doc Document
+    pageOf PageLookup
+    filename String
+    filepath String
+}
+
+struct FieldUpdater implements cells.Handle<FieldUpdater> {
+    cell cells.Cell<fieldUpdaterData>
+
+    fn Clone(self) FieldUpdater { FieldUpdater { cell = self.cell.Clone() } }
+
+    fn Same(self, other FieldUpdater) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Doc(self) Document { cells.Read(self.cell, fn(data fieldUpdaterData) Document { data.doc.Clone() }) }
+
+    fn SetDoc(self, value Document) void { self.cell.Edit(fn(&data fieldUpdaterData) void capture(value) { data.doc = value.Clone() }) }
+
+    fn PageOf(self) PageLookup { cells.Read(self.cell, fn(data fieldUpdaterData) PageLookup { data.pageOf.Clone() }) }
+
+    fn SetPageOf(self, value PageLookup) void { self.cell.Edit(fn(&data fieldUpdaterData) void capture(value) { data.pageOf = value.Clone() }) }
+
+    fn Filename(self) String { cells.Read(self.cell, fn(data fieldUpdaterData) String { strings.Copy(data.filename) }) }
+
+    fn SetFilename(self, value String) void { self.cell.Edit(fn(&data fieldUpdaterData) void capture(value) { data.filename = strings.Copy(value) }) }
+
+    fn Filepath(self) String { cells.Read(self.cell, fn(data fieldUpdaterData) String { strings.Copy(data.filepath) }) }
+
+    fn SetFilepath(self, value String) void { self.cell.Edit(fn(&data fieldUpdaterData) void capture(value) { data.filepath = strings.Copy(value) }) }
+
+    fn Page(self, p Paragraph) i32 {
+        if self.PageOf().IsNull() return 1
+        const n = self.PageOf().Call(p)
+        return n if n > 0 else 1
+    }
+
+    fn UpdateAll(self) i32 {
+        var count = 0
+        const fctx = NewFieldContext(self.Doc())
+        fctx.SetFilename(self.Filename())
+        fctx.SetFilepath(self.Filepath())
+        self.CollectBookmarks(fctx)
+        for p in StoryAll(self.Doc()).Items() {
+            for i in p.Inlines().Items() {
+                const f = i.AsFieldRun()
+                if f.IsNull() || f.Locked() continue
+                const k = f.Kind()
+                if k == "SEQ" {
+                    const old = f.Result()
+                    f.SetResult(FieldsEvaluate(f, fctx))
+                    if old != f.Result() {
+                        p.base.Touch()
+                    }
+                    count += 1
+                }
+            }
+        }
+        self.CollectBookmarks(fctx)
+        for p2 in StoryAll(self.Doc()).Items() {
+            var touched = false
+            for i in p2.Inlines().Items() {
+                const f = i.AsFieldRun()
+                if f.IsNull() || f.Locked() continue
+                const k = f.Kind()
+                if k == "PAGE" || k == "NUMPAGES" || k == "SECTIONPAGES" || k == "SEQ" || k == "MERGEFIELD" || k == "FILLIN" || k == "ASK" || strings.StartsWith(f.Code(), cells.CharText(1)) continue
+                const old = f.Result()
+                if k == "PAGEREF" {
+                    const t = f.Args()
+                    const target = self.BookmarkPara(t.At(1)) if t.Size() > 1 else NoParagraph()
+                    f.SetResult(format.I32(self.Page(target)) if !target.IsNull() else i18n.TrIn("singularity-write", "Error! Bookmark not defined."))
+                } else {
+                    if k == "=" {
+                        fctx.SetCells(NoCellValuesFunc())
+                        var table = NoTable()
+                        var cell = NoTableCell()
+                        if !p2.base.Parent().IsNull() && !p2.base.Parent().Owner().AsTableCell().IsNull() {
+                            cell = p2.base.Parent().Owner().AsTableCell()
+                            table = self.Doc().FindTableOf(cell)
+                        }
+                        if !table.IsNull() {
+                            const tt = table.Clone()
+                            const cc = cell.Clone()
+                            const tt2 = tt.Clone()
+                            const cc2 = cc.Clone()
+                            fctx.SetCells(NewCellValuesFunc(fn(dir String) cells.List<f64> capture($tt2, $cc2) {
+                                return FieldUpdaterCellValues(tt2, cc2, dir)
+                            }))
+                            f.SetResult(FieldsEvaluate(f, fctx))
+                            fctx.SetCells(NoCellValuesFunc())
+                        } else {
+                            f.SetResult(FieldsEvaluate(f, fctx))
+                        }
+                    } else {
+                        f.SetResult(FieldsEvaluate(f, fctx))
+                    }
+                }
+                f.SetDirty(false)
+                if old != f.Result() {
+                    touched = true
+                }
+                count += 1
+            }
+            if touched {
+                p2.base.Touch()
+            }
+        }
+        for b in self.AllFieldBlocks(self.Doc().Body()).Items() {
+            self.UpdateBlock(b)
+            count += 1
+        }
+        return count
+    }
+
+    fn BookmarkPara(self, name String) Paragraph {
+        for p in StoryAll(self.Doc()).Items() {
+            for i in p.Inlines().Items() {
+                if i.IsMark() && i.AsMark().Kind() == MarkKind.BookmarkStart && i.AsMark().Name() == name return p.Clone()
+            }
+        }
+        return NoParagraph()
+    }
+
+    fn CollectBookmarks(self, ctx FieldContext) void {
+        ctx.BookmarkText().Clear()
+        ctx.SeqLabels().Clear()
+        for p in StoryAll(self.Doc()).Items() {
+            const open = cells.TextTable()
+            var seqLabel Option<String> = .None
+            for i in p.Inlines().Items() {
+                const m = i.AsMark()
+                if !m.IsNull() && m.Kind() == MarkKind.BookmarkStart {
+                    open.Set(m.Name(), "")
+                } else {
+                    if !m.IsNull() && m.Kind() == MarkKind.BookmarkEnd && open.Has(m.Name()) {
+                        ctx.BookmarkText().Set(m.Name(), cells.OrEmpty(open.Get(m.Name())))
+                        if !seqLabel.IsNone() {
+                            ctx.SeqLabels().Set(m.Name(), cells.OrEmpty(seqLabel))
+                        }
+                        discard open.Unset(m.Name())
+                    } else {
+                        var t = ""
+                        if i.IsTextRun() {
+                            t = i.AsTextRun().Text()
+                        } else {
+                            if i.IsFieldRun() {
+                                t = i.AsFieldRun().Result()
+                                if i.AsFieldRun().Kind() == "SEQ" {
+                                    seqLabel = .Some(strings.Copy(t))
+                                }
+                            } else {
+                                if i.IsTab() {
+                                    t = "\t"
+                                }
+                            }
+                        }
+                        for key in open.Keys().Copy().Items() {
+                            open.Set(strings.Copy(key), cells.OrEmpty(open.Get(key)) + t)
+                        }
+                    }
+                }
+            }
+            for key in open.Keys().Items() {
+                const entry = open.At(key)
+                ctx.BookmarkText().Set(strings.Copy(key), strings.Copy(entry))
+            }
+            ctx.BookmarkPage().Set("", 0)
+        }
+        var fnValue = 0
+        for n in self.Doc().Notes(.Some(NoteKind.Footnote)).Items() {
+            fnValue += 1
+            for p2 in StoryAll(self.Doc()).Items() {
+                for i in p2.Inlines().Items() {
+                    const r = i.AsNoteRef()
+                    if r.IsNull() || !r.Note().Same(n) continue
+                    const idx = p2.Inlines().IndexOf(r.base)
+                    if idx > 0 && p2.Inlines().At(idx - 1).IsMark() && p2.Inlines().At(idx - 1).AsMark().Kind() == MarkKind.BookmarkStart {
+                        ctx.NoteNumbers().Set(p2.Inlines().At(idx - 1).AsMark().Name(), format.I32(fnValue))
+                    }
+                }
+            }
+        }
+    }
+
+    fn AllFieldBlocks(self, list BlockList) cells.List<FieldBlock> {
+        const res = cells.Handles<FieldBlock>()
+        for b in list.Items().Items() {
+            if b.IsFieldBlock() {
+                res.Add(b.AsFieldBlock())
+            }
+            const t = b.AsTable()
+            if !t.IsNull() {
+                for r in t.Rows().Items() {
+                    for c in r.Cells().Items() {
+                        res.AddAll(self.AllFieldBlocks(c.Blocks()))
+                    }
+                }
+            }
+        }
+        return res
+    }
+
+    fn UpdateBlock(self, fb FieldBlock) void {
+        const k = fb.Kind()
+        const toks = FieldsTokenize(fb.Code())
+        const oldFirst = fb.Result().FirstParagraph()
+        fb.Result().Clear()
+        const s = self.Doc().SectionFor(fb.base)
+        const right = s.ColumnWidth()
+        if k == "TOC" {
+            const cap = FieldsSwitchArg(toks, "\\c")
+            if !cap.IsNone() {
+                self.BuildTof(fb, cells.OrEmpty(cap), right)
+            } else {
+                self.BuildToc(fb, toks, right)
+            }
+        }
+        if k == "INDEX" {
+            self.BuildIndex(fb, toks)
+        }
+        if k == "BIBLIOGRAPHY" {
+            self.BuildBibliography(fb)
+        }
+        if fb.Result().Size() == 0 {
+            const p = NewParagraph("Normal")
+            p.Inlines().Add(NewTextRun(i18n.TrIn("singularity-write", "No table of contents entries found.") if k == "TOC" else (i18n.TrIn("singularity-write", "No index entries found.") if k == "INDEX" else i18n.TrIn("singularity-write", "There are no sources in the current document.")), NoCharProps()).base.Clone())
+            fb.Result().Add(p.base)
+        }
+        for b in fb.Result().Items().Items() {
+            b.Touch()
+        }
+        fb.base.Touch()
+    }
+
+    fn Entry(self, style String, text String, pg i32, right f64, target Option<String>) Paragraph {
+        const p = NewParagraph(style)
+        p.Props().SetTabs(cells.Handles<TabStop>())
+        p.Props().Tabs().Add(NewTabStop(right, TabAlign.Right, TabLeader.Dot))
+        const cp = NewCharProps()
+        if !target.IsNone() {
+            cp.SetLink(.Some("#" + cells.OrEmpty(target)))
+        }
+        p.Inlines().Add(NewTextRun(text, cp).base.Clone())
+        const tab = NewTab()
+        tab.base.SetProps(cp.Copy())
+        p.Inlines().Add(tab.base.Clone())
+        const f = NewFieldRun("PAGEREF " + cells.Or(target, "") + " \\h", format.I32(pg))
+        f.base.SetProps(cp.Copy())
+        f.SetDirty(false)
+        p.Inlines().Add(f.base.Clone())
+        return p
+    }
+
+    fn BuildToc(self, fb FieldBlock, toks cells.List<String>, right f64) void {
+        var from = 1
+        var to = 3
+        const o = FieldsSwitchArg(toks, "\\o")
+        if !o.IsNone() {
+            const r = cells.Split(cells.OrEmpty(o), "-", 0)
+            if r.Size() == 2 {
+                from = numeric.ClampInt(numeric.ParseInt(r.At(0)), 1, 9)
+                to = numeric.ClampInt(numeric.ParseInt(r.At(1)), from, 9)
+            }
+        }
+        const links = FieldsHasSwitch(toks, "\\h")
+        for b in self.Doc().Body().Items().Items() {
+            const p = b.AsParagraph()
+            if p.IsNull() continue
+            const lvl = self.Doc().Styles().OutlineLevel(p)
+            if lvl < 0 || lvl + 1 < from || lvl + 1 > to continue
+            if strings.StartsWith(p.Style(), "TOC") continue
+            const text = cells.Strip(p.PlainText(false))
+            if text == "" continue
+            const bm = FieldUpdaterEnsureBookmark(self.Doc(), p, "_Toc")
+            const e = self.Entry("TOC" + format.I32(lvl + 1), text, self.Page(p), right, .Some(strings.Copy(bm)) if links else .None)
+            if !links {
+                const f = e.Inlines().At(e.Inlines().Size() - 1).AsFieldRun()
+                if !f.IsNull() {
+                    f.SetCode("PAGEREF " + bm + " \\h")
+                }
+            }
+            fb.Result().Add(e.base)
+        }
+    }
+
+    fn BuildTof(self, fb FieldBlock, label String, right f64) void {
+        for p in StoryParagraphs(self.Doc().Body()).Items() {
+            var has = false
+            for i in p.Inlines().Items() {
+                const f = i.AsFieldRun()
+                if !f.IsNull() && f.Kind() == "SEQ" {
+                    const t = f.Args()
+                    if t.Size() > 1 && t.At(1) == label {
+                        has = true
+                    }
+                }
+            }
+            if !has continue
+            const bm = FieldUpdaterEnsureBookmark(self.Doc(), p, "_Toc")
+            fb.Result().Add(self.Entry("TableofFigures", cells.Strip(p.PlainText(false)), self.Page(p), right, .Some(strings.Copy(bm))).base)
+        }
+    }
+
+    fn BuildIndex(self, fb FieldBlock, toks cells.List<String>) void {
+        const terms = cells.TextMap<cells.Set<i32>>(fn(value cells.Set<i32>) cells.Set<i32> { value.Clone() }).Ordered(fn(a String, b String) i32 {
+            strings.Compare(platform.CaseFold(a), platform.CaseFold(b))
+        })
+        for p in StoryParagraphs(self.Doc().Body()).Items() {
+            for i in p.Inlines().Items() {
+                const m = i.AsMark()
+                if m.IsNull() || m.Kind() != MarkKind.IndexEntry || cells.Strip(m.Name()) == "" continue
+                const term = cells.Strip(m.Name())
+                var set = values.ValueOr<cells.Set<i32>>(terms.Get(term), cells.NullSet<i32>())
+                if set.IsNull() {
+                    set = cells.IntSet().Ordered(cells.CompareInts)
+                    terms.Set(strings.Copy(term), set.Clone())
+                }
+                discard set.Add(self.Page(p))
+            }
+        }
+        var currentLetter Option<String> = .None
+        const headings = FieldsHasSwitch(toks, "\\h") || true
+        for key in terms.Keys().Items() {
+            const entry = terms.At(key)
+            const term = strings.Copy(key)
+            var mainValue = strings.Copy(term)
+            var sub = ""
+            const colon = cells.IndexOfChar(term, 58, 0)
+            if colon > 0 {
+                mainValue = cells.Substring(term, 0, colon)
+                sub = cells.Substring(term, colon + 1, -1)
+            }
+            const letter = cells.CharText(values.UpperChar(cells.CharAt(mainValue, 0)))
+            if headings && !cells.IsText(currentLetter, letter) {
+                currentLetter = .Some(strings.Copy(letter))
+                fb.Result().Add(NewParagraphWithText(letter, "IndexHeading", NoCharProps()).base)
+            }
+            const sb = cells.NewWriterWith(strings.Copy(sub) if sub != "" else strings.Copy(mainValue))
+            var first = true
+            for pg in entry.Keys().Items() {
+                sb.Append(", " if first else ", ")
+                sb.Append(format.I32(pg))
+                first = false
+            }
+            fb.Result().Add(NewParagraphWithText(sb.Text(), "Index2" if sub != "" else "Index1", NoCharProps()).base)
+        }
+    }
+
+    fn BuildBibliography(self, fb FieldBlock) void {
+        for src in CitationsCitedSources(self.Doc()).Items() {
+            const p = NewParagraph("Bibliography")
+            for piece in CitationsEntry(self.Doc(), src).Items() {
+                const c = NewCharProps()
+                if piece.Italic {
+                    c.SetItalic(Tri.On)
+                }
+                p.Inlines().Add(NewTextRun(piece.Text, c).base.Clone())
+            }
+            p.Normalize()
+            fb.Result().Add(p.base)
+        }
+    }
+}
+
+fn NoFieldUpdater() FieldUpdater { FieldUpdater { cell = cells.NullCell<fieldUpdaterData>() } }
+
+fn fieldUpdaterFields() fieldUpdaterData {
+
+    fieldUpdaterData {
+        doc = NoDocument()
+        pageOf = NoPageLookup()
+        filename = ""
+        filepath = ""
+    }
+}
+
+fn freshFieldUpdater() FieldUpdater {
+
+    FieldUpdater { cell = cells.NewCell(fieldUpdaterFields()) }
+}
+
+fn NewFieldUpdater(doc Document, pageOf PageLookup) FieldUpdater {
+    const made = freshFieldUpdater()
+    made.SetDoc(doc.Clone())
+    made.SetPageOf(pageOf.Clone())
+    made
+}
+
+fn FieldUpdaterNewBookmarkName(doc Document, prefix String) String {
+    const names = cells.TextSet()
+    for p in StoryAll(doc).Items() {
+        for i in p.Inlines().Items() {
+            if i.IsMark() && i.AsMark().Kind() == MarkKind.BookmarkStart {
+                discard names.Add(i.AsMark().Name())
+            }
+        }
+    }
+    var n = doc.NextId()
+    var name = prefix + values.PadZero(format.I32(n), 8)
+    while names.Has(name) {
+        n += 1
+        name = prefix + values.PadZero(format.I32(n), 8)
+    }
+    return name
+}
+
+fn FieldUpdaterBookmarkOf(p Paragraph) Option<String> {
+    for i in p.Inlines().Items() {
+        const m = i.AsMark()
+        if !m.IsNull() && m.Kind() == MarkKind.BookmarkStart return .Some(m.Name())
+    }
+    return .None
+}
+
+fn FieldUpdaterEnsureBookmark(doc Document, p Paragraph, prefix String) String {
+    for i in p.Inlines().Items() {
+        const m = i.AsMark()
+        if !m.IsNull() && m.Kind() == MarkKind.BookmarkStart && strings.StartsWith(m.Name(), prefix) return m.Name()
+    }
+    const name = FieldUpdaterNewBookmarkName(doc, prefix)
+    p.Inlines().Insert(0, NewMark(MarkKind.BookmarkStart, name).base.Clone())
+    p.Inlines().Add(NewMark(MarkKind.BookmarkEnd, name).base.Clone())
+    p.base.Touch()
+    return name
+}
+
+fn FieldUpdaterCellValues(t Table, cell TableCell, dir String) cells.List<f64> {
+    var vals = cells.Reals()
+    var r = 0
+    var c = 0
+    t.LocateCell(cell, &r, &c)
+    if r < 0 return vals.Copy()
+    const gc = t.GridCol(t.Rows().At(r), cell)
+    if dir == "ABOVE" || dir == "BELOW" {
+        const from = 0 if dir == "ABOVE" else r + 1
+        const to = r if dir == "ABOVE" else t.Rows().Size()
+        for k in range(from, to, 1) {
+            const x = t.CellAtGrid(t.Rows().At(k), gc)
+            var d = 0.0
+            if !x.IsNull() && values.TryReal(values.Replaced(cells.Strip(x.PlainText()), ",", ""), &d) {
+                vals.Add(d)
+            }
+        }
+    } else {
+        const row = t.Rows().At(r)
+        const from = 0 if dir == "LEFT" else c + 1
+        const to = c if dir == "LEFT" else row.Cells().Size()
+        for k in range(from, to, 1) {
+            var d = 0.0
+            if values.TryReal(values.Replaced(cells.Strip(row.Cells().At(k).PlainText()), ",", ""), &d) {
+                vals.Add(d)
+            }
+        }
+    }
+    return vals.Copy()
+}
+
+fn FieldUpdaterMakeToc(levels i32) FieldBlock {
+    return NewFieldBlock("TOC \\o \"1-" + format.I32(levels) + "\" \\h \\z \\u")
+}
+
+fn FieldUpdaterMakeCaption(doc Document, label String, text String) Paragraph {
+    const p = NewParagraph("Caption")
+    const bm = FieldUpdaterNewBookmarkName(doc, "_Ref")
+    p.Inlines().Add(NewMark(MarkKind.BookmarkStart, bm).base.Clone())
+    p.Inlines().Add(NewTextRun(label + " ", NoCharProps()).base.Clone())
+    const f = NewFieldRun("SEQ " + label + " \\* ARABIC", "1")
+    p.Inlines().Add(f.base.Clone())
+    p.Inlines().Add(NewMark(MarkKind.BookmarkEnd, bm).base.Clone())
+    if text != "" {
+        p.Inlines().Add(NewTextRun(": " + text, NoCharProps()).base.Clone())
+    }
+    return p
+}

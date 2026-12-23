@@ -1,0 +1,724 @@
+package write
+
+import sinty.cells
+import sinty.i18n
+import sinty.jsondoc
+import sinty.numeric
+import sinty.sqlite
+import sinty.values
+import std.format
+import std.text as strings
+
+struct dataSourceData {
+    columns cells.List<String>
+    records cells.List<cells.Map<String, String>>
+    path String
+}
+
+struct DataSource implements cells.Handle<DataSource> {
+    cell cells.Cell<dataSourceData>
+
+    fn Clone(self) DataSource { DataSource { cell = self.cell.Clone() } }
+
+    fn Same(self, other DataSource) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Columns(self) cells.List<String> { cells.Read(self.cell, fn(data dataSourceData) cells.List<String> { data.columns.Clone() }) }
+
+    fn SetColumns(self, value cells.List<String>) void { self.cell.Edit(fn(&data dataSourceData) void capture(value) { data.columns = value.Clone() }) }
+
+    fn Records(self) cells.List<cells.Map<String, String>> { cells.Read(self.cell, fn(data dataSourceData) cells.List<cells.Map<String, String>> { data.records.Clone() }) }
+
+    fn SetRecords(self, value cells.List<cells.Map<String, String>>) void { self.cell.Edit(fn(&data dataSourceData) void capture(value) { data.records = value.Clone() }) }
+
+    fn Path(self) String { cells.Read(self.cell, fn(data dataSourceData) String { strings.Copy(data.path) }) }
+
+    fn SetPath(self, value String) void { self.cell.Edit(fn(&data dataSourceData) void capture(value) { data.path = strings.Copy(value) }) }
+}
+
+fn NoDataSource() DataSource { DataSource { cell = cells.NullCell<dataSourceData>() } }
+
+fn dataSourceFields() dataSourceData {
+
+    dataSourceData {
+        columns = cells.Texts()
+        records = cells.Handles<cells.Map<String, String>>()
+        path = ""
+    }
+}
+
+fn freshDataSource() DataSource {
+
+    DataSource { cell = cells.NewCell(dataSourceFields()) }
+}
+
+fn NewDataSource() DataSource {
+    const made = freshDataSource()
+    made
+}
+
+fn DataSourceLoad(path String) Result<DataSource, values.Fault> {
+    const low = values.Down(path)
+    if strings.EndsWith(low, ".sqlite") || strings.EndsWith(low, ".sqlite3") || strings.EndsWith(low, ".db") {
+        const got = DataSourceFromSqlite(path) else fault { return .Err(fault) }
+        const dbSource = got.Clone()
+        dbSource.SetPath(strings.Copy(path))
+        return .Ok(dbSource)
+    }
+    var text Option<String> = .None
+    const got = values.ReadFile(path) else fault { return .Err(fault) }
+    text = .Some(got.Text())
+    text = .Some(FormatsDecodeText(values.OctetsOfText(cells.OrEmpty(text))))
+    const lp = values.Down(path)
+    var ds = NoDataSource()
+    if strings.EndsWith(lp, ".vcf") || strings.EndsWith(lp, ".vcard") {
+        ds = DataSourceFromVcard(cells.OrEmpty(text))
+    } else {
+        if strings.EndsWith(lp, ".json") {
+            const got2 = DataSourceFromJson(cells.OrEmpty(text)) else fault { return .Err(fault) }
+            ds = got2.Clone()
+        } else {
+            ds = DataSourceFromDelimited(cells.OrEmpty(text), 9 if strings.EndsWith(lp, ".tsv") || strings.EndsWith(lp, ".tab") else DataSourceGuessDelim(cells.OrEmpty(text)))
+        }
+    }
+    ds.SetPath(strings.Copy(path))
+    return .Ok(ds)
+}
+
+fn DataSourceFromSqlite(path String) Result<DataSource, values.Fault> {
+    var db = sqlite.NilDatabase()
+    var made = sqlite.NilDatabase()
+    const code = sqlite.OpenV2(path, &made, sqlite.OpenReadOnly(), "")
+    db = made.Clone()
+    if code != sqlite.Ok() {
+        return .Err(values.NewFault("GLib.IOError.FAILED", i18n.TrIn("singularity-write", "Couldn't open the database")))
+    }
+    var tables = sqlite.NilStatement()
+    var made2 = sqlite.NilStatement()
+    const code2 = db.PrepareV2("SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY name", &made2)
+    tables = made2.Clone()
+    var best Option<String> = .None
+    var bestRows i64 = -1
+    while tables.Step() == sqlite.Row() {
+        const name = tables.ColumnText(0)
+        var count = sqlite.NilStatement()
+        var made3 = sqlite.NilStatement()
+        const code3 = db.PrepareV2("SELECT count(*) FROM \"" + values.Replaced(cells.OrEmpty(name), "\"", "\"\"") + "\"", &made3)
+        count = made3.Clone()
+        if code3 != sqlite.Ok() continue
+        if count.Step() == sqlite.Row() && count.ColumnInt64(0) > bestRows {
+            bestRows = count.ColumnInt64(0)
+            best = cells.CopyOption(name)
+        }
+    }
+    if best.IsNone() {
+        return .Err(values.NewFault("GLib.IOError.FAILED", i18n.TrIn("singularity-write", "The database has no tables")))
+    }
+    const ds = NewDataSource()
+    var rows = sqlite.NilStatement()
+    var made3 = sqlite.NilStatement()
+    const code3 = db.PrepareV2("SELECT * FROM \"" + values.Replaced(cells.OrEmpty(best), "\"", "\"\"") + "\"", &made3)
+    rows = made3.Clone()
+    if code3 != sqlite.Ok() {
+        return .Err(values.NewFault("GLib.IOError.FAILED", db.Errmsg()))
+    }
+    var cols = cells.Texts()
+    var c = 0
+    while c < rows.ColumnCount() {
+        cols.Add(rows.ColumnName(c))
+        c += 1
+    }
+    ds.SetColumns(cols.Copy())
+    while rows.Step() == sqlite.Row() {
+        const rec = cells.TextTable()
+        var c2 = 0
+        while c2 < rows.ColumnCount() {
+            rec.Set(ds.Columns().At(c2), cells.Or(rows.ColumnText(c2), ""))
+            c2 += 1
+        }
+        ds.Records().Add(rec.Clone())
+    }
+    return .Ok(ds)
+}
+
+fn DataSourceGuessDelim(text String) u8 {
+    const nl = cells.IndexOfChar(text, 10, 0)
+    const first = cells.Substring(text, 0, nl) if nl > 0 else strings.Copy(text)
+    var commas = 0
+    var semis = 0
+    var tabs = 0
+    for i in range(0, cells.Length(first), 1) {
+        if cells.ByteAt(first, i) == 44 {
+            commas += 1
+        } else {
+            if cells.ByteAt(first, i) == 59 {
+                semis += 1
+            } else {
+                if cells.ByteAt(first, i) == 9 {
+                    tabs += 1
+                }
+            }
+        }
+    }
+    if tabs > commas && tabs > semis return 9
+    return 59 if semis > commas else 44
+}
+
+fn DataSourceParseRows(text String, delim u8) cells.List<cells.List<String>> {
+    const rows = cells.Handles<cells.List<String>>()
+    var row = cells.Texts()
+    const cell = cells.NewWriter()
+    var quoted = false
+    var i = 0
+    const n = cells.Length(text)
+    while i < n {
+        const c = cells.ByteAt(text, i)
+        if quoted {
+            if c == 34 {
+                if i + 1 < n && cells.ByteAt(text, i + 1) == 34 {
+                    cell.AppendChar(34)
+                    i += 2
+                    continue
+                }
+                quoted = false
+            } else {
+                cell.Append(values.ByteText(c))
+            }
+            i += 1
+            continue
+        }
+        if c == 34 && cell.Len() == 0 {
+            quoted = true
+        } else {
+            if c == delim {
+                row.Add(cell.Text())
+                cell.Truncate(0)
+            } else {
+                if c == 10 || c == 13 {
+                    if c == 13 && i + 1 < n && cells.ByteAt(text, i + 1) == 10 {
+                        i += 1
+                    }
+                    row.Add(cell.Text())
+                    cell.Truncate(0)
+                    if !(row.Size() == 1 && row.At(0) == "") {
+                        rows.Add(row.Clone())
+                    }
+                    row = cells.Texts()
+                } else {
+                    cell.Append(values.ByteText(c))
+                }
+            }
+        }
+        i += 1
+    }
+    if cell.Len() > 0 || row.Size() > 0 {
+        row.Add(cell.Text())
+        rows.Add(row.Clone())
+    }
+    return rows
+}
+
+fn DataSourceFromDelimited(text String, delim u8) DataSource {
+    const ds = NewDataSource()
+    const rows = DataSourceParseRows(text, delim)
+    if rows.Size() == 0 return ds
+    var cols = cells.Texts()
+    for h in rows.At(0).Items() {
+        cols.Add(cells.Strip(h))
+    }
+    ds.SetColumns(cols.Copy())
+    for r in range(1, rows.Size(), 1) {
+        const rec = cells.TextTable()
+        for c in range(0, cols.Size(), 1) {
+            rec.Set(cols.At(c), rows.At(r).At(c) if c < rows.At(r).Size() else "")
+        }
+        ds.Records().Add(rec.Clone())
+    }
+    return ds
+}
+
+fn DataSourceFromVcard(text String) DataSource {
+    const ds = NewDataSource()
+    ds.SetColumns(cells.TextsOf(["Name", "FirstName", "LastName", "Organization", "Title", "Email", "Phone", "Street", "City", "Region", "PostalCode", "Country"]))
+    var rec = cells.NullMap<String, String>()
+    const unfolded = values.Replaced(values.Replaced(values.Replaced(text, "\r\n ", ""), "\n ", ""), "\r\n", "\n")
+    for line in cells.Split(unfolded, "\n", 0).Items() {
+        const l = cells.Strip(line)
+        if values.Up(l) == "BEGIN:VCARD" {
+            rec = cells.TextTable()
+            for c in ds.Columns().Items() {
+                rec.Set(strings.Copy(c), "")
+            }
+            continue
+        }
+        if values.Up(l) == "END:VCARD" {
+            if !rec.IsNull() {
+                ds.Records().Add(rec.Clone())
+            }
+            rec = cells.NullMap<String, String>()
+            continue
+        }
+        if rec.IsNull() continue
+        const colon = cells.IndexOfChar(l, 58, 0)
+        if colon < 0 continue
+        const key = values.Up(cells.Substring(l, 0, colon))
+        const val = values.Replaced(values.Replaced(values.Replaced(cells.Substring(l, colon + 1, -1), "\\,", ","), "\\;", ";"), "\\n", "\n")
+        const semi = cells.IndexOfChar(key, 59, 0)
+        const baseKey = cells.Substring(key, 0, semi) if semi > 0 else strings.Copy(key)
+        if baseKey == "FN" {
+            rec.Set("Name", strings.Copy(val))
+        }
+        if baseKey == "N" {
+            const parts = cells.Split(val, ";", 0)
+            rec.Set("LastName", parts.At(0) if parts.Size() > 0 else "")
+            rec.Set("FirstName", parts.At(1) if parts.Size() > 1 else "")
+        }
+        if baseKey == "ORG" {
+            rec.Set("Organization", values.Replaced(val, ";", " "))
+        }
+        if baseKey == "TITLE" {
+            rec.Set("Title", strings.Copy(val))
+        }
+        if baseKey == "EMAIL" {
+            if cells.IsText(rec.Get("Email"), "") {
+                rec.Set("Email", strings.Copy(val))
+            }
+        }
+        if baseKey == "TEL" {
+            if cells.IsText(rec.Get("Phone"), "") {
+                rec.Set("Phone", strings.Copy(val))
+            }
+        }
+        if baseKey == "ADR" {
+            const a = cells.Split(val, ";", 0)
+            if a.Size() >= 7 {
+                rec.Set("Street", a.At(2))
+                rec.Set("City", a.At(3))
+                rec.Set("Region", a.At(4))
+                rec.Set("PostalCode", a.At(5))
+                rec.Set("Country", a.At(6))
+            }
+        }
+    }
+    return ds
+}
+
+fn DataSourceFromJson(text String) Result<DataSource, values.Fault> {
+    const ds = NewDataSource()
+    const parser = jsondoc.NewParser()
+    const got = parser.LoadFromData(text) else fault { return .Err(fault) }
+    const root = parser.GetRoot()
+    if root.IsNull() || root.GetNodeType() != jsondoc.NodeType.Array return .Ok(ds)
+    const cols = cells.Texts()
+    for el in root.GetArray().GetElements().Items() {
+        if el.GetNodeType() != jsondoc.NodeType.Object continue
+        const obj = el.GetObject()
+        const rec = cells.TextTable()
+        for m in obj.GetMembers().Items() {
+            if !cols.Contains(m) {
+                cols.Add(strings.Copy(m))
+            }
+            const n = obj.GetMember(m)
+            rec.Set(strings.Copy(m), values.Replaced(plainValue(n), "\"", "") if n.GetNodeType() == jsondoc.NodeType.Value else "")
+            if n.GetValueKind() == jsondoc.ValueKind.Text {
+                rec.Set(strings.Copy(m), cells.OrEmpty(n.GetString()))
+            }
+        }
+        ds.Records().Add(rec.Clone())
+    }
+    ds.SetColumns(cols.Copy())
+    return .Ok(ds)
+}
+
+struct labelSpecData {
+    name String
+    pageW f64
+    pageH f64
+    top f64
+    left f64
+    w f64
+    h f64
+    hgap f64
+    vgap f64
+    cols i32
+    rows i32
+}
+
+struct LabelSpec implements cells.Handle<LabelSpec> {
+    cell cells.Cell<labelSpecData>
+
+    fn Clone(self) LabelSpec { LabelSpec { cell = self.cell.Clone() } }
+
+    fn Same(self, other LabelSpec) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data labelSpecData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data labelSpecData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn PageW(self) f64 { cells.Read(self.cell, fn(data labelSpecData) f64 { data.pageW }) }
+
+    fn SetPageW(self, value f64) void { self.cell.Edit(fn(&data labelSpecData) void capture(value) { data.pageW = value }) }
+
+    fn PageH(self) f64 { cells.Read(self.cell, fn(data labelSpecData) f64 { data.pageH }) }
+
+    fn SetPageH(self, value f64) void { self.cell.Edit(fn(&data labelSpecData) void capture(value) { data.pageH = value }) }
+
+    fn Top(self) f64 { cells.Read(self.cell, fn(data labelSpecData) f64 { data.top }) }
+
+    fn SetTop(self, value f64) void { self.cell.Edit(fn(&data labelSpecData) void capture(value) { data.top = value }) }
+
+    fn Left(self) f64 { cells.Read(self.cell, fn(data labelSpecData) f64 { data.left }) }
+
+    fn SetLeft(self, value f64) void { self.cell.Edit(fn(&data labelSpecData) void capture(value) { data.left = value }) }
+
+    fn W(self) f64 { cells.Read(self.cell, fn(data labelSpecData) f64 { data.w }) }
+
+    fn SetW(self, value f64) void { self.cell.Edit(fn(&data labelSpecData) void capture(value) { data.w = value }) }
+
+    fn H(self) f64 { cells.Read(self.cell, fn(data labelSpecData) f64 { data.h }) }
+
+    fn SetH(self, value f64) void { self.cell.Edit(fn(&data labelSpecData) void capture(value) { data.h = value }) }
+
+    fn Hgap(self) f64 { cells.Read(self.cell, fn(data labelSpecData) f64 { data.hgap }) }
+
+    fn SetHgap(self, value f64) void { self.cell.Edit(fn(&data labelSpecData) void capture(value) { data.hgap = value }) }
+
+    fn Vgap(self) f64 { cells.Read(self.cell, fn(data labelSpecData) f64 { data.vgap }) }
+
+    fn SetVgap(self, value f64) void { self.cell.Edit(fn(&data labelSpecData) void capture(value) { data.vgap = value }) }
+
+    fn Cols(self) i32 { cells.Read(self.cell, fn(data labelSpecData) i32 { data.cols }) }
+
+    fn SetCols(self, value i32) void { self.cell.Edit(fn(&data labelSpecData) void capture(value) { data.cols = value }) }
+
+    fn Rows(self) i32 { cells.Read(self.cell, fn(data labelSpecData) i32 { data.rows }) }
+
+    fn SetRows(self, value i32) void { self.cell.Edit(fn(&data labelSpecData) void capture(value) { data.rows = value }) }
+}
+
+fn NoLabelSpec() LabelSpec { LabelSpec { cell = cells.NullCell<labelSpecData>() } }
+
+fn labelSpecFields() labelSpecData {
+
+    labelSpecData {
+        name = ""
+        pageW = 0.0
+        pageH = 0.0
+        top = 0.0
+        left = 0.0
+        w = 0.0
+        h = 0.0
+        hgap = 0.0
+        vgap = 0.0
+        cols = 0
+        rows = 0
+    }
+}
+
+fn freshLabelSpec() LabelSpec {
+
+    LabelSpec { cell = cells.NewCell(labelSpecFields()) }
+}
+
+fn NewLabelSpec(name String, pageW f64, pageH f64, top f64, left f64, w f64, h f64, hgap f64, vgap f64, cols i32, rows i32) LabelSpec {
+    const made = freshLabelSpec()
+    made.SetName(strings.Copy(name))
+    made.SetPageW(pageW)
+    made.SetPageH(pageH)
+    made.SetTop(top)
+    made.SetLeft(left)
+    made.SetW(w)
+    made.SetH(h)
+    made.SetHgap(hgap)
+    made.SetVgap(vgap)
+    made.SetCols(cols)
+    made.SetRows(rows)
+    made
+}
+
+struct mailMergeData {
+    made bool
+}
+
+struct MailMerge implements cells.Handle<MailMerge> {
+    cell cells.Cell<mailMergeData>
+
+    fn Clone(self) MailMerge { MailMerge { cell = self.cell.Clone() } }
+
+    fn Same(self, other MailMerge) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoMailMerge() MailMerge { MailMerge { cell = cells.NullCell<mailMergeData>() } }
+
+fn mailMergeFields() mailMergeData {
+
+    mailMergeData {
+        made = true
+    }
+}
+
+fn freshMailMerge() MailMerge {
+
+    MailMerge { cell = cells.NewCell(mailMergeFields()) }
+}
+
+fn NewMailMerge() MailMerge {
+    const made = freshMailMerge()
+    made
+}
+
+fn MailMergeInstantiate(template Document, record cells.Map<String, String>) Document {
+    const d = template.Copy()
+    for p in StoryAll(d).Items() {
+        var i = 0
+        while i < p.Inlines().Size() {
+            const f = p.Inlines().At(i).AsFieldRun()
+            if f.IsNull() {
+                i += 1
+                continue
+            }
+            const k = f.Kind()
+            if k == "MERGEFIELD" {
+                const t = f.Args()
+                const name = t.At(1) if t.Size() > 1 else ""
+                var v = cells.Or(record.Get(name), "")
+                if v == "" {
+                    for key in record.Keys().Items() {
+                        const entry = record.At(key)
+                        if values.Down(key) == values.Down(name) {
+                            v = strings.Copy(entry)
+                        }
+                    }
+                }
+                v = FieldsApplyFormat(v, t)
+                const before = FieldsSwitchArg(t, "\\b")
+                const after = FieldsSwitchArg(t, "\\f")
+                if v != "" && !before.IsNone() {
+                    v = cells.OrEmpty(before) + v
+                }
+                if v != "" && !after.IsNone() {
+                    v = v + cells.OrEmpty(after)
+                }
+                const run = NewTextRun(v, f.base.Props())
+                p.Inlines().Set(i, run.base.Clone())
+            } else {
+                if k == "IF" {
+                    p.Inlines().Set(i, NewTextRun(MailMergeEvalIf(f, record), f.base.Props()).base.Clone())
+                } else {
+                    if k == "NEXT" || k == "NEXTIF" || k == "MERGEREC" {
+                        p.Inlines().Set(i, NewTextRun("" if k == "MERGEREC" else "", f.base.Props()).base.Clone())
+                    }
+                }
+            }
+            i += 1
+        }
+        p.Normalize()
+        p.base.Touch()
+    }
+    return d
+}
+
+fn MailMergeEvalIf(f FieldRun, rec cells.Map<String, String>) String {
+    const t = f.Args()
+    if t.Size() < 5 return f.Result()
+    var left Option<String> = .Some(t.At(1))
+    if rec.Has(cells.OrEmpty(left)) {
+        left = rec.Get(cells.OrEmpty(left))
+    }
+    const op = t.At(2)
+    var right Option<String> = .Some(t.At(3))
+    if rec.Has(cells.OrEmpty(right)) {
+        right = rec.Get(cells.OrEmpty(right))
+    }
+    var r = false
+    var a = 0.0
+    var b = 0.0
+    const num = values.TryReal(cells.OrEmpty(left), &a) && values.TryReal(cells.OrEmpty(right), &b)
+    if op == "<>" {
+        r = !cells.SameOption(left, right)
+    }
+    if op == "<" {
+        r = a < b if num else strings.Compare(cells.OrEmpty(left), cells.OrEmpty(right)) < 0
+    }
+    if op == ">" {
+        r = a > b if num else strings.Compare(cells.OrEmpty(left), cells.OrEmpty(right)) > 0
+    }
+    if op == "<=" {
+        r = a <= b if num else strings.Compare(cells.OrEmpty(left), cells.OrEmpty(right)) <= 0
+    }
+    if op == ">=" {
+        r = a >= b if num else strings.Compare(cells.OrEmpty(left), cells.OrEmpty(right)) >= 0
+    }
+    if op != "<>" && op != "<" && op != ">" && op != "<=" && op != ">=" {
+        r = cells.SameOption(left, right)
+    }
+    return t.At(4) if r else (t.At(5) if t.Size() > 5 else "")
+}
+
+fn MailMergeMergeAll(template Document, ds DataSource, from i32, to i32) Document {
+    const result = template.Copy()
+    result.Body().Clear()
+    const last = ds.Records().Size() - 1 if to < 0 else numeric.MinInt(to, ds.Records().Size() - 1)
+    for r in range(from, last + 1, 1) {
+        const one = MailMergeInstantiate(template, ds.Records().At(r))
+        const items = cells.Handles<Block>()
+        items.AddAll(one.Body().Items())
+        var i = 0
+        while i < items.Size() {
+            const b = items.At(i)
+            const p = b.AsParagraph()
+            if !p.IsNull() && !p.Section().IsNull() {
+                p.SetSection(NoSection())
+            }
+            if i == items.Size() - 1 && r < last && !p.IsNull() {
+                const sec = template.FinalSection().Copy()
+                sec.SetStart(SectionStart.NextPage)
+                p.SetSection(sec.Clone())
+            }
+            discard one.Body().Items().Remove(b)
+            result.Body().Add(b)
+            i += 1
+        }
+    }
+    if result.Body().Size() == 0 {
+        result.Body().Add(NewParagraph("Normal").base)
+    }
+    result.SetMergeSource(.None)
+    return result
+}
+
+fn MailMergeLabelSpecs() cells.List<LabelSpec> {
+    const l = cells.Handles<LabelSpec>()
+    l.Add(NewLabelSpec("Avery 5160 / L7160 (address, 30 per page)", 612.0, 792.0, 36.0, 13.5, 189.0, 72.0, 9.0, 0.0, 3, 10))
+    l.Add(NewLabelSpec("Avery 5162 (address, 14 per page)", 612.0, 792.0, 60.5, 11.25, 288.0, 96.0, 13.5, 0.0, 2, 7))
+    l.Add(NewLabelSpec("Avery 5163 (shipping, 10 per page)", 612.0, 792.0, 36.0, 11.25, 288.0, 144.0, 13.5, 0.0, 2, 5))
+    l.Add(NewLabelSpec("Avery L7163 (A4, 14 per page)", 595.3, 841.9, 42.5, 13.3, 283.5, 107.7, 7.1, 0.0, 2, 7))
+    l.Add(NewLabelSpec("Avery L7160 (A4, 21 per page)", 595.3, 841.9, 42.5, 20.4, 181.4, 107.7, 7.1, 0.0, 3, 7))
+    l.Add(NewLabelSpec("Herma 4453 (A4, 24 per page)", 595.3, 841.9, 25.5, 0.0, 198.4, 99.2, 0.0, 0.0, 3, 8))
+    return l
+}
+
+fn MailMergeLabels(labelTemplate BlockList, ds DataSource, spec LabelSpec, fixedText String) Document {
+    const d = DocumentCreateBlank()
+    d.Body().Clear()
+    const s = d.FinalSection()
+    s.SetPageW(spec.PageW())
+    s.SetPageH(spec.PageH())
+    s.SetMarginTop(spec.Top())
+    s.SetMarginLeft(spec.Left())
+    s.SetMarginRight(0.0)
+    s.SetMarginBottom(0.0)
+    s.SetHeaderDist(0.0)
+    s.SetFooterDist(0.0)
+    const count = ds.Records().Size() if !ds.IsNull() else spec.Cols() * spec.Rows()
+    const perPage = spec.Cols() * spec.Rows()
+    const pages = numeric.MaxInt(1, (count + perPage - 1) / perPage)
+    var idx = 0
+    for pg in range(0, pages, 1) {
+        const ncols = spec.Cols() * 2 - 1
+        const grid = values.RealsFilled(ncols, 0.0)
+        for c in range(0, ncols, 1) {
+            grid.Set(c, spec.W() if c % 2 == 0 else spec.Hgap())
+        }
+        const t = NewTable()
+        t.SetStyle(.Some("PlainTable"))
+        t.SetGrid(grid.Copy())
+        t.SetFixedLayout(true)
+        t.SetMarginL(6.0)
+        t.SetMarginR(6.0)
+        var r = 0
+        while r < spec.Rows() {
+            const row = NewTableRow()
+            row.SetHeight(spec.H())
+            row.SetHeightExact(true)
+            row.SetCantSplit(true)
+            for c in range(0, ncols, 1) {
+                const cell = NewTableCell()
+                if c % 2 == 0 && idx < count {
+                    var content = NoBlockList()
+                    if !ds.IsNull() {
+                        const tmp = NewDocument()
+                        tmp.SetBody(labelTemplate.Copy(OwnedByDocument(tmp)))
+                        content = MailMergeInstantiate(tmp, ds.Records().At(idx)).Body()
+                    } else {
+                        content = NewBlockList(NoOwner())
+                        for line in cells.Split(fixedText, "\n", 0).Items() {
+                            content.Add(NewParagraphWithText(line, "NoSpacing", NoCharProps()).base)
+                        }
+                    }
+                    for b in content.Items().Items() {
+                        cell.Blocks().Add(b.Copy())
+                    }
+                    idx += 1
+                }
+                if cell.Blocks().Size() == 0 {
+                    cell.Blocks().Add(NewParagraph("NoSpacing").base)
+                }
+                row.Cells().Add(cell.Clone())
+            }
+            t.Rows().Add(row.Clone())
+            r += 1
+        }
+        d.Body().Add(t.base)
+        const after = NewParagraph("NoSpacing")
+        after.Props().SetSpaceAfter(0.0)
+        after.MarkProps().SetSize(1.0)
+        if pg < pages - 1 {
+            after.Inlines().Add(NewBreak(BreakKind.Page).base.Clone())
+        }
+        d.Body().Add(after.base)
+        if idx >= count break
+    }
+    return d
+}
+
+fn MailMergeEnvelope(sender String, recipient String, dl bool) Document {
+    const d = DocumentCreateBlank()
+    d.Body().Clear()
+    const s = d.FinalSection()
+    if dl {
+        s.SetPageW(623.6)
+        s.SetPageH(311.8)
+    } else {
+        s.SetPageW(684.0)
+        s.SetPageH(297.0)
+    }
+    s.SetLandscape(true)
+    s.SetMarginTop(25.0)
+    s.SetMarginLeft(25.0)
+    s.SetMarginRight(25.0)
+    s.SetMarginBottom(25.0)
+    for line in cells.Split(sender, "\n", 0).Items() {
+        d.Body().Add(NewParagraphWithText(line, "NoSpacing", NoCharProps()).base)
+    }
+    const gap = NewParagraph("NoSpacing")
+    gap.Props().SetSpaceAfter(s.PageH() * 0.28)
+    d.Body().Add(gap.base)
+    for line2 in cells.Split(recipient, "\n", 0).Items() {
+        const p = NewParagraphWithText(line2, "NoSpacing", NoCharProps())
+        p.Props().SetIndLeft(s.PageW() * 0.42)
+        p.MarkProps().SetSize(12.0)
+        d.Body().Add(p.base)
+    }
+    return d
+}
+
+fn plainValue(node jsondoc.Node) String {
+    match node.GetValueKind() {
+        Int: format.I64(node.GetInt())
+        Double: values.Fixed(node.GetDouble(), 6)
+        Bool: "TRUE" if node.GetBoolean() else "FALSE"
+        _: cells.OrEmpty(node.GetString())
+    }
+}

@@ -1,0 +1,5 @@
+package main
+
+import write
+
+fn main(args [String]) i32 { write.RunWrite(args) }

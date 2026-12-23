@@ -1,0 +1,2261 @@
+package write
+
+import sinty.cells
+import sinty.drawing
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import sinty.xmldoc
+import sit
+import std.format
+import std.text as strings
+
+enum FileFormat {
+    Docx
+    Dotx
+    Docm
+    Odt
+    Ott
+    Rtf
+    Html
+    Markdown
+    Text
+    Doc
+    Pdf
+    Epub
+    OtherOffice
+    Unknown
+}
+
+methods FileFormat {
+    fn Value(self) i32 {
+        match self {
+            Docx: 0
+            Dotx: 1
+            Docm: 2
+            Odt: 3
+            Ott: 4
+            Rtf: 5
+            Html: 6
+            Markdown: 7
+            Text: 8
+            Doc: 9
+            Pdf: 10
+            Epub: 11
+            OtherOffice: 12
+            Unknown: 13
+        }
+    }
+
+    fn Rich(self) bool {
+        return self.Value() == FileFormat.Docx.Value() || self.Value() == FileFormat.Dotx.Value() || self.Value() == FileFormat.Docm.Value() || self.Value() == FileFormat.Odt.Value() || self.Value() == FileFormat.Ott.Value() || self.Value() == FileFormat.Rtf.Value() || self.Value() == FileFormat.Doc.Value() || self.Value() == FileFormat.Html.Value() || self.Value() == FileFormat.Epub.Value()
+    }
+
+    fn Writable(self) bool {
+        return self.Value() == FileFormat.Docx.Value() || self.Value() == FileFormat.Dotx.Value() || self.Value() == FileFormat.Odt.Value() || self.Value() == FileFormat.Ott.Value() || self.Value() == FileFormat.Rtf.Value() || self.Value() == FileFormat.Html.Value() || self.Value() == FileFormat.Markdown.Value() || self.Value() == FileFormat.Text.Value() || self.Value() == FileFormat.Epub.Value()
+    }
+
+    fn Extension(self) String {
+        match self {
+            Docx: {
+                return "docx"
+            }
+            Dotx: {
+                return "dotx"
+            }
+            Docm: {
+                return "docm"
+            }
+            Odt: {
+                return "odt"
+            }
+            Ott: {
+                return "ott"
+            }
+            Rtf: {
+                return "rtf"
+            }
+            Html: {
+                return "html"
+            }
+            Markdown: {
+                return "md"
+            }
+            Text: {
+                return "txt"
+            }
+            Doc: {
+                return "doc"
+            }
+            Pdf: {
+                return "pdf"
+            }
+            Epub: {
+                return "epub"
+            }
+            _: {
+                return ""
+            }
+        }
+    }
+
+    fn Label(self) String {
+        match self {
+            Docx: {
+                return i18n.TrIn("singularity-write", "Word Document")
+            }
+            Dotx: {
+                return i18n.TrIn("singularity-write", "Word Template")
+            }
+            Docm: {
+                return i18n.TrIn("singularity-write", "Word Macro-Enabled Document")
+            }
+            Odt: {
+                return i18n.TrIn("singularity-write", "OpenDocument Text")
+            }
+            Ott: {
+                return i18n.TrIn("singularity-write", "OpenDocument Text Template")
+            }
+            Rtf: {
+                return i18n.TrIn("singularity-write", "Rich Text Format")
+            }
+            Html: {
+                return i18n.TrIn("singularity-write", "Web Page")
+            }
+            Markdown: {
+                return i18n.TrIn("singularity-write", "Markdown")
+            }
+            Text: {
+                return i18n.TrIn("singularity-write", "Plain Text")
+            }
+            Doc: {
+                return i18n.TrIn("singularity-write", "Word 97-2003 Document")
+            }
+            Pdf: {
+                return i18n.TrIn("singularity-write", "PDF")
+            }
+            Epub: {
+                return i18n.TrIn("singularity-write", "EPUB Book")
+            }
+            _: {
+                return i18n.TrIn("singularity-write", "Unknown")
+            }
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn FileFormatOf(value i32) FileFormat {
+    if value == 1 return FileFormat.Dotx
+    if value == 2 return FileFormat.Docm
+    if value == 3 return FileFormat.Odt
+    if value == 4 return FileFormat.Ott
+    if value == 5 return FileFormat.Rtf
+    if value == 6 return FileFormat.Html
+    if value == 7 return FileFormat.Markdown
+    if value == 8 return FileFormat.Text
+    if value == 9 return FileFormat.Doc
+    if value == 10 return FileFormat.Pdf
+    if value == 11 return FileFormat.Epub
+    if value == 12 return FileFormat.OtherOffice
+    if value == 13 return FileFormat.Unknown
+    FileFormat.Docx
+}
+
+fn FileFormatFromExtension(name String) FileFormat {
+    const n = values.Down(name)
+    if strings.EndsWith(n, ".docx") return FileFormat.Docx
+    if strings.EndsWith(n, ".dotx") return FileFormat.Dotx
+    if strings.EndsWith(n, ".docm") || strings.EndsWith(n, ".dotm") return FileFormat.Docm
+    if strings.EndsWith(n, ".odt") return FileFormat.Odt
+    if strings.EndsWith(n, ".ott") return FileFormat.Ott
+    if strings.EndsWith(n, ".rtf") return FileFormat.Rtf
+    if strings.EndsWith(n, ".html") || strings.EndsWith(n, ".htm") || strings.EndsWith(n, ".xhtml") return FileFormat.Html
+    if strings.EndsWith(n, ".md") || strings.EndsWith(n, ".markdown") return FileFormat.Markdown
+    if strings.EndsWith(n, ".txt") || strings.EndsWith(n, ".text") return FileFormat.Text
+    if strings.EndsWith(n, ".doc") || strings.EndsWith(n, ".dot") return FileFormat.Doc
+    if strings.EndsWith(n, ".pdf") return FileFormat.Pdf
+    if strings.EndsWith(n, ".epub") return FileFormat.Epub
+    return FileFormat.Unknown
+}
+
+struct imageSrcData {
+    run fn(ImageRun) String
+}
+
+struct ImageSrc implements cells.Handle<ImageSrc> {
+    cell cells.Cell<imageSrcData>
+
+    fn Clone(self) ImageSrc { ImageSrc { cell = self.cell.Clone() } }
+
+    fn Same(self, other ImageSrc) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, img ImageRun) String { cells.Read(self.cell, fn(data imageSrcData) String capture(img) { runImageSrc(data.run, img) }) }
+}
+
+fn NoImageSrc() ImageSrc { ImageSrc { cell = cells.NullCell<imageSrcData>() } }
+
+fn NewImageSrc($run fn(ImageRun) String) ImageSrc { ImageSrc { cell = cells.NewCell<imageSrcData>(imageSrcData { run = run }) } }
+
+fn runImageSrc(call fn(ImageRun) String, img ImageRun) String { call(img) }
+
+struct bytesResolverData {
+    run fn(String) values.Octets
+}
+
+struct BytesResolver implements cells.Handle<BytesResolver> {
+    cell cells.Cell<bytesResolverData>
+
+    fn Clone(self) BytesResolver { BytesResolver { cell = self.cell.Clone() } }
+
+    fn Same(self, other BytesResolver) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, src String) values.Octets { cells.Read(self.cell, fn(data bytesResolverData) values.Octets capture(src) { runBytesResolver(data.run, src) }) }
+}
+
+fn NoBytesResolver() BytesResolver { BytesResolver { cell = cells.NullCell<bytesResolverData>() } }
+
+fn NewBytesResolver($run fn(String) values.Octets) BytesResolver { BytesResolver { cell = cells.NewCell<bytesResolverData>(bytesResolverData { run = run }) } }
+
+fn runBytesResolver(call fn(String) values.Octets, src String) values.Octets { call(src) }
+
+struct formatsData {
+    made bool
+}
+
+struct Formats implements cells.Handle<Formats> {
+    cell cells.Cell<formatsData>
+
+    fn Clone(self) Formats { Formats { cell = self.cell.Clone() } }
+
+    fn Same(self, other Formats) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoFormats() Formats { Formats { cell = cells.NullCell<formatsData>() } }
+
+fn formatsFields() formatsData {
+
+    formatsData {
+        made = true
+    }
+}
+
+fn freshFormats() Formats {
+
+    Formats { cell = cells.NewCell(formatsFields()) }
+}
+
+fn NewFormats() Formats {
+    const made = freshFormats()
+    made
+}
+
+fn FormatsSniff(data values.Octets, name String) FileFormat {
+    const byExt = FileFormatFromExtension(name)
+    if ZipReaderIsZip(data) {
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = NewZipReader(data) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const z = got.Clone()
+            if z.Has("word/document.xml") {
+                if byExt == FileFormat.Dotx || byExt == FileFormat.Docm return byExt
+                return FileFormat.Docx
+            }
+            const got2 = z.ReadText("mimetype") else fault {
+                failure = .Some(fault)
+                break
+            }
+            const mt = cells.CopyOption(got2)
+            if !mt.IsNone() {
+                if cells.Strip(cells.OrEmpty(mt)) == "application/vnd.oasis.opendocument.text" return FileFormat.Odt
+                if cells.Strip(cells.OrEmpty(mt)) == "application/vnd.oasis.opendocument.text-template" return FileFormat.Ott
+                if cells.Strip(cells.OrEmpty(mt)) == "application/epub+zip" return FileFormat.Epub
+                return FileFormat.OtherOffice
+            }
+            if z.Has("[Content_Types].xml") {
+                const got3 = z.ReadText("[Content_Types].xml") else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const ct = cells.CopyOption(got3)
+                if !ct.IsNone() && strings.Contains(cells.OrEmpty(ct), "wordprocessingml") return FileFormat.Docx
+                return FileFormat.OtherOffice
+            }
+            break
+        }
+        return FileFormat.Unknown
+    }
+    if data.Size() >= 8 && i32.From(data.At(0)) == 0xD0 && i32.From(data.At(1)) == 0xCF && i32.From(data.At(2)) == 0x11 && i32.From(data.At(3)) == 0xE0 {
+        if byExt == FileFormat.Doc return FileFormat.Doc
+        return FileFormat.Doc
+    }
+    if data.Size() >= 5 && i32.From(data.At(0)) == 123 && i32.From(data.At(1)) == 92 && i32.From(data.At(2)) == 114 && i32.From(data.At(3)) == 116 && i32.From(data.At(4)) == 102 return FileFormat.Rtf
+    if data.Size() >= 5 && i32.From(data.At(0)) == 37 && i32.From(data.At(1)) == 80 && i32.From(data.At(2)) == 68 && i32.From(data.At(3)) == 70 return FileFormat.Pdf
+    var i = 0
+    while i < data.Size() && i < 8192 {
+        if i32.From(data.At(i)) == 0 return FileFormat.Unknown
+        i += 1
+    }
+    const sb = cells.NewWriter()
+    sb.Append(cells.Substring(data.Text(), 0, numeric.MinInt(data.Size(), 8192)))
+    const head = sb.Text()
+    if !values.IsUtf8(head) {
+        const lh = values.Down(head)
+        if strings.Contains(lh, "<html") || strings.Contains(lh, "<!doctype html") return FileFormat.Html
+        return FileFormat.Markdown if byExt == FileFormat.Markdown else FileFormat.Text
+    }
+    const lh = values.Down(cells.Strip(head))
+    if strings.StartsWith(lh, "<!doctype html") || strings.StartsWith(lh, "<html") || byExt == FileFormat.Html && strings.StartsWith(lh, "<") return FileFormat.Html
+    if byExt == FileFormat.Markdown return FileFormat.Markdown
+    if byExt == FileFormat.Text return FileFormat.Text
+    if byExt == FileFormat.Unknown return FileFormat.Text
+    return byExt
+}
+
+fn FormatsLoad(data values.Octets, fmt FileFormat) Result<Document, values.Fault> {
+    if fmt == FileFormat.Docx || fmt == FileFormat.Dotx || fmt == FileFormat.Docm {
+        const got = DocxReaderLoad(data) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+    if fmt == FileFormat.Odt || fmt == FileFormat.Ott {
+        const got = OdtReaderLoad(data) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+    if fmt == FileFormat.Rtf {
+        const got = RtfReaderLoad(data) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+    if fmt == FileFormat.Html return .Ok(HtmlReaderLoad(FormatsDecodeText(data), .None))
+    if fmt == FileFormat.Text return .Ok(FormatsFromText(FormatsDecodeText(data)))
+    if fmt == FileFormat.Doc {
+        const got = DocReaderLoad(data) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+    if fmt == FileFormat.Epub {
+        const got = EpubReaderLoad(data) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+    if fmt == FileFormat.Markdown {
+        const md = NewParser()
+        return .Ok(HtmlReaderLoadFragment(md.ToHtml(FormatsDecodeText(data))))
+    }
+    return .Err(values.NewFault("Write.FormatError.UNSUPPORTED", i18n.TrIn("singularity-write", "Write cannot open this kind of file.")))
+}
+
+fn FormatsChartsAsPictures(doc Document) Document {
+    var any = false
+    for p in StoryAll(doc).Items() {
+        for i in p.Inlines().Items() {
+            if i.IsChartRun() {
+                any = true
+            }
+        }
+    }
+    if !any return doc.Clone()
+    const d = doc.Copy()
+    for p2 in StoryAll(d).Items() {
+        var k = 0
+        while k < p2.Inlines().Size() {
+            const ch = p2.Inlines().At(k).AsChartRun()
+            if ch.IsNull() {
+                k += 1
+                continue
+            }
+            if ch.Preview().IsNull() {
+                const before = k
+                k -= 1
+                discard p2.Inlines().RemoveAt(before)
+                k += 1
+                continue
+            }
+            const img = NewImageRun(ch.Preview(), "image/png")
+            img.base.SetWidth(ch.base.Width())
+            img.base.SetHeight(ch.base.Height())
+            img.base.SetWrap(ch.base.Wrap())
+            img.base.SetHalign(ch.base.Halign())
+            img.base.SetAlt(ch.base.Alt() if ch.base.Alt() != "" else i18n.TrIn("singularity-write", "Chart"))
+            img.base.SetTitle(ch.base.Title())
+            img.base.base.SetProps(ch.base.base.Props())
+            p2.Inlines().Set(k, img.base.base.Clone())
+            k += 1
+        }
+        p2.base.Touch()
+    }
+    return d
+}
+
+fn FormatsSave(src Document, fmt FileFormat) Result<values.Octets, values.Fault> {
+    const doc = src.Clone() if fmt == FileFormat.Docx || fmt == FileFormat.Docm || fmt == FileFormat.Dotx || fmt == FileFormat.Odt || fmt == FileFormat.Ott else FormatsChartsAsPictures(src)
+    if fmt == FileFormat.Docx || fmt == FileFormat.Docm {
+        const got = DocxWriterSave(doc, false) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+    if fmt == FileFormat.Dotx {
+        const got = DocxWriterSave(doc, true) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+    if fmt == FileFormat.Odt {
+        const got = OdtWriterSave(doc, false) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+    if fmt == FileFormat.Ott {
+        const got = OdtWriterSave(doc, true) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+    if fmt == FileFormat.Rtf return .Ok(RtfWriterSave(doc))
+    if fmt == FileFormat.Html return .Ok(values.OctetsOfText(HtmlWriterSave(doc)))
+    if fmt == FileFormat.Markdown return .Ok(values.OctetsOfText(MarkdownWriterSave(doc)))
+    if fmt == FileFormat.Text return .Ok(values.OctetsOfText(FormatsToText(doc)))
+    if fmt == FileFormat.Epub {
+        const got = EpubWriterSave(doc) else fault { return .Err(fault) }
+        return .Ok(got.Clone())
+    }
+    return .Err(values.NewFault("Write.FormatError.UNSUPPORTED", i18n.TrIn("singularity-write", "Write cannot save in this format.")))
+}
+
+fn FormatsDecodeText(data values.Octets) String {
+    const sb = cells.NewWriter()
+    sb.Append(cells.Substring(data.Text(), 0, data.Size()))
+    var s = sb.Text()
+    if strings.StartsWith(s, "﻿") {
+        s = cells.Substring(s, 3, -1)
+    }
+    if data.Size() >= 2 && (i32.From(data.At(0)) == 0xFF && i32.From(data.At(1)) == 0xFE || i32.From(data.At(0)) == 0xFE && i32.From(data.At(1)) == 0xFF) {
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = platform.Convert(values.OctetsOfText(data.Text()), "UTF-8", "UTF-16LE" if i32.From(data.At(0)) == 0xFF else "UTF-16BE") else fault {
+                failure = .Some(fault)
+                break
+            }
+            return cells.Substring(got.Text(), 3, -1)
+        }
+    }
+    if values.IsUtf8(s) return s
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = platform.Convert(values.OctetsOfText(s), "UTF-8", "CP1252") else fault {
+            failure = .Some(fault)
+            break
+        }
+        return got.Text()
+    }
+    match failure {
+        Some(e): {
+            return values.ValidText(s)
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn FormatsFromText(text String) Document {
+    const d = DocumentCreateBlank()
+    d.Body().Clear()
+    for line in cells.Split(values.Replaced(values.Replaced(text, "\r\n", "\n"), "\r", "\n"), "\n", 0).Items() {
+        const p = NewParagraph("Normal")
+        if strings.Contains(line, "\t") {
+            const parts = cells.Split(line, "\t", 0)
+            for i in range(0, parts.Size(), 1) {
+                if i > 0 {
+                    p.Inlines().Add(NewTab().base.Clone())
+                }
+                if parts.At(i) != "" {
+                    p.Inlines().Add(NewTextRun(parts.At(i), NoCharProps()).base.Clone())
+                }
+            }
+        } else {
+            if line != "" {
+                p.Inlines().Add(NewTextRun(line, NoCharProps()).base.Clone())
+            }
+        }
+        p.Props().SetSpaceAfter(0.0)
+        d.Body().Add(p.base)
+    }
+    if d.Body().Size() > 1 && d.Body().Get(d.Body().Size() - 1).AsParagraph().IsEmpty() {
+        d.Body().RemoveAt(d.Body().Size() - 1)
+    }
+    if d.Body().Size() == 0 {
+        d.Body().Add(NewParagraph("Normal").base)
+    }
+    return d
+}
+
+fn FormatsToText(doc Document) String {
+    const sb = cells.NewWriter()
+    FormatsTextBlocks(doc, doc.Body(), sb)
+    return sb.Text()
+}
+
+fn FormatsTextBlocks(doc Document, list BlockList, sb cells.Writer) void {
+    const counter = NewListCounter(doc.Numbering())
+    for b in list.Items().Items() {
+        const p = b.AsParagraph()
+        if !p.IsNull() {
+            if p.Props().NumId() > 0 {
+                const lab = counter.Label(p.Props().NumId(), numeric.MaxInt(0, p.Props().NumLevel()))
+                if !lab.IsNone() {
+                    sb.Append(values.RepeatText(32, numeric.MaxInt(0, p.Props().NumLevel()) * 2))
+                    sb.Append(cells.OrEmpty(lab) + " ")
+                }
+            }
+            sb.Append(p.PlainText(false))
+            sb.AppendChar(10)
+            continue
+        }
+        const t = b.AsTable()
+        if !t.IsNull() {
+            for r in t.Rows().Items() {
+                var cellsValue = cells.Texts()
+                for c in r.Cells().Items() {
+                    cellsValue.Add(values.Replaced(c.PlainText(), "\n", " "))
+                }
+                sb.Append(cells.Join("\t", cellsValue))
+                sb.AppendChar(10)
+            }
+            continue
+        }
+        const fb = b.AsFieldBlock()
+        if !fb.IsNull() {
+            FormatsTextBlocks(doc, fb.Result(), sb)
+        }
+    }
+}
+
+struct htmlReaderData {
+    resolver BytesResolver
+    doc Document
+    baseDir Option<String>
+    para Paragraph
+    target BlockList
+    stack cells.List<CharProps>
+    lists cells.List<i32>
+    pre bool
+    notes cells.Map<String, Note>
+    noteRefs cells.Map<String, NoteRef>
+}
+
+struct HtmlReader implements cells.Handle<HtmlReader> {
+    cell cells.Cell<htmlReaderData>
+
+    fn Clone(self) HtmlReader { HtmlReader { cell = self.cell.Clone() } }
+
+    fn Same(self, other HtmlReader) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Resolver(self) BytesResolver { cells.Read(self.cell, fn(data htmlReaderData) BytesResolver { data.resolver.Clone() }) }
+
+    fn SetResolver(self, value BytesResolver) void { self.cell.Edit(fn(&data htmlReaderData) void capture(value) { data.resolver = value.Clone() }) }
+
+    fn Doc(self) Document { cells.Read(self.cell, fn(data htmlReaderData) Document { data.doc.Clone() }) }
+
+    fn SetDoc(self, value Document) void { self.cell.Edit(fn(&data htmlReaderData) void capture(value) { data.doc = value.Clone() }) }
+
+    fn BaseDir(self) Option<String> { cells.Read(self.cell, fn(data htmlReaderData) Option<String> { cells.CopyOption(data.baseDir) }) }
+
+    fn SetBaseDir(self, value Option<String>) void { self.cell.Edit(fn(&data htmlReaderData) void capture(value) { data.baseDir = cells.CopyOption(value) }) }
+
+    fn Para(self) Paragraph { cells.Read(self.cell, fn(data htmlReaderData) Paragraph { data.para.Clone() }) }
+
+    fn SetPara(self, value Paragraph) void { self.cell.Edit(fn(&data htmlReaderData) void capture(value) { data.para = value.Clone() }) }
+
+    fn Target(self) BlockList { cells.Read(self.cell, fn(data htmlReaderData) BlockList { data.target.Clone() }) }
+
+    fn SetTarget(self, value BlockList) void { self.cell.Edit(fn(&data htmlReaderData) void capture(value) { data.target = value.Clone() }) }
+
+    fn Stack(self) cells.List<CharProps> { cells.Read(self.cell, fn(data htmlReaderData) cells.List<CharProps> { data.stack.Clone() }) }
+
+    fn SetStack(self, value cells.List<CharProps>) void { self.cell.Edit(fn(&data htmlReaderData) void capture(value) { data.stack = value.Clone() }) }
+
+    fn Lists(self) cells.List<i32> { cells.Read(self.cell, fn(data htmlReaderData) cells.List<i32> { data.lists.Clone() }) }
+
+    fn SetLists(self, value cells.List<i32>) void { self.cell.Edit(fn(&data htmlReaderData) void capture(value) { data.lists = value.Clone() }) }
+
+    fn Pre(self) bool { cells.Read(self.cell, fn(data htmlReaderData) bool { data.pre }) }
+
+    fn SetPre(self, value bool) void { self.cell.Edit(fn(&data htmlReaderData) void capture(value) { data.pre = value }) }
+
+    fn Notes(self) cells.Map<String, Note> { cells.Read(self.cell, fn(data htmlReaderData) cells.Map<String, Note> { data.notes.Clone() }) }
+
+    fn SetNotes(self, value cells.Map<String, Note>) void { self.cell.Edit(fn(&data htmlReaderData) void capture(value) { data.notes = value.Clone() }) }
+
+    fn NoteRefs(self) cells.Map<String, NoteRef> { cells.Read(self.cell, fn(data htmlReaderData) cells.Map<String, NoteRef> { data.noteRefs.Clone() }) }
+
+    fn SetNoteRefs(self, value cells.Map<String, NoteRef>) void { self.cell.Edit(fn(&data htmlReaderData) void capture(value) { data.noteRefs = value.Clone() }) }
+
+    fn Read(self, html String, baseDir Option<String>) Document {
+        self.SetBaseDir(cells.CopyOption(baseDir))
+        self.SetDoc(DocumentCreateBlank())
+        self.Doc().Body().Clear()
+        return self.ReadInto(html, self.Doc())
+    }
+
+    fn ReadInto(self, html String, targetDoc Document) Document {
+        self.SetDoc(targetDoc.Clone())
+        self.SetTarget(self.Doc().Body())
+        self.Stack().Add(NewCharProps())
+        const buf = values.OctetsOfText(html)
+        const h = xmldoc.ParseHtml(buf.Text(), ((1 | 32) | 64) | 2048)
+        if !h.IsNull() {
+            const root = h.Root()
+            if !root.IsNull() {
+                const head = XChild(root, "head")
+                if !head.IsNull() {
+                    const title = XChild(head, "title")
+                    if !title.IsNull() {
+                        self.Doc().Meta().SetTitle(cells.Strip(XText(title)))
+                    }
+                    for m in XKids(head, .Some("meta")).Items() {
+                        const name = values.Down(cells.Or(XAttr(m, "name"), ""))
+                        const content = cells.Or(XAttr(m, "content"), "")
+                        if name == "author" {
+                            self.Doc().Meta().SetAuthor(strings.Copy(content))
+                        } else {
+                            if name == "description" {
+                                self.Doc().Meta().SetDescription(strings.Copy(content))
+                            } else {
+                                if name == "keywords" {
+                                    self.Doc().Meta().SetKeywords(strings.Copy(content))
+                                }
+                            }
+                        }
+                    }
+                }
+                const body = XChild(root, "body")
+                self.Walk(body if !body.IsNull() else root)
+            }
+        }
+        self.EndPara()
+        self.AttachNotes()
+        if self.Doc().Body().Size() == 0 {
+            self.Doc().Body().Add(NewParagraph("Normal").base)
+        }
+        return self.Doc()
+    }
+
+    fn AttachNotes(self) void {
+        const table = self.NoteRefs()
+        for key in table.Keys().Items() {
+            const entry = table.At(key)
+            const n = values.ValueOr<Note>(self.Notes().Get(key), NoNote())
+            if !n.IsNull() {
+                entry.SetNote(n.Clone())
+            }
+        }
+    }
+
+    fn Top(self) CharProps {
+        return self.Stack().At(self.Stack().Size() - 1)
+    }
+
+    fn EnsurePara(self) Paragraph {
+        if self.Para().IsNull() {
+            self.SetPara(NewParagraph("Normal"))
+            self.Target().Add(self.Para().base)
+        }
+        return self.Para()
+    }
+
+    fn EndPara(self) void {
+        if !self.Para().IsNull() {
+            self.Para().Normalize()
+            self.SetPara(NoParagraph())
+        }
+    }
+
+    fn Block(self, style String) void {
+        self.EndPara()
+        self.SetPara(NewParagraph(style))
+        self.Target().Add(self.Para().base)
+    }
+
+    fn Text(self, raw String) void {
+        var t = strings.Copy(raw)
+        if !self.Pre() {
+            const sb = cells.NewWriter()
+            var sp = false
+            var c u32 = 0
+            var i = 0
+            while cells.NextChar(t, &i, &c) {
+                if c == 32 || c == 10 || c == 13 || c == 9 {
+                    if !sp {
+                        sb.AppendChar(32)
+                    }
+                    sp = true
+                } else {
+                    sb.AppendChar(c)
+                    sp = false
+                }
+            }
+            t = sb.Text()
+            if self.Para().IsNull() && cells.Strip(t) == "" return
+            if !self.Para().IsNull() && self.Para().IsEmpty() && strings.StartsWith(t, " ") {
+                t = cells.Chug(t)
+            }
+            if !self.Para().IsNull() && self.Para().Inlines().Size() > 0 && self.Para().Inlines().At(self.Para().Inlines().Size() - 1).IsFormField() {
+                const ct = cells.Chug(t)
+                if strings.StartsWith(ct, "☐") || strings.StartsWith(ct, "☑") || strings.StartsWith(ct, "☒") {
+                    t = cells.Chug(cells.Substring(ct, cells.CharOffset(ct, 1), -1))
+                }
+            }
+        }
+        if t == "" return
+        const p = self.EnsurePara()
+        if self.Pre() && strings.Contains(t, "\n") {
+            const lines = cells.Split(t, "\n", 0)
+            for i in range(0, lines.Size(), 1) {
+                if i > 0 {
+                    p.Inlines().Add(NewBreak(BreakKind.Line).base.Clone())
+                }
+                if lines.At(i) != "" {
+                    p.Inlines().Add(NewTextRun(lines.At(i), self.Top()).base.Clone())
+                }
+            }
+            return
+        }
+        p.Inlines().Add(NewTextRun(t, self.Top()).base.Clone())
+    }
+
+    fn Push(self, c CharProps) void {
+        const n = self.Top().Copy()
+        n.Overlay(c)
+        self.Stack().Add(n.Clone())
+    }
+
+    fn Pop(self) void {
+        if self.Stack().Size() > 1 {
+            discard self.Stack().RemoveAt(self.Stack().Size() - 1)
+        }
+    }
+
+    fn Css(self, style Option<String>) CharProps {
+        const c = NewCharProps()
+        if style.IsNone() return c
+        for decl in cells.Split(cells.OrEmpty(style), ";", 0).Items() {
+            const colon = cells.IndexOfChar(decl, 58, 0)
+            if colon < 0 continue
+            const k = values.Down(cells.Strip(cells.Substring(decl, 0, colon)))
+            const v = cells.Strip(cells.Substring(decl, colon + 1, -1))
+            const vl = values.Down(v)
+            if k == "font-weight" {
+                c.SetBold(TriOf(vl == "bold" || vl == "bolder" || numeric.ParseInt(vl) >= 600))
+            }
+            if k == "font-style" {
+                c.SetItalic(TriOf(vl == "italic" || vl == "oblique"))
+            }
+            if k == "text-decoration" || k == "text-decoration-line" {
+                if strings.Contains(vl, "underline") {
+                    c.SetUnderline(Underline.Single)
+                }
+                if strings.Contains(vl, "line-through") {
+                    c.SetStrike(Tri.On)
+                }
+            }
+            if k == "color" {
+                c.SetColor(HtmlReaderCssColor(v))
+            }
+            if k == "background-color" || k == "background" {
+                c.SetHighlight(HtmlReaderCssColor(v))
+            }
+            if k == "font-size" {
+                if strings.EndsWith(vl, "pt") || strings.EndsWith(vl, "px") || strings.EndsWith(vl, "em") {
+                    const sz = values.ParseReal(cells.Substring(vl, 0, cells.Length(vl) - 2)) * 11.0 if strings.EndsWith(vl, "em") else XLengthPt(.Some(strings.Copy(vl)), 0.0)
+                    if sz > 0.0 {
+                        c.SetSize(sz)
+                    }
+                }
+            }
+            if k == "font-family" {
+                const f = cells.Strip(values.Replaced(values.Replaced(cells.Split(v, ",", 0).At(0), "\"", ""), "'", ""))
+                if f != "" && f != "inherit" && f != "serif" && f != "sans-serif" {
+                    c.SetFont(.Some(strings.Copy(f)))
+                }
+            }
+            if k == "vertical-align" {
+                if vl == "super" {
+                    c.SetValign(VAlign.Super)
+                } else {
+                    if vl == "sub" {
+                        c.SetValign(VAlign.Sub)
+                    }
+                }
+            }
+            if k == "font-variant" {
+                if vl == "small-caps" {
+                    c.SetCaps(Caps.Small)
+                }
+            }
+            if k == "text-transform" {
+                if vl == "uppercase" {
+                    c.SetCaps(Caps.All)
+                }
+            }
+        }
+        return c
+    }
+
+    fn ParaCss(self, p Paragraph, style Option<String>) void {
+        if style.IsNone() return
+        for decl in cells.Split(cells.OrEmpty(style), ";", 0).Items() {
+            const colon = cells.IndexOfChar(decl, 58, 0)
+            if colon < 0 continue
+            const k = values.Down(cells.Strip(cells.Substring(decl, 0, colon)))
+            const v = values.Down(cells.Strip(cells.Substring(decl, colon + 1, -1)))
+            if k == "text-align" {
+                p.Props().SetAlign(Align.Center if v == "center" else (Align.Right if v == "right" else (Align.Justify if v == "justify" else Align.Left)))
+            }
+            if k == "margin-left" {
+                p.Props().SetIndLeft(XLengthPt(.Some(strings.Copy(v)), 0.0))
+            }
+            if k == "text-indent" {
+                p.Props().SetIndFirst(XLengthPt(.Some(strings.Copy(v)), 0.0))
+            }
+        }
+    }
+
+    fn Walk(self, n xmldoc.Node) void {
+        var c = n.Children()
+        while !c.IsNull() {
+            if c.Kind() == xmldoc.TextNode() || c.Kind() == xmldoc.CDataNode() {
+                self.Text(cells.OrEmpty(c.Text()))
+                c = c.Next()
+                continue
+            }
+            if c.Kind() != xmldoc.ElementNode() {
+                c = c.Next()
+                continue
+            }
+            self.Element(c)
+            c = c.Next()
+        }
+    }
+
+    fn Element(self, c xmldoc.Node) void {
+        const tag = values.Down(c.Name())
+        const style = XAttr(c, "style")
+        const cls = cells.Or(XAttr(c, "class"), "")
+        if tag == "script" || tag == "style" || tag == "head" || tag == "title" || tag == "meta" return
+        if tag == "p" || tag == "div" {
+            if strings.Contains(cls, "footnotes") || strings.Contains(cls, "front-matter") {
+                if strings.Contains(cls, "footnotes") {
+                    self.ReadFootnotes(c)
+                }
+                return
+            }
+            if tag == "div" && HtmlReaderHasBlockChildren(c) {
+                self.Walk(c)
+                return
+            }
+            self.Block(self.ParaStyleOf(c, "Normal"))
+            self.ParaCss(self.Para(), style)
+            self.Push(self.Css(style))
+            self.Walk(c)
+            self.Pop()
+            self.EndPara()
+            return
+        }
+        if tag == "section" {
+            if strings.Contains(cls, "footnotes") {
+                self.ReadFootnotes(c)
+                return
+            }
+            self.Walk(c)
+            return
+        }
+        if tag == "h1" || tag == "h2" || tag == "h3" || tag == "h4" || tag == "h5" || tag == "h6" {
+            self.Block("Heading" + cells.Substring(tag, 1, -1))
+            self.ParaCss(self.Para(), style)
+            const hid = XAttr(c, "id")
+            if !hid.IsNone() {
+                self.Para().Inlines().Add(NewMark(MarkKind.BookmarkStart, cells.OrEmpty(hid)).base.Clone())
+            }
+            self.Push(self.Css(style))
+            self.Walk(c)
+            self.Pop()
+            if !hid.IsNone() {
+                self.Para().Inlines().Add(NewMark(MarkKind.BookmarkEnd, cells.OrEmpty(hid)).base.Clone())
+            }
+            self.EndPara()
+            return
+        }
+        if tag == "blockquote" {
+            self.EndPara()
+            const before = self.Target().Size()
+            self.Walk(c)
+            self.EndPara()
+            var i = before
+            while i < self.Target().Size() {
+                const p = self.Target().Get(i).AsParagraph()
+                if !p.IsNull() && p.Style() == "Normal" {
+                    p.SetStyle("Quote")
+                }
+                i += 1
+            }
+            return
+        }
+        if tag == "pre" {
+            self.Block("SourceCode")
+            self.SetPre(true)
+            self.Walk(c)
+            self.SetPre(false)
+            self.EndPara()
+            return
+        }
+        if tag == "br" {
+            self.EnsurePara().Inlines().Add(NewBreak(BreakKind.Line).base.Clone())
+            return
+        }
+        if tag == "hr" {
+            self.EndPara()
+            const hr = NewParagraph("Normal")
+            hr.Props().SetBorderBottom(NewBorderWith("single", 0.75, "#808080"))
+            self.Target().Add(hr.base)
+            return
+        }
+        if tag == "b" || tag == "strong" {
+            const b = NewCharProps()
+            b.SetBold(Tri.On)
+            b.Overlay(self.Css(style))
+            self.InlineWith(c, b)
+            return
+        }
+        if tag == "i" || tag == "em" || tag == "cite" || tag == "dfn" {
+            const i = NewCharProps()
+            i.SetItalic(Tri.On)
+            i.Overlay(self.Css(style))
+            self.InlineWith(c, i)
+            return
+        }
+        if tag == "u" || tag == "ins" {
+            const u = NewCharProps()
+            u.SetUnderline(Underline.Single)
+            self.InlineWith(c, u)
+            return
+        }
+        if tag == "s" || tag == "strike" || tag == "del" {
+            const s = NewCharProps()
+            s.SetStrike(Tri.On)
+            self.InlineWith(c, s)
+            return
+        }
+        if tag == "sup" {
+            if strings.Contains(cls, "fn") || strings.Contains(cls, "footnote") {
+                const a = XChild(c, "a")
+                const href = cells.Or(XAttr(a, "href"), "") if !a.IsNull() else ""
+                if strings.StartsWith(href, "#") {
+                    const r = NewNoteRef(NewNote(NoteKind.Footnote))
+                    self.NoteRefs().Set(cells.Substring(href, 1, -1), r.Clone())
+                    self.EnsurePara().Inlines().Add(r.base.Clone())
+                    return
+                }
+            }
+            const sp = NewCharProps()
+            sp.SetValign(VAlign.Super)
+            self.InlineWith(c, sp)
+            return
+        }
+        if tag == "sub" {
+            const sb = NewCharProps()
+            sb.SetValign(VAlign.Sub)
+            self.InlineWith(c, sb)
+            return
+        }
+        if tag == "code" || tag == "kbd" || tag == "samp" || tag == "tt" {
+            const cd = NewCharProps()
+            cd.SetFont(.Some("Liberation Mono"))
+            self.InlineWith(c, cd)
+            return
+        }
+        if tag == "mark" {
+            const mk = NewCharProps()
+            mk.SetHighlight(.Some("#ffff00"))
+            self.InlineWith(c, mk)
+            return
+        }
+        if tag == "small" {
+            const sm = NewCharProps()
+            sm.SetSize(9.0)
+            self.InlineWith(c, sm)
+            return
+        }
+        if tag == "font" {
+            const f = NewCharProps()
+            const colValue = XAttr(c, "color")
+            if !colValue.IsNone() {
+                f.SetColor(HtmlReaderCssColor(cells.OrEmpty(colValue)))
+            }
+            const face = XAttr(c, "face")
+            if !face.IsNone() {
+                f.SetFont(.Some(cells.Strip(cells.Split(cells.OrEmpty(face), ",", 0).At(0))))
+            }
+            self.InlineWith(c, f)
+            return
+        }
+        if tag == "span" {
+            if strings.Contains(cls, "check-fallback") return
+            self.InlineWith(c, self.Css(style))
+            return
+        }
+        if tag == "a" {
+            const l = NewCharProps()
+            const href2 = XAttr(c, "href")
+            if !href2.IsNone() && !cells.IsText(href2, "") {
+                l.SetLink(cells.CopyOption(href2))
+            }
+            const name = values.EitherText(XAttr(c, "name"), XAttr(c, "id"))
+            if !name.IsNone() && href2.IsNone() {
+                self.EnsurePara().Inlines().Add(NewMark(MarkKind.BookmarkStart, cells.OrEmpty(name)).base.Clone())
+            }
+            self.InlineWith(c, l)
+            if !name.IsNone() && href2.IsNone() {
+                self.EnsurePara().Inlines().Add(NewMark(MarkKind.BookmarkEnd, cells.OrEmpty(name)).base.Clone())
+            }
+            return
+        }
+        if tag == "img" {
+            self.Image(c)
+            return
+        }
+        if tag == "ul" || tag == "ol" {
+            self.List(c, tag == "ol")
+            return
+        }
+        if tag == "li" {
+            self.Walk(c)
+            return
+        }
+        if tag == "table" {
+            self.Table(c)
+            return
+        }
+        if tag == "input" {
+            if cells.Or(XAttr(c, "type"), "") == "checkbox" {
+                const ff = NewFormField(FormKind.Checkbox)
+                ff.SetChecked(!XAttr(c, "checked").IsNone())
+                self.EnsurePara().Inlines().Add(ff.base.Clone())
+            }
+            return
+        }
+        if tag == "dl" {
+            self.Walk(c)
+            return
+        }
+        if tag == "dt" {
+            self.Block("Normal")
+            const dt = NewCharProps()
+            dt.SetBold(Tri.On)
+            self.Push(dt)
+            self.Walk(c)
+            self.Pop()
+            self.EndPara()
+            return
+        }
+        if tag == "dd" {
+            self.Block("Normal")
+            self.Para().Props().SetIndLeft(36.0)
+            self.Walk(c)
+            self.EndPara()
+            return
+        }
+        self.Walk(c)
+    }
+
+    fn ParaStyleOf(self, c xmldoc.Node, fallback String) String {
+        const cls = cells.Or(XAttr(c, "class"), "")
+        for s in cells.Split(cls, " ", 0).Items() {
+            if strings.StartsWith(s, "style-") return cells.Substring(s, 6, -1)
+        }
+        return strings.Copy(fallback)
+    }
+
+    fn InlineWith(self, c xmldoc.Node, props CharProps) void {
+        self.Push(props)
+        self.Walk(c)
+        self.Pop()
+    }
+
+    fn Image(self, c xmldoc.Node) void {
+        const src = cells.Or(XAttr(c, "src"), "")
+        var data = values.NoOctets()
+        if strings.StartsWith(src, "data:") {
+            const comma = cells.IndexOfChar(src, 44, 0)
+            if comma > 0 && strings.Contains(cells.Substring(src, 0, comma), "base64") {
+                data = values.DecodeBase64(cells.Substring(src, comma + 1, -1))
+            }
+        } else {
+            var holds = src != "" && !self.Resolver().IsNull()
+            if holds {
+                data = self.Resolver().Call(src)
+                holds = !data.IsNull()
+            }
+            if holds {
+            } else {
+                if src != "" && !strings.StartsWith(src, "http") {
+                    const path = platform.FileForUri(src).GetPath() if strings.StartsWith(src, "file://") else .Some(values.JoinPath([cells.OrEmpty(self.BaseDir()), cells.OrEmpty(values.EitherText(platform.UriUnescape(src, ""), .Some(strings.Copy(src))))]) if !self.BaseDir().IsNone() && !strings.StartsWith(src, "/") else strings.Copy(src))
+                    var failure Option<values.Fault> = .None
+                    while true {
+                        var d = values.NoOctets()
+                        const got = values.ReadFile(cells.OrEmpty(path)) else fault {
+                            failure = .Some(fault)
+                            break
+                        }
+                        d = got.Clone()
+                        data = d.Copy()
+                        break
+                    }
+                }
+            }
+        }
+        if data.IsNull() {
+            const alt = cells.Or(XAttr(c, "alt"), "")
+            if alt != "" {
+                self.Text("[" + alt + "]")
+            }
+            return
+        }
+        const img = NewImageRun(data, ImageRunSniff(data))
+        img.base.SetAlt(cells.Or(XAttr(c, "alt"), ""))
+        img.base.SetTitle(cells.Or(XAttr(c, "title"), ""))
+        var w = XLengthPt(.Some(cells.Or(XAttr(c, "width"), "") + ("px" if !XAttr(c, "width").IsNone() && !strings.Contains(cells.Or(XAttr(c, "width"), ""), "%") else "")), 0.0)
+        var h = XLengthPt(.Some(cells.Or(XAttr(c, "height"), "") + ("px" if !XAttr(c, "height").IsNone() else "")), 0.0)
+        var pw = 0
+        var ph = 0
+        HtmlReaderNaturalSize(data, &pw, &ph)
+        if w <= 0.0 && pw > 0 {
+            w = f64.From(pw) * 0.75
+        }
+        if h <= 0.0 && ph > 0 {
+            h = w * f64.From(ph) / f64.From(pw) if w > 0.0 && pw > 0 else f64.From(ph) * 0.75
+        }
+        img.base.SetWidth(numeric.Min(w, 450.0) if w > 0.0 else 144.0)
+        img.base.SetHeight((h * 450.0 / w if w > 450.0 else h) if h > 0.0 else 144.0)
+        self.EnsurePara().Inlines().Add(img.base.base.Clone())
+    }
+
+    fn List(self, c xmldoc.Node, ordered bool) void {
+        self.EndPara()
+        const level = self.Lists().Size()
+        const lst = values.Replaced(values.Down(cells.Or(XAttr(c, "style"), "")), " ", "")
+        const plain = strings.Contains(lst, "list-style-type:none") || strings.Contains(lst, "list-style:none")
+        var num = 0
+        if !plain {
+            var parent = -1
+            for k in range(self.Lists().Size() - 1, 0 - 1, -1) {
+                if self.Lists().At(k) > 0 {
+                    parent = self.Lists().At(k)
+                    break
+                }
+            }
+            const pd = self.Doc().Numbering().DefFor(parent) if parent > 0 else NoListDef()
+            const same = !pd.IsNull() && pd.IsBullet() == !ordered
+            if same {
+                num = parent
+            } else {
+                const d = self.Doc().Numbering().MakeNumbers(cells.NullList<NumFormat>()) if ordered else self.Doc().Numbering().MakeBullets(cells.NullList<String>())
+                num = self.Doc().Numbering().AddInstance(d)
+            }
+            const typeValue = cells.Or(XAttr(c, "type"), "")
+            if ordered && typeValue != "" {
+                const lv = self.Doc().Numbering().Level(num, level)
+                if !lv.IsNull() {
+                    if typeValue == "i" {
+                        lv.SetFormat(NumFormat.LowerRoman)
+                    }
+                    if typeValue == "I" {
+                        lv.SetFormat(NumFormat.UpperRoman)
+                    }
+                    if typeValue == "a" {
+                        lv.SetFormat(NumFormat.LowerLetter)
+                    }
+                    if typeValue == "A" {
+                        lv.SetFormat(NumFormat.UpperLetter)
+                    }
+                    if typeValue != "i" && typeValue != "I" && typeValue != "a" && typeValue != "A" {
+                        lv.SetFormat(NumFormat.Decimal)
+                    }
+                }
+            }
+        }
+        self.Lists().Add(num)
+        for li in XKids(c, .None).Items() {
+            if values.Down(li.Name()) != "li" continue
+            self.SetPara(NewParagraph("ListParagraph"))
+            if num > 0 {
+                self.Para().Props().SetNumId(num)
+                self.Para().Props().SetNumLevel(level)
+                const lvp = self.Doc().Numbering().Level(num, level)
+                if !lvp.IsNull() {
+                    self.Para().Props().SetIndLeft(lvp.IndLeft())
+                }
+            } else {
+                self.Para().Props().SetNumId(0)
+                self.Para().Props().SetIndLeft(f64.From(36 * level))
+            }
+            self.Target().Add(self.Para().base)
+            var k = li.Children()
+            while !k.IsNull() {
+                if k.Kind() == xmldoc.TextNode() {
+                    self.Text(cells.OrEmpty(k.Text()))
+                    k = k.Next()
+                    continue
+                }
+                if k.Kind() != xmldoc.ElementNode() {
+                    k = k.Next()
+                    continue
+                }
+                const kt = values.Down(k.Name())
+                if kt == "ul" || kt == "ol" {
+                    self.List(k, kt == "ol")
+                } else {
+                    if kt == "p" {
+                        if self.Para().IsNull() {
+                            self.SetPara(NewParagraph("ListParagraph"))
+                            self.Target().Add(self.Para().base)
+                        }
+                        self.Walk(k)
+                    } else {
+                        self.Element(k)
+                    }
+                }
+                k = k.Next()
+            }
+            self.EndPara()
+        }
+        discard self.Lists().RemoveAt(self.Lists().Size() - 1)
+        self.EndPara()
+    }
+
+    fn Table(self, c xmldoc.Node) void {
+        self.EndPara()
+        const rows = cells.NewList<xmldoc.Node>(fn(value xmldoc.Node) xmldoc.Node { value }, fn(left xmldoc.Node, right xmldoc.Node) bool { false })
+        self.CollectTr(c, rows)
+        var ncols = 0
+        for tr in rows.Items() {
+            var n = 0
+            for td in XKids(tr, .None).Items() {
+                const t = values.Down(td.Name())
+                if t == "td" || t == "th" {
+                    n += numeric.MaxInt(1, XIval(td, "colspan", 1))
+                }
+            }
+            ncols = numeric.MaxInt(ncols, n)
+        }
+        if ncols == 0 return
+        const t = TableCreate(0, ncols, 450.0)
+        const saved = self.Target()
+        for tr2 in rows.Items() {
+            const row = NewTableRow()
+            var allTh = true
+            for td in XKids(tr2, .None).Items() {
+                const tn = values.Down(td.Name())
+                if tn != "td" && tn != "th" continue
+                if tn == "td" {
+                    allTh = false
+                }
+                const cell = NewTableCell()
+                cell.SetSpan(numeric.MaxInt(1, XIval(td, "colspan", 1)))
+                self.SetTarget(cell.Blocks())
+                self.SetPara(NoParagraph())
+                if tn == "th" {
+                    const b = NewCharProps()
+                    b.SetBold(Tri.On)
+                    self.Push(b)
+                }
+                const al = XAttr(td, "align")
+                const st = XAttr(td, "style")
+                self.Walk(td)
+                if tn == "th" {
+                    self.Pop()
+                }
+                self.EndPara()
+                if cell.Blocks().Size() == 0 {
+                    cell.Blocks().Add(NewParagraph("Normal").base)
+                }
+                for bl in cell.Blocks().Items().Items() {
+                    const p = bl.AsParagraph()
+                    if p.IsNull() continue
+                    if !al.IsNone() {
+                        p.Props().SetAlign(Align.Center if cells.IsText(al, "center") else (Align.Right if cells.IsText(al, "right") else Align.Left))
+                    }
+                    self.ParaCss(p, st)
+                    p.Props().SetSpaceAfter(0.0)
+                }
+                const bg = XAttr(td, "bgcolor")
+                if !bg.IsNone() {
+                    cell.SetShading(HtmlReaderCssColor(cells.OrEmpty(bg)))
+                }
+                const cbg = values.EitherText(HtmlReaderCssValue(st, "background-color"), HtmlReaderCssValue(st, "background"))
+                if !cbg.IsNone() && !HtmlReaderCssColor(cells.OrEmpty(cbg)).IsNone() {
+                    cell.SetShading(HtmlReaderCssColor(cells.OrEmpty(cbg)))
+                }
+                row.Cells().Add(cell.Clone())
+            }
+            row.SetHeader(allTh && row.Cells().Size() > 0)
+            t.Rows().Add(row.Clone())
+        }
+        self.SetTarget(saved.Clone())
+        self.SetPara(NoParagraph())
+        self.Target().Add(t.base)
+    }
+
+    fn CollectTr(self, n xmldoc.Node, rows cells.List<xmldoc.Node>) void {
+        for c in XKids(n, .None).Items() {
+            const t = values.Down(c.Name())
+            if t == "tr" {
+                rows.Add(c)
+            } else {
+                if t == "thead" || t == "tbody" || t == "tfoot" {
+                    self.CollectTr(c, rows)
+                }
+            }
+        }
+    }
+
+    fn ReadFootnotes(self, c xmldoc.Node) void {
+        const items = cells.NewList<xmldoc.Node>(fn(value xmldoc.Node) xmldoc.Node { value }, fn(left xmldoc.Node, right xmldoc.Node) bool { false })
+        XDescendants(c, "li", items)
+        for li in items.Items() {
+            const id = XAttr(li, "id")
+            if id.IsNone() continue
+            const note = NewNote(NoteKind.Footnote)
+            const saved = self.Target()
+            self.SetTarget(note.Blocks())
+            self.SetPara(NoParagraph())
+            self.Walk(li)
+            self.EndPara()
+            self.SetTarget(saved.Clone())
+            for b in note.Blocks().Items().Items() {
+                const p = b.AsParagraph()
+                if p.IsNull() continue
+                p.SetStyle("FootnoteText")
+                for i in range(p.Inlines().Size() - 1, 0 - 1, -1) {
+                    const tr = p.Inlines().At(i).AsTextRun()
+                    if !tr.IsNull() && !tr.base.Props().Link().IsNone() && strings.StartsWith(cells.OrEmpty(tr.base.Props().Link()), "#") {
+                        discard p.Inlines().RemoveAt(i)
+                    }
+                }
+                p.Normalize()
+            }
+            self.Notes().Set(cells.OrEmpty(id), note.Clone())
+        }
+    }
+}
+
+fn NoHtmlReader() HtmlReader { HtmlReader { cell = cells.NullCell<htmlReaderData>() } }
+
+fn htmlReaderFields() htmlReaderData {
+
+    htmlReaderData {
+        resolver = NoBytesResolver()
+        doc = NoDocument()
+        baseDir = .None
+        para = NoParagraph()
+        target = NoBlockList()
+        stack = cells.Handles<CharProps>()
+        lists = cells.Ints()
+        pre = false
+        notes = cells.TextMap<Note>(fn(value Note) Note { value.Clone() })
+        noteRefs = cells.TextMap<NoteRef>(fn(value NoteRef) NoteRef { value.Clone() })
+    }
+}
+
+fn freshHtmlReader() HtmlReader {
+
+    HtmlReader { cell = cells.NewCell(htmlReaderFields()) }
+}
+
+fn NewHtmlReader() HtmlReader {
+    const made = freshHtmlReader()
+    made
+}
+
+fn HtmlReaderLoad(html String, baseDir Option<String>) Document {
+    const r = NewHtmlReader()
+    return r.Read(html, baseDir)
+}
+
+fn HtmlReaderLoadFragment(html String) Document {
+    return HtmlReaderLoad("<html><body>" + html + "</body></html>", .None)
+}
+
+fn HtmlReaderCssColor(v String) Option<String> {
+    const s = values.Down(cells.Strip(v))
+    if strings.StartsWith(s, "#") && cells.Length(s) == 7 return .Some(strings.Copy(s))
+    if strings.StartsWith(s, "#") && cells.Length(s) == 4 return .Some("#" + values.ByteText(cells.ByteAt(s, 1)) + values.ByteText(cells.ByteAt(s, 1)) + values.ByteText(cells.ByteAt(s, 2)) + values.ByteText(cells.ByteAt(s, 2)) + values.ByteText(cells.ByteAt(s, 3)) + values.ByteText(cells.ByteAt(s, 3)))
+    if strings.StartsWith(s, "rgb") {
+        const a = cells.IndexOfChar(s, 40, 0)
+        const b = cells.IndexOfChar(s, 41, 0)
+        if a > 0 && b > a {
+            const p = cells.Split(cells.Substring(s, a + 1, b - a - 1), ",", 0)
+            if p.Size() >= 3 {
+                if p.Size() == 4 && values.ParseReal(p.At(3)) == 0.0 return .None
+                return .Some("#" + values.Hex(values.UlongOfI32(numeric.ParseInt(cells.Strip(p.At(0)))), 2) + values.Hex(values.UlongOfI32(numeric.ParseInt(cells.Strip(p.At(1)))), 2) + values.Hex(values.UlongOfI32(numeric.ParseInt(cells.Strip(p.At(2)))), 2))
+            }
+        }
+    }
+    const rgba = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+    const parsed = sit.ParseRgba(s)
+    match parsed {
+        Some(color): { rgba = color }
+        None: {}
+    }
+    if parsed.IsSome() && rgba.Alpha > 0.0 return .Some("#" + values.Hex(values.UlongOfI32(values.IntOfF64(rgba.Red * 255.0)), 2) + values.Hex(values.UlongOfI32(values.IntOfF64(rgba.Green * 255.0)), 2) + values.Hex(values.UlongOfI32(values.IntOfF64(rgba.Blue * 255.0)), 2))
+    return .None
+}
+
+fn HtmlReaderCssValue(style Option<String>, key String) Option<String> {
+    if style.IsNone() return .None
+    for decl in cells.Split(cells.OrEmpty(style), ";", 0).Items() {
+        const colon = cells.IndexOfChar(decl, 58, 0)
+        if colon < 0 continue
+        if values.Down(cells.Strip(cells.Substring(decl, 0, colon))) == key return .Some(cells.Strip(cells.Substring(decl, colon + 1, -1)))
+    }
+    return .None
+}
+
+fn HtmlReaderHasBlockChildren(n xmldoc.Node) bool {
+    var c = n.Children()
+    while !c.IsNull() {
+        if c.Kind() != xmldoc.ElementNode() {
+            c = c.Next()
+            continue
+        }
+        const subject = values.Down(c.Name())
+        if subject == "p" || subject == "div" || subject == "h1" || subject == "h2" || subject == "h3" || subject == "h4" || subject == "h5" || subject == "h6" || subject == "ul" || subject == "ol" || subject == "table" || subject == "blockquote" || subject == "pre" || subject == "section" {
+            return true
+        }
+        c = c.Next()
+    }
+    return false
+}
+
+fn HtmlReaderNaturalSize(data values.Octets, &w i32, &h i32) void {
+    w = 0
+    h = 0
+    var failure Option<values.Fault> = .None
+    while true {
+        const loader = drawing.NewPictureLoader()
+        loader.Write(data)
+        const done = loader.Close() else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const pb = loader.Picture()
+        if !pb.IsNull() {
+            w = pb.Width()
+            h = pb.Height()
+        }
+        break
+    }
+}
+
+struct htmlWriterData {
+    xhtml bool
+    imageSrc ImageSrc
+    doc Document
+    o cells.Writer
+    notes cells.List<Note>
+    counter ListCounter
+}
+
+struct HtmlWriter implements cells.Handle<HtmlWriter> {
+    cell cells.Cell<htmlWriterData>
+
+    fn Clone(self) HtmlWriter { HtmlWriter { cell = self.cell.Clone() } }
+
+    fn Same(self, other HtmlWriter) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Xhtml(self) bool { cells.Read(self.cell, fn(data htmlWriterData) bool { data.xhtml }) }
+
+    fn SetXhtml(self, value bool) void { self.cell.Edit(fn(&data htmlWriterData) void capture(value) { data.xhtml = value }) }
+
+    fn ImageSrc(self) ImageSrc { cells.Read(self.cell, fn(data htmlWriterData) ImageSrc { data.imageSrc.Clone() }) }
+
+    fn SetImageSrc(self, value ImageSrc) void { self.cell.Edit(fn(&data htmlWriterData) void capture(value) { data.imageSrc = value.Clone() }) }
+
+    fn Doc(self) Document { cells.Read(self.cell, fn(data htmlWriterData) Document { data.doc.Clone() }) }
+
+    fn SetDoc(self, value Document) void { self.cell.Edit(fn(&data htmlWriterData) void capture(value) { data.doc = value.Clone() }) }
+
+    fn O(self) cells.Writer { cells.Read(self.cell, fn(data htmlWriterData) cells.Writer { data.o.Clone() }) }
+
+    fn SetO(self, value cells.Writer) void { self.cell.Edit(fn(&data htmlWriterData) void capture(value) { data.o = value.Clone() }) }
+
+    fn Notes(self) cells.List<Note> { cells.Read(self.cell, fn(data htmlWriterData) cells.List<Note> { data.notes.Clone() }) }
+
+    fn SetNotes(self, value cells.List<Note>) void { self.cell.Edit(fn(&data htmlWriterData) void capture(value) { data.notes = value.Clone() }) }
+
+    fn Counter(self) ListCounter { cells.Read(self.cell, fn(data htmlWriterData) ListCounter { data.counter.Clone() }) }
+
+    fn SetCounter(self, value ListCounter) void { self.cell.Edit(fn(&data htmlWriterData) void capture(value) { data.counter = value.Clone() }) }
+
+    fn CssChar(self, c CharProps) String {
+        const sb = cells.NewWriter()
+        if !c.Font().IsNone() {
+            sb.Append("font-family:'" + cells.OrEmpty(c.Font()) + "';")
+        }
+        if c.Size() > 0.0 {
+            sb.Append("font-size:" + XNum(c.Size()) + "pt;")
+        }
+        if c.Bold() != Tri.Inherit {
+            sb.Append("font-weight:bold;" if c.Bold().On() else "font-weight:normal;")
+        }
+        if c.Italic() != Tri.Inherit {
+            sb.Append("font-style:italic;" if c.Italic().On() else "font-style:normal;")
+        }
+        const deco = cells.NewWriter()
+        if c.Underline() != Underline.Inherit && c.Underline() != Underline.None {
+            deco.Append(" underline")
+        }
+        if c.Strike().On() || c.Dstrike().On() {
+            deco.Append(" line-through")
+        }
+        if deco.Len() > 0 {
+            sb.Append("text-decoration:" + cells.Strip(deco.Text()) + ";")
+        }
+        if c.Underline() == Underline.Double {
+            sb.Append("text-decoration-style:double;")
+        } else {
+            if c.Underline() == Underline.Wavy {
+                sb.Append("text-decoration-style:wavy;")
+            } else {
+                if c.Underline() == Underline.Dotted {
+                    sb.Append("text-decoration-style:dotted;")
+                }
+            }
+        }
+        if !c.Color().IsNone() {
+            sb.Append("color:" + cells.OrEmpty(c.Color()) + ";")
+        }
+        if !c.Highlight().IsNone() && !cells.IsText(c.Highlight(), "none") {
+            sb.Append("background-color:" + cells.OrEmpty(c.Highlight()) + ";")
+        } else {
+            if !c.Shading().IsNone() {
+                sb.Append("background-color:" + cells.OrEmpty(c.Shading()) + ";")
+            }
+        }
+        if c.Caps() == Caps.Small {
+            sb.Append("font-variant:small-caps;")
+        } else {
+            if c.Caps() == Caps.All {
+                sb.Append("text-transform:uppercase;")
+            }
+        }
+        if c.Valign() == VAlign.Super {
+            sb.Append("vertical-align:super;font-size:smaller;")
+        } else {
+            if c.Valign() == VAlign.Sub {
+                sb.Append("vertical-align:sub;font-size:smaller;")
+            }
+        }
+        if !numeric.IsNaN(c.Spacing()) {
+            sb.Append("letter-spacing:" + XNum(c.Spacing()) + "pt;")
+        }
+        if c.Hidden().On() {
+            sb.Append("display:none;")
+        }
+        return sb.Text()
+    }
+
+    fn CssPara(self, p ParaProps) String {
+        const sb = cells.NewWriter()
+        const subject = p.Align()
+        match subject {
+            Center: {
+                sb.Append("text-align:center;")
+            }
+            Right: {
+                sb.Append("text-align:right;")
+            }
+            Justify: {
+                sb.Append("text-align:justify;")
+            }
+            Left: {
+                sb.Append("text-align:left;")
+            }
+            _: {
+            }
+        }
+        if !numeric.IsNaN(p.IndLeft()) {
+            sb.Append("margin-left:" + XNum(p.IndLeft()) + "pt;")
+        }
+        if !numeric.IsNaN(p.IndRight()) {
+            sb.Append("margin-right:" + XNum(p.IndRight()) + "pt;")
+        }
+        if !numeric.IsNaN(p.IndFirst()) {
+            sb.Append("text-indent:" + XNum(p.IndFirst()) + "pt;")
+        }
+        if !numeric.IsNaN(p.SpaceBefore()) {
+            sb.Append("margin-top:" + XNum(p.SpaceBefore()) + "pt;")
+        }
+        if !numeric.IsNaN(p.SpaceAfter()) {
+            sb.Append("margin-bottom:" + XNum(p.SpaceAfter()) + "pt;")
+        }
+        if !numeric.IsNaN(p.Line()) {
+            if p.LineRule() == LineRule.Auto {
+                sb.Append("line-height:" + XNum(p.Line() * 1.15) + ";")
+            } else {
+                sb.Append("line-height:" + XNum(p.Line()) + "pt;")
+            }
+        }
+        if !p.Shading().IsNone() {
+            sb.Append("background-color:" + cells.OrEmpty(p.Shading()) + ";")
+        }
+        if !p.BorderTop().IsNull() && p.BorderTop().Visible() {
+            sb.Append("border-top:" + XNum(p.BorderTop().Width()) + "pt solid " + p.BorderTop().Color() + ";")
+        }
+        if !p.BorderBottom().IsNull() && p.BorderBottom().Visible() {
+            sb.Append("border-bottom:" + XNum(p.BorderBottom().Width()) + "pt solid " + p.BorderBottom().Color() + ";")
+        }
+        if !p.BorderLeft().IsNull() && p.BorderLeft().Visible() {
+            sb.Append("border-left:" + XNum(p.BorderLeft().Width()) + "pt solid " + p.BorderLeft().Color() + ";")
+        }
+        if !p.BorderRight().IsNull() && p.BorderRight().Visible() {
+            sb.Append("border-right:" + XNum(p.BorderRight().Width()) + "pt solid " + p.BorderRight().Color() + ";")
+        }
+        if p.PageBreakBefore().On() {
+            sb.Append("page-break-before:always;")
+        }
+        return sb.Text()
+    }
+
+    fn Write(self) String {
+        const body = cells.NewWriter()
+        self.WriteBlocks(body, self.Doc().Body())
+        const lang = HtmlWriterEsc(self.Doc().Lang()) if self.Doc().Lang() != "" else "en"
+        if self.Xhtml() {
+            self.O().Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\" lang=\"" + lang + "\" xml:lang=\"" + lang + "\"><head><meta charset=\"utf-8\"/>\n")
+        } else {
+            self.O().Append("<!DOCTYPE html>\n<html lang=\"" + lang + "\"><head><meta charset=\"utf-8\">\n")
+            self.O().Append("<meta name=\"generator\" content=\"Singularity Write\">\n")
+        }
+        const close = "/>" if self.Xhtml() else ">"
+        if self.Doc().Meta().Author() != "" {
+            self.O().Append("<meta name=\"author\" content=\"" + HtmlWriterEsc(self.Doc().Meta().Author()) + "\"" + close + "\n")
+        }
+        if self.Doc().Meta().Description() != "" {
+            self.O().Append("<meta name=\"description\" content=\"" + HtmlWriterEsc(self.Doc().Meta().Description()) + "\"" + close + "\n")
+        }
+        if self.Doc().Meta().Keywords() != "" {
+            self.O().Append("<meta name=\"keywords\" content=\"" + HtmlWriterEsc(self.Doc().Meta().Keywords()) + "\"" + close + "\n")
+        }
+        self.O().Append("<title>" + HtmlWriterEsc(self.Doc().Meta().Title() if self.Doc().Meta().Title() != "" else i18n.TrIn("singularity-write", "Document")) + "</title>\n<style>\n")
+        const s = self.Doc().FinalSection()
+        self.O().Append("body{max-width:" + XNum(s.ContentWidth()) + "pt;margin:2em auto;padding:0 1em;" + self.CssChar(self.Doc().Styles().DefaultChar()) + ("background:" + cells.OrEmpty(self.Doc().PageColor()) + ";" if !self.Doc().PageColor().IsNone() else "") + "}\n")
+        self.O().Append("p{margin:0;" + self.CssPara(self.Doc().Styles().DefaultPara()) + "}\n")
+        self.O().Append("table{border-collapse:collapse}td,th{vertical-align:top;padding:2pt 5pt}\n")
+        self.O().Append("img{max-width:100%}\n.footnotes{font-size:smaller;border-top:1px solid #999;margin-top:2em}\n")
+        for st in self.Doc().Styles().List().Items() {
+            if st.Kind() != StyleType.Paragraph && st.Kind() != StyleType.Character continue
+            const pcss = self.CssPara(self.Doc().Styles().ParaChain(.Some(st.IdValue()))) if st.Kind() == StyleType.Paragraph else ""
+            self.O().Append("." + HtmlWriterCssClass(st.IdValue()) + "{" + pcss + self.CssChar(self.Doc().Styles().CharChain(.Some(st.IdValue()))) + "}\n")
+        }
+        self.O().Append("</style></head><body>\n")
+        self.O().Append(body.Text())
+        if self.Notes().Size() > 0 {
+            self.O().Append("<section class=\"footnotes\"><ol>\n")
+            var i = 0
+            while i < self.Notes().Size() {
+                self.O().Append("<li id=\"fn" + format.I32(i + 1) + "\">")
+                const nb = cells.NewWriter()
+                for b in self.Notes().At(i).Blocks().Items().Items() {
+                    const p = b.AsParagraph()
+                    if !p.IsNull() {
+                        self.Inlines(nb, p.Inlines())
+                    }
+                    nb.Append(" ")
+                }
+                self.O().Append(cells.Strip(nb.Text()))
+                self.O().Append(" <a href=\"#fnref" + format.I32(i + 1) + "\">^</a></li>\n")
+                i += 1
+            }
+            self.O().Append("</ol></section>\n")
+        }
+        self.O().Append("</body></html>\n")
+        return self.O().Text()
+    }
+
+    fn WriteBlocks(self, sb cells.Writer, list BlockList) void {
+        var i = 0
+        while i < list.Size() {
+            const p = list.Get(i).AsParagraph()
+            if !p.IsNull() && p.Props().NumId() > 0 && !self.Doc().Numbering().Instance(p.Props().NumId()).IsNull() {
+                var j = i
+                while j < list.Size() && list.Get(j).IsParagraph() && list.Get(j).AsParagraph().Props().NumId() > 0 {
+                    j += 1
+                }
+                self.WriteList(sb, list, i, j, 0)
+                i = j
+                continue
+            }
+            const b = list.Get(i)
+            if !p.IsNull() {
+                self.WritePara(sb, p, "p")
+            } else {
+                if b.IsTable() {
+                    self.WriteTable(sb, b.AsTable())
+                } else {
+                    if b.IsFieldBlock() {
+                        sb.Append("<nav class=\"field-" + values.Down(b.AsFieldBlock().Kind()) + "\">\n")
+                        self.WriteBlocks(sb, b.AsFieldBlock().Result())
+                        sb.Append("</nav>\n")
+                    }
+                }
+            }
+            i += 1
+        }
+    }
+
+    fn WriteList(self, sb cells.Writer, list BlockList, from i32, to i32, level i32) void {
+        const first = list.Get(from).AsParagraph()
+        const def = self.Doc().Numbering().DefFor(first.Props().NumId())
+        const ordered = !def.IsNull() && def.Levels().At(numeric.ClampInt(level, 0, 8)).Format() != NumFormat.Bullet
+        sb.Append("<ol>\n" if ordered else "<ul>\n")
+        var k = from
+        while k < to {
+            const p = list.Get(k).AsParagraph()
+            sb.Append("<li>")
+            discard self.Counter().Label(p.Props().NumId(), numeric.MaxInt(0, p.Props().NumLevel()))
+            self.WritePara(sb, p, "span")
+            k += 1
+            var m = k
+            while m < to && numeric.MaxInt(0, list.Get(m).AsParagraph().Props().NumLevel()) > level {
+                m += 1
+            }
+            if m > k {
+                self.WriteList(sb, list, k, m, level + 1)
+                k = m
+            }
+            sb.Append("</li>\n")
+        }
+        sb.Append("</ol>\n" if ordered else "</ul>\n")
+    }
+
+    fn WritePara(self, sb cells.Writer, p Paragraph, container String) void {
+        const lvl = self.Doc().Styles().OutlineLevel(p)
+        var tag = strings.Copy(container)
+        if container == "p" && lvl >= 0 && lvl < 6 && strings.StartsWith(p.Style(), "Heading") {
+            tag = "h" + format.I32(lvl + 1)
+        } else {
+            if container == "p" && p.Style() == "Title" {
+                tag = "h1"
+            } else {
+                if container == "p" && (p.Style() == "Quote" || p.Style() == "IntenseQuote") {
+                    tag = "blockquote"
+                } else {
+                    if container == "p" && p.Style() == "SourceCode" {
+                        tag = "pre"
+                    }
+                }
+            }
+        }
+        sb.Append("<" + tag + " class=\"" + HtmlWriterCssClass(p.Style()) + "\"")
+        const pc = self.CssPara(p.Props())
+        if pc != "" {
+            sb.Append(" style=\"" + HtmlWriterEsc(pc) + "\"")
+        }
+        sb.Append(">")
+        if p.IsEmpty() && tag == "p" {
+            sb.Append("<br/>" if self.Xhtml() else "<br>")
+        }
+        self.Inlines(sb, p.Inlines())
+        sb.Append("</" + tag + ">\n")
+    }
+
+    fn Inlines(self, sb cells.Writer, list cells.List<Inline>) void {
+        for it in list.Items() {
+            if it.Deleted() continue
+            const link = cells.Or(it.Props().Link(), "")
+            if link != "" {
+                sb.Append("<a href=\"" + HtmlWriterEsc(link) + "\">")
+            }
+            const cp = it.Props().Copy()
+            cp.SetLink(.None)
+            const cstyle = HtmlWriterCssClass(cells.OrEmpty(cp.Style())) if !cp.Style().IsNone() else ""
+            cp.SetStyle(.None)
+            const css = self.CssChar(cp)
+            const span = css != "" || cstyle != ""
+            if span && (it.IsTextRun() || it.IsFieldRun()) {
+                sb.Append("<span")
+                if cstyle != "" {
+                    sb.Append(" class=\"" + cstyle + "\"")
+                }
+                if css != "" {
+                    sb.Append(" style=\"" + HtmlWriterEsc(css) + "\"")
+                }
+                sb.Append(">")
+            }
+            if it.IsTextRun() {
+                sb.Append(values.Replaced(HtmlWriterEsc(it.AsTextRun().Text()), "\n", "<br/>" if self.Xhtml() else "<br>"))
+            } else {
+                if it.IsTab() {
+                    sb.Append("&#8195;")
+                } else {
+                    if it.IsBreak() {
+                        const b = it.AsBreak()
+                        sb.Append(("<br/>" if self.Xhtml() else "<br>") if b.Kind() == BreakKind.Line else ("<br style=\"page-break-after:always\"/>" if self.Xhtml() else "<br style=\"page-break-after:always\">"))
+                    } else {
+                        if it.IsFieldRun() {
+                            sb.Append(HtmlWriterEsc(it.AsFieldRun().Result()))
+                        } else {
+                            if it.IsNoteRef() {
+                                self.Notes().Add(it.AsNoteRef().Note())
+                                const n = self.Notes().Size()
+                                sb.Append("<sup class=\"fn\" id=\"fnref" + format.I32(n) + "\"><a href=\"#fn" + format.I32(n) + "\">" + format.I32(n) + "</a></sup>")
+                            } else {
+                                if it.IsMark() {
+                                    const m = it.AsMark()
+                                    if m.Kind() == MarkKind.BookmarkStart {
+                                        sb.Append("<a id=\"" + HtmlWriterEsc(m.Name()) + "\"></a>")
+                                    }
+                                } else {
+                                    if it.IsImageRun() {
+                                        const img = it.AsImageRun()
+                                        var fl = ""
+                                        if img.base.Wrap() == Wrap.Square || img.base.Wrap() == Wrap.Tight {
+                                            fl = "float:right;margin:0 0 6pt 9pt;" if img.base.Halign() == HAlignObj.Right || img.base.Hoff() > 200.0 else "float:left;margin:0 9pt 6pt 0;"
+                                        } else {
+                                            if img.base.Wrap() == Wrap.TopBottom {
+                                                fl = "display:block;"
+                                            }
+                                        }
+                                        const src = self.ImageSrc().Call(img) if !self.ImageSrc().IsNull() else "data:" + img.Mime() + ";base64," + values.EncodeBase64(img.Data())
+                                        sb.Append("<img src=\"" + HtmlWriterEsc(src) + "\" alt=\"" + HtmlWriterEsc(img.base.Alt()) + "\" style=\"width:" + XNum(img.base.Width()) + "pt;height:" + XNum(img.base.Height()) + "pt;" + fl + "\"" + (" title=\"" + HtmlWriterEsc(img.base.Title()) + "\"" if img.base.Title() != "" else "") + ("/>" if self.Xhtml() else ">"))
+                                    } else {
+                                        if it.IsShapeRun() {
+                                            const s = it.AsShapeRun()
+                                            sb.Append("<div style=\"display:inline-block;width:" + XNum(s.base.Width()) + "pt;min-height:" + XNum(s.base.Height()) + "pt;" + ("background:" + cells.OrEmpty(s.Fill()) + ";" if !s.Fill().IsNone() else "") + ("border:" + XNum(s.StrokeWidth()) + "pt solid " + cells.OrEmpty(s.Stroke()) + ";" if !s.Stroke().IsNone() else "") + "\">")
+                                            self.WriteBlocks(sb, s.Text())
+                                            sb.Append("</div>")
+                                        } else {
+                                            if it.IsEquationRun() {
+                                                const e = it.AsEquationRun()
+                                                sb.Append(e.Mathml() if e.Mathml() != "" else HtmlWriterEsc(e.LinearText()))
+                                            } else {
+                                                if it.IsFormField() {
+                                                    const f = it.AsFormField()
+                                                    if f.Kind() == FormKind.Checkbox {
+                                                        sb.Append("<input type=\"checkbox\" disabled=\"disabled\"" + (" checked=\"checked\"" if f.Checked() else "") + "/>" if self.Xhtml() else "<input type=\"checkbox\" disabled" + (" checked" if f.Checked() else "") + ">")
+                                                    } else {
+                                                        sb.Append(HtmlWriterEsc(f.DisplayText()))
+                                                    }
+                                                } else {
+                                                    if it.IsOpaqueRun() {
+                                                        const op = it.AsOpaqueRun()
+                                                        if !op.Preview().IsNull() {
+                                                            sb.Append("<img src=\"data:" + ImageRunSniff(op.Preview()) + ";base64," + values.EncodeBase64(op.Preview()) + "\" alt=\"" + HtmlWriterEsc(op.Description()) + "\"" + ("/>" if self.Xhtml() else ">"))
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if span && (it.IsTextRun() || it.IsFieldRun()) {
+                sb.Append("</span>")
+            }
+            if link != "" {
+                sb.Append("</a>")
+            }
+        }
+    }
+
+    fn WriteTable(self, sb cells.Writer, t Table) void {
+        sb.Append("<table" + (" summary=\"" + HtmlWriterEsc(t.Description()) + "\"" if t.Description() != "" else "") + ">\n")
+        if t.Caption() != "" {
+            sb.Append("<caption>" + HtmlWriterEsc(t.Caption()) + "</caption>\n")
+        }
+        const style = self.Doc().Styles().Get(t.Style())
+        var r = 0
+        while r < t.Rows().Size() {
+            const row = t.Rows().At(r)
+            sb.Append("<tr>")
+            var colValue = 0
+            for c in row.Cells().Items() {
+                if c.Vmerge() == VMerge.Continue {
+                    colValue += c.Span()
+                    continue
+                }
+                var rspan = 1
+                if c.Vmerge() == VMerge.Restart {
+                    var rr = r + 1
+                    while rr < t.Rows().Size() {
+                        const below = t.CellAtGrid(t.Rows().At(rr), colValue)
+                        if below.IsNull() || below.Vmerge() != VMerge.Continue break
+                        rspan += 1
+                        rr += 1
+                    }
+                }
+                const tag = "th" if row.Header() else "td"
+                const css = cells.NewWriter()
+                const found2 = t.BorderH()
+                const found = t.BorderTop()
+                const b = found2.Clone() if !found2.IsNull() else found.Clone() if !found.IsNull() else style.TableBorder() if !style.IsNull() else NoBorder()
+                if !b.IsNull() && b.Visible() {
+                    css.Append("border:" + XNum(b.Width()) + "pt solid " + b.Color() + ";")
+                }
+                const shade = values.EitherText(c.Shading(), style.TableHeaderShading() if row.Header() && !style.IsNull() else .None)
+                if !shade.IsNone() {
+                    css.Append("background:" + cells.OrEmpty(shade) + ";")
+                }
+                var w = 0.0
+                var k = colValue
+                while k < colValue + c.Span() && k < t.Grid().Size() {
+                    w += t.Grid().At(k)
+                    k += 1
+                }
+                if w > 0.0 {
+                    css.Append("width:" + XNum(w) + "pt;")
+                }
+                sb.Append("<" + tag + " style=\"" + css.Text() + "\"" + (" colspan=\"" + format.I32(c.Span()) + "\"" if c.Span() > 1 else "") + (" rowspan=\"" + format.I32(rspan) + "\"" if rspan > 1 else "") + ">")
+                self.WriteBlocks(sb, c.Blocks())
+                sb.Append("</" + tag + ">")
+                colValue += c.Span()
+            }
+            sb.Append("</tr>\n")
+            r += 1
+        }
+        sb.Append("</table>\n")
+    }
+}
+
+fn NoHtmlWriter() HtmlWriter { HtmlWriter { cell = cells.NullCell<htmlWriterData>() } }
+
+fn htmlWriterFields() htmlWriterData {
+
+    htmlWriterData {
+        xhtml = false
+        imageSrc = NoImageSrc()
+        doc = NoDocument()
+        o = cells.NewWriter()
+        notes = cells.Handles<Note>()
+        counter = NoListCounter()
+    }
+}
+
+fn freshHtmlWriter() HtmlWriter {
+
+    HtmlWriter { cell = cells.NewCell(htmlWriterFields()) }
+}
+
+fn NewHtmlWriter(doc Document) HtmlWriter {
+    const made = freshHtmlWriter()
+    made.SetDoc(doc.Clone())
+    made.SetCounter(NewListCounter(doc.Numbering()))
+    made
+}
+
+fn HtmlWriterSave(doc Document) String {
+    const w = NewHtmlWriter(doc)
+    return w.Write()
+}
+
+fn HtmlWriterEsc(s String) String {
+    return XEsc(s)
+}
+
+fn HtmlWriterCssClass(id String) String {
+    const sb = cells.NewWriter()
+    var c u32 = 0
+    var i = 0
+    while cells.NextChar(id, &i, &c) {
+        if cells.IsAlphanumeric(c) {
+            sb.AppendChar(c)
+        }
+    }
+    return "style-" + sb.Text()
+}
+
+struct markdownWriterData {
+    doc Document
+    notes cells.List<Note>
+    counter ListCounter
+}
+
+struct MarkdownWriter implements cells.Handle<MarkdownWriter> {
+    cell cells.Cell<markdownWriterData>
+
+    fn Clone(self) MarkdownWriter { MarkdownWriter { cell = self.cell.Clone() } }
+
+    fn Same(self, other MarkdownWriter) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Doc(self) Document { cells.Read(self.cell, fn(data markdownWriterData) Document { data.doc.Clone() }) }
+
+    fn SetDoc(self, value Document) void { self.cell.Edit(fn(&data markdownWriterData) void capture(value) { data.doc = value.Clone() }) }
+
+    fn Notes(self) cells.List<Note> { cells.Read(self.cell, fn(data markdownWriterData) cells.List<Note> { data.notes.Clone() }) }
+
+    fn SetNotes(self, value cells.List<Note>) void { self.cell.Edit(fn(&data markdownWriterData) void capture(value) { data.notes = value.Clone() }) }
+
+    fn Counter(self) ListCounter { cells.Read(self.cell, fn(data markdownWriterData) ListCounter { data.counter.Clone() }) }
+
+    fn SetCounter(self, value ListCounter) void { self.cell.Edit(fn(&data markdownWriterData) void capture(value) { data.counter = value.Clone() }) }
+
+    fn Write(self) String {
+        const sb = cells.NewWriter()
+        if self.Doc().Meta().Title() != "" || self.Doc().Meta().Author() != "" {
+            sb.Append("---\n")
+            if self.Doc().Meta().Title() != "" {
+                sb.Append("title: " + self.Doc().Meta().Title() + "\n")
+            }
+            if self.Doc().Meta().Author() != "" {
+                sb.Append("author: " + self.Doc().Meta().Author() + "\n")
+            }
+            sb.Append("---\n\n")
+        }
+        self.Blocks(sb, self.Doc().Body())
+        var i = 0
+        while i < self.Notes().Size() {
+            const nb = cells.NewWriter()
+            for b in self.Notes().At(i).Blocks().Items().Items() {
+                const p = b.AsParagraph()
+                if !p.IsNull() {
+                    nb.Append(self.Inl(p.Inlines()))
+                }
+            }
+            sb.Append("[^" + format.I32(i + 1) + "]: " + cells.Strip(nb.Text()) + "\n")
+            i += 1
+        }
+        return sb.Text()
+    }
+
+    fn Blocks(self, sb cells.Writer, list BlockList) void {
+        for b in list.Items().Items() {
+            const p = b.AsParagraph()
+            if !p.IsNull() {
+                const lvl = self.Doc().Styles().OutlineLevel(p)
+                const text = self.Inl(p.Inlines())
+                if p.Props().NumId() > 0 {
+                    const def = self.Doc().Numbering().DefFor(p.Props().NumId())
+                    const level = numeric.MaxInt(0, p.Props().NumLevel())
+                    const lab = self.Counter().Label(p.Props().NumId(), level)
+                    const bullet = def.IsNull() || def.Levels().At(numeric.ClampInt(level, 0, 8)).Format() == NumFormat.Bullet
+                    sb.Append(values.RepeatText(32, level * 4))
+                    sb.Append("- " if bullet else cells.Or(lab, "1.") + " ")
+                    sb.Append(text)
+                    sb.Append("\n")
+                    continue
+                }
+                if p.Style() == "Title" {
+                    sb.Append("# " + text + "\n\n")
+                } else {
+                    if lvl >= 0 && lvl < 6 && strings.StartsWith(p.Style(), "Heading") {
+                        sb.Append(values.RepeatText(35, lvl + 1) + " " + text + "\n\n")
+                    } else {
+                        if p.Style() == "Quote" || p.Style() == "IntenseQuote" {
+                            sb.Append("> " + text + "\n\n")
+                        } else {
+                            if p.Style() == "SourceCode" {
+                                sb.Append("```\n" + p.PlainText(false) + "\n```\n\n")
+                            } else {
+                                if cells.Strip(text) != "" {
+                                    sb.Append(text + "\n\n")
+                                }
+                            }
+                        }
+                    }
+                }
+                continue
+            }
+            const t = b.AsTable()
+            if !t.IsNull() {
+                var r = 0
+                while r < t.Rows().Size() {
+                    sb.Append("|")
+                    for c in t.Rows().At(r).Cells().Items() {
+                        const cb = cells.NewWriter()
+                        for cbk in c.Blocks().Items().Items() {
+                            const cp = cbk.AsParagraph()
+                            if !cp.IsNull() {
+                                cb.Append(self.Inl(cp.Inlines()) + " ")
+                            }
+                        }
+                        sb.Append(" " + values.Replaced(cells.Strip(cb.Text()), "|", "\\|") + " |")
+                        var k = 1
+                        while k < c.Span() {
+                            sb.Append(" |")
+                            k += 1
+                        }
+                    }
+                    sb.Append("\n")
+                    if r == 0 {
+                        sb.Append("|")
+                        var k = 0
+                        while k < t.Columns() {
+                            sb.Append(" --- |")
+                            k += 1
+                        }
+                        sb.Append("\n")
+                    }
+                    r += 1
+                }
+                sb.Append("\n")
+                continue
+            }
+            const fb = b.AsFieldBlock()
+            if !fb.IsNull() {
+                self.Blocks(sb, fb.Result())
+            }
+        }
+    }
+
+    fn Inl(self, list cells.List<Inline>) String {
+        const sb = cells.NewWriter()
+        for it in list.Items() {
+            if it.Deleted() continue
+            var s = ""
+            if it.IsTextRun() {
+                s = MarkdownWriterMdEscape(it.AsTextRun().Text())
+            } else {
+                if it.IsTab() {
+                    s = "    "
+                } else {
+                    if it.IsBreak() {
+                        s = "  \n"
+                    } else {
+                        if it.IsFieldRun() {
+                            s = MarkdownWriterMdEscape(it.AsFieldRun().Result())
+                        } else {
+                            if it.IsNoteRef() {
+                                self.Notes().Add(it.AsNoteRef().Note())
+                                sb.Append("[^" + format.I32(self.Notes().Size()) + "]")
+                                continue
+                            } else {
+                                if it.IsImageRun() {
+                                    const img = it.AsImageRun()
+                                    sb.Append("![" + img.base.Alt() + "](data:" + img.Mime() + ";base64," + values.EncodeBase64(img.Data()) + ")")
+                                    continue
+                                } else {
+                                    if it.IsEquationRun() {
+                                        const e = it.AsEquationRun()
+                                        sb.Append("$$" + e.LinearText() + "$$" if e.Display() else "$" + e.LinearText() + "$")
+                                        continue
+                                    } else {
+                                        if it.IsFormField() {
+                                            const f = it.AsFormField()
+                                            s = ("[x]" if f.Checked() else "[ ]") if f.Kind() == FormKind.Checkbox else f.DisplayText()
+                                        } else {
+                                            continue
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if s == "" continue
+            const c = it.Props()
+            var lead = ""
+            var trail = ""
+            var core = strings.Copy(s)
+            while strings.StartsWith(core, " ") {
+                lead += " "
+                core = cells.Substring(core, 1, -1)
+            }
+            while strings.EndsWith(core, " ") {
+                trail += " "
+                core = cells.Substring(core, 0, cells.Length(core) - 1)
+            }
+            if core == "" {
+                sb.Append(s)
+                continue
+            }
+            if !c.Font().IsNone() && strings.Contains(cells.OrEmpty(c.Font()), "Mono") {
+                core = "`" + core + "`"
+            }
+            if c.Bold().On() || cells.IsText(c.Style(), "Strong") {
+                core = "**" + core + "**"
+            }
+            if c.Italic().On() || cells.IsText(c.Style(), "Emphasis") {
+                core = "*" + core + "*"
+            }
+            if c.Strike().On() {
+                core = "~~" + core + "~~"
+            }
+            if c.Valign() == VAlign.Super {
+                core = "^" + core + "^"
+            }
+            if c.Valign() == VAlign.Sub {
+                core = "~" + core + "~"
+            }
+            if !c.Link().IsNone() {
+                core = "[" + core + "](" + cells.OrEmpty(c.Link()) + ")"
+            }
+            sb.Append(lead + core + trail)
+        }
+        return sb.Text()
+    }
+}
+
+fn NoMarkdownWriter() MarkdownWriter { MarkdownWriter { cell = cells.NullCell<markdownWriterData>() } }
+
+fn markdownWriterFields() markdownWriterData {
+
+    markdownWriterData {
+        doc = NoDocument()
+        notes = cells.Handles<Note>()
+        counter = NoListCounter()
+    }
+}
+
+fn freshMarkdownWriter() MarkdownWriter {
+
+    MarkdownWriter { cell = cells.NewCell(markdownWriterFields()) }
+}
+
+fn NewMarkdownWriter(doc Document) MarkdownWriter {
+    const made = freshMarkdownWriter()
+    made.SetDoc(doc.Clone())
+    made.SetCounter(NewListCounter(doc.Numbering()))
+    made
+}
+
+fn MarkdownWriterSave(doc Document) String {
+    return NewMarkdownWriter(doc).Write()
+}
+
+fn MarkdownWriterMdEscape(s String) String {
+    const sb = cells.NewWriter()
+    var c u32 = 0
+    var i = 0
+    while cells.NextChar(s, &i, &c) {
+        if c == 42 || c == 95 || c == 96 || c == 91 || c == 93 || c == 92 {
+            sb.AppendChar(92)
+        }
+        sb.AppendChar(c)
+    }
+    return sb.Text()
+}

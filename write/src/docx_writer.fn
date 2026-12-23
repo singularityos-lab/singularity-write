@@ -1,0 +1,2214 @@
+package write
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import std.format
+import std.text as strings
+
+struct mathConvertData {
+    run fn(String, bool) Option<String>
+}
+
+struct MathConvert implements cells.Handle<MathConvert> {
+    cell cells.Cell<mathConvertData>
+
+    fn Clone(self) MathConvert { MathConvert { cell = self.cell.Clone() } }
+
+    fn Same(self, other MathConvert) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, input String, display bool) Option<String> { cells.Read(self.cell, fn(data mathConvertData) Option<String> capture(input, display) { runMathConvert(data.run, input, display) }) }
+}
+
+fn NoMathConvert() MathConvert { MathConvert { cell = cells.NullCell<mathConvertData>() } }
+
+fn NewMathConvert($run fn(String, bool) Option<String>) MathConvert { MathConvert { cell = cells.NewCell<mathConvertData>(mathConvertData { run = run }) } }
+
+fn runMathConvert(call fn(String, bool) Option<String>, input String, display bool) Option<String> { call(input, display) }
+
+struct equationCodecData {
+    made bool
+}
+
+struct EquationCodec implements cells.Handle<EquationCodec> {
+    cell cells.Cell<equationCodecData>
+
+    fn Clone(self) EquationCodec { EquationCodec { cell = self.cell.Clone() } }
+
+    fn Same(self, other EquationCodec) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoEquationCodec() EquationCodec { EquationCodec { cell = cells.NullCell<equationCodecData>() } }
+
+fn equationCodecFields() equationCodecData {
+
+    equationCodecData {
+        made = true
+    }
+}
+
+fn freshEquationCodec() EquationCodec {
+
+    EquationCodec { cell = cells.NewCell(equationCodecFields()) }
+}
+
+fn NewEquationCodec() EquationCodec {
+    const made = freshEquationCodec()
+    made
+}
+
+@threadlocal
+var equationCodecMathmlToOmmlKept MathConvert = NoMathConvert()
+
+fn EquationCodecMathmlToOmml() MathConvert { equationCodecMathmlToOmmlKept.With(fn(value MathConvert) MathConvert { value.Clone() }) }
+
+fn SetEquationCodecMathmlToOmml(fresh MathConvert) void {
+    equationCodecMathmlToOmmlKept.Edit(fn(&value MathConvert) void capture(fresh) { value = fresh.Clone() })
+}
+
+@threadlocal
+var equationCodecOmmlToMathmlKept MathConvert = NoMathConvert()
+
+fn EquationCodecOmmlToMathml() MathConvert { equationCodecOmmlToMathmlKept.With(fn(value MathConvert) MathConvert { value.Clone() }) }
+
+fn SetEquationCodecOmmlToMathml(fresh MathConvert) void {
+    equationCodecOmmlToMathmlKept.Edit(fn(&value MathConvert) void capture(fresh) { value = fresh.Clone() })
+}
+
+@threadlocal
+var equationCodecMathmlToOdfKept MathConvert = NoMathConvert()
+
+fn EquationCodecMathmlToOdf() MathConvert { equationCodecMathmlToOdfKept.With(fn(value MathConvert) MathConvert { value.Clone() }) }
+
+fn SetEquationCodecMathmlToOdf(fresh MathConvert) void {
+    equationCodecMathmlToOdfKept.Edit(fn(&value MathConvert) void capture(fresh) { value = fresh.Clone() })
+}
+
+@threadlocal
+var equationCodecOdfToMathmlKept MathConvert = NoMathConvert()
+
+fn EquationCodecOdfToMathml() MathConvert { equationCodecOdfToMathmlKept.With(fn(value MathConvert) MathConvert { value.Clone() }) }
+
+fn SetEquationCodecOdfToMathml(fresh MathConvert) void {
+    equationCodecOdfToMathmlKept.Edit(fn(&value MathConvert) void capture(fresh) { value = fresh.Clone() })
+}
+
+struct relsData {
+    part String
+    ids cells.List<String>
+    types cells.List<String>
+    targets cells.List<String>
+    external cells.List<bool>
+}
+
+struct Rels implements cells.Handle<Rels> {
+    cell cells.Cell<relsData>
+
+    fn Clone(self) Rels { Rels { cell = self.cell.Clone() } }
+
+    fn Same(self, other Rels) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Part(self) String { cells.Read(self.cell, fn(data relsData) String { strings.Copy(data.part) }) }
+
+    fn SetPart(self, value String) void { self.cell.Edit(fn(&data relsData) void capture(value) { data.part = strings.Copy(value) }) }
+
+    fn Ids(self) cells.List<String> { cells.Read(self.cell, fn(data relsData) cells.List<String> { data.ids.Clone() }) }
+
+    fn SetIds(self, value cells.List<String>) void { self.cell.Edit(fn(&data relsData) void capture(value) { data.ids = value.Clone() }) }
+
+    fn Types(self) cells.List<String> { cells.Read(self.cell, fn(data relsData) cells.List<String> { data.types.Clone() }) }
+
+    fn SetTypes(self, value cells.List<String>) void { self.cell.Edit(fn(&data relsData) void capture(value) { data.types = value.Clone() }) }
+
+    fn Targets(self) cells.List<String> { cells.Read(self.cell, fn(data relsData) cells.List<String> { data.targets.Clone() }) }
+
+    fn SetTargets(self, value cells.List<String>) void { self.cell.Edit(fn(&data relsData) void capture(value) { data.targets = value.Clone() }) }
+
+    fn External(self) cells.List<bool> { cells.Read(self.cell, fn(data relsData) cells.List<bool> { data.external.Clone() }) }
+
+    fn SetExternal(self, value cells.List<bool>) void { self.cell.Edit(fn(&data relsData) void capture(value) { data.external = value.Clone() }) }
+
+    fn Add(self, typeValue String, target String, ext bool) String {
+        for i in range(0, self.Ids().Size(), 1) {
+            if self.Types().At(i) == typeValue && self.Targets().At(i) == target && self.External().At(i) == ext return self.Ids().At(i)
+        }
+        const id = "rId" + format.I32(self.Ids().Size() + 1)
+        self.Ids().Add(strings.Copy(id))
+        self.Types().Add(strings.Copy(typeValue))
+        self.Targets().Add(strings.Copy(target))
+        self.External().Add(ext)
+        return id
+    }
+
+    fn Xml(self) String {
+        const o = NewXmlOut(true)
+        discard o.Start("Relationships").A("xmlns", "http://schemas.openxmlformats.org/package/2006/relationships")
+        var i = 0
+        while i < self.Ids().Size() {
+            discard o.Start("Relationship").A("Id", self.Ids().At(i)).A("Type", self.Types().At(i)).A("Target", self.Targets().At(i))
+            if self.External().At(i) {
+                discard o.A("TargetMode", "External")
+            }
+            discard o.End()
+            i += 1
+        }
+        return o.Str()
+    }
+}
+
+fn NoRels() Rels { Rels { cell = cells.NullCell<relsData>() } }
+
+fn relsFields() relsData {
+
+    relsData {
+        part = ""
+        ids = cells.Texts()
+        types = cells.Texts()
+        targets = cells.Texts()
+        external = cells.Flags()
+    }
+}
+
+fn freshRels() Rels {
+
+    Rels { cell = cells.NewCell(relsFields()) }
+}
+
+fn NewRels(part String) Rels {
+    const made = freshRels()
+    made.SetPart(strings.Copy(part))
+    made
+}
+
+struct docxWriterData {
+    doc Document
+    zip ZipWriter
+    overrides cells.Map<String, String>
+    defaults cells.Map<String, String>
+    rels Rels
+    docRels Rels
+    mediaN i32
+    drawingId i32
+    bookmarkIds cells.Map<String, i32>
+    nextBookmark i32
+    footList cells.List<Note>
+    endList cells.List<Note>
+    hfRid cells.Map<HeaderFooter, String>
+    hfN i32
+    originalCt cells.Map<String, String>
+    originalDefaults cells.Map<String, String>
+    commentPara cells.Map<String, String>
+    template bool
+    revCounter i32
+    currentCommentPara Option<String>
+    chartN i32
+}
+
+struct DocxWriter implements cells.Handle<DocxWriter> {
+    cell cells.Cell<docxWriterData>
+
+    fn Clone(self) DocxWriter { DocxWriter { cell = self.cell.Clone() } }
+
+    fn Same(self, other DocxWriter) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Doc(self) Document { cells.Read(self.cell, fn(data docxWriterData) Document { data.doc.Clone() }) }
+
+    fn SetDoc(self, value Document) void { self.cell.Edit(fn(&data docxWriterData) void capture(value) { data.doc = value.Clone() }) }
+
+    fn Zip(self) ZipWriter { cells.Read(self.cell, fn(data docxWriterData) ZipWriter { data.zip.Clone() }) }
+
+    fn SetZip(self, value ZipWriter) void { self.cell.Edit(fn(&data docxWriterData) void capture(value) { data.zip = value.Clone() }) }
+
+    fn Overrides(self) cells.Map<String, String> { cells.Read(self.cell, fn(data docxWriterData) cells.Map<String, String> { data.overrides.Clone() }) }
+
+    fn SetOverrides(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data docxWriterData) void capture(value) { data.overrides = value.Clone() }) }
+
+    fn Defaults(self) cells.Map<String, String> { cells.Read(self.cell, fn(data docxWriterData) cells.Map<String, String> { data.defaults.Clone() }) }
+
+    fn SetDefaults(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data docxWriterData) void capture(value) { data.defaults = value.Clone() }) }
+
+    fn Rels(self) Rels { cells.Read(self.cell, fn(data docxWriterData) Rels { data.rels.Clone() }) }
+
+    fn SetRels(self, value Rels) void { self.cell.Edit(fn(&data docxWriterData) void capture(value) { data.rels = value.Clone() }) }
+
+    fn DocRels(self) Rels { cells.Read(self.cell, fn(data docxWriterData) Rels { data.docRels.Clone() }) }
+
+    fn SetDocRels(self, value Rels) void { self.cell.Edit(fn(&data docxWriterData) void capture(value) { data.docRels = value.Clone() }) }
+
+    fn MediaN(self) i32 { cells.Read(self.cell, fn(data docxWriterData) i32 { data.mediaN }) }
+
+    fn SetMediaN(self, value i32) void { self.cell.Edit(fn(&data docxWriterData) void capture(value) { data.mediaN = value }) }
+
+    fn DrawingId(self) i32 { cells.Read(self.cell, fn(data docxWriterData) i32 { data.drawingId }) }
+
+    fn SetDrawingId(self, value i32) void { self.cell.Edit(fn(&data docxWriterData) void capture(value) { data.drawingId = value }) }
+
+    fn BookmarkIds(self) cells.Map<String, i32> { cells.Read(self.cell, fn(data docxWriterData) cells.Map<String, i32> { data.bookmarkIds.Clone() }) }
+
+    fn SetBookmarkIds(self, value cells.Map<String, i32>) void { self.cell.Edit(fn(&data docxWriterData) void capture(value) { data.bookmarkIds = value.Clone() }) }
+
+    fn NextBookmark(self) i32 { cells.Read(self.cell, fn(data docxWriterData) i32 { data.nextBookmark }) }
+
+    fn SetNextBookmark(self, value i32) void { self.cell.Edit(fn(&data docxWriterData) void capture(value) { data.nextBookmark = value }) }
+
+    fn FootList(self) cells.List<Note> { cells.Read(self.cell, fn(data docxWriterData) cells.List<Note> { data.footList.Clone() }) }
+
+    fn SetFootList(self, value cells.List<Note>) void { self.cell.Edit(fn(&data docxWriterData) void capture(value) { data.footList = value.Clone() }) }
+
+    fn EndList(self) cells.List<Note> { cells.Read(self.cell, fn(data docxWriterData) cells.List<Note> { data.endList.Clone() }) }
+
+    fn SetEndList(self, value cells.List<Note>) void { self.cell.Edit(fn(&data docxWriterData) void capture(value) { data.endList = value.Clone() }) }
+
+    fn HfRid(self) cells.Map<HeaderFooter, String> { cells.Read(self.cell, fn(data docxWriterData) cells.Map<HeaderFooter, String> { data.hfRid.Clone() }) }
+
+    fn SetHfRid(self, value cells.Map<HeaderFooter, String>) void { self.cell.Edit(fn(&data docxWriterData) void capture(value) { data.hfRid = value.Clone() }) }
+
+    fn HfN(self) i32 { cells.Read(self.cell, fn(data docxWriterData) i32 { data.hfN }) }
+
+    fn SetHfN(self, value i32) void { self.cell.Edit(fn(&data docxWriterData) void capture(value) { data.hfN = value }) }
+
+    fn OriginalCt(self) cells.Map<String, String> { cells.Read(self.cell, fn(data docxWriterData) cells.Map<String, String> { data.originalCt.Clone() }) }
+
+    fn SetOriginalCt(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data docxWriterData) void capture(value) { data.originalCt = value.Clone() }) }
+
+    fn OriginalDefaults(self) cells.Map<String, String> { cells.Read(self.cell, fn(data docxWriterData) cells.Map<String, String> { data.originalDefaults.Clone() }) }
+
+    fn SetOriginalDefaults(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data docxWriterData) void capture(value) { data.originalDefaults = value.Clone() }) }
+
+    fn CommentPara(self) cells.Map<String, String> { cells.Read(self.cell, fn(data docxWriterData) cells.Map<String, String> { data.commentPara.Clone() }) }
+
+    fn SetCommentPara(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data docxWriterData) void capture(value) { data.commentPara = value.Clone() }) }
+
+    fn Template(self) bool { cells.Read(self.cell, fn(data docxWriterData) bool { data.template }) }
+
+    fn SetTemplate(self, value bool) void { self.cell.Edit(fn(&data docxWriterData) void capture(value) { data.template = value }) }
+
+    fn RevCounter(self) i32 { cells.Read(self.cell, fn(data docxWriterData) i32 { data.revCounter }) }
+
+    fn SetRevCounter(self, value i32) void { self.cell.Edit(fn(&data docxWriterData) void capture(value) { data.revCounter = value }) }
+
+    fn CurrentCommentPara(self) Option<String> { cells.Read(self.cell, fn(data docxWriterData) Option<String> { cells.CopyOption(data.currentCommentPara) }) }
+
+    fn SetCurrentCommentPara(self, value Option<String>) void { self.cell.Edit(fn(&data docxWriterData) void capture(value) { data.currentCommentPara = cells.CopyOption(value) }) }
+
+    fn ChartN(self) i32 { cells.Read(self.cell, fn(data docxWriterData) i32 { data.chartN }) }
+
+    fn SetChartN(self, value i32) void { self.cell.Edit(fn(&data docxWriterData) void capture(value) { data.chartN = value }) }
+
+    fn LoadOriginalCt(self) void {
+        const ct = values.ValueOr<values.Octets>(self.Doc().Passthrough().Get("[Content_Types].xml"), values.NoOctets())
+        if ct.IsNull() return
+        var failure Option<values.Fault> = .None
+        while true {
+            const sb = cells.NewWriter()
+            sb.Append(cells.Substring(ct.Text(), 0, values.IntOfI64(i64.From(ct.Size()))))
+            const got = XParse(sb.Text()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const x = got.Clone()
+            for n in XKids(x.Root(), .None).Items() {
+                if n.Name() == "Override" {
+                    self.OriginalCt().Set(cells.Substring(XVal(n, "PartName"), 1, -1), XVal(n, "ContentType"))
+                } else {
+                    if n.Name() == "Default" {
+                        self.OriginalDefaults().Set(values.Down(XVal(n, "Extension")), XVal(n, "ContentType"))
+                    }
+                }
+            }
+            break
+        }
+    }
+
+    fn Write(self) Result<values.Octets, values.Fault> {
+        self.LoadOriginalCt()
+        self.Defaults().Set("rels", "application/vnd.openxmlformats-package.relationships+xml")
+        self.Defaults().Set("xml", "application/xml")
+        self.SetDocRels(NewRels("word/document.xml"))
+        self.SetRels(self.DocRels())
+        const body = self.DocumentXml()
+        discard self.DocRels().Add(DocxWriterRel() + "/styles", "styles.xml", false)
+        const done = self.Zip().AddText("word/styles.xml", self.StylesXml(), true) else fault { return .Err(fault) }
+        discard done
+        self.Overrides().Set("word/styles.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml")
+        if self.Doc().Numbering().Instances().Size() > 0 {
+            discard self.DocRels().Add(DocxWriterRel() + "/numbering", "numbering.xml", false)
+            const done2 = self.Zip().AddText("word/numbering.xml", self.NumberingXml(), true) else fault { return .Err(fault) }
+            discard done2
+            self.Overrides().Set("word/numbering.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml")
+        }
+        discard self.DocRels().Add(DocxWriterRel() + "/settings", "settings.xml", false)
+        const done2 = self.Zip().AddText("word/settings.xml", self.SettingsXml(), true) else fault { return .Err(fault) }
+        discard done2
+        self.Overrides().Set("word/settings.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml")
+        const done3 = self.WriteNotes() else fault { return .Err(fault) }
+        discard done3
+        const done4 = self.WriteComments() else fault { return .Err(fault) }
+        discard done4
+        const done5 = self.WriteSources() else fault { return .Err(fault) }
+        discard done5
+        const done6 = self.WritePassthrough() else fault { return .Err(fault) }
+        discard done6
+        const done7 = self.Zip().AddText("word/document.xml", body, true) else fault { return .Err(fault) }
+        discard done7
+        self.Overrides().Set("word/document.xml", DocxWriterCtTemplate() if self.Template() else DocxWriterCtMain())
+        const done8 = self.Zip().AddText("word/_rels/document.xml.rels", self.DocRels().Xml(), true) else fault { return .Err(fault) }
+        discard done8
+        const done9 = self.WriteProps() else fault { return .Err(fault) }
+        discard done9
+        const pkg = NewRels("")
+        discard pkg.Add(DocxWriterRel() + "/officeDocument", "word/document.xml", false)
+        discard pkg.Add("http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties", "docProps/core.xml", false)
+        discard pkg.Add(DocxWriterRel() + "/extended-properties", "docProps/app.xml", false)
+        if self.Doc().Meta().Custom().Size() > 0 {
+            discard pkg.Add(DocxWriterRel() + "/custom-properties", "docProps/custom.xml", false)
+        }
+        if self.Doc().Passthrough().Has("docProps/thumbnail.jpeg") {
+            discard pkg.Add("http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail", "docProps/thumbnail.jpeg", false)
+        }
+        const done10 = self.Zip().AddText("_rels/.rels", pkg.Xml(), true) else fault { return .Err(fault) }
+        discard done10
+        const ct = NewXmlOut(true)
+        discard ct.Start("Types").A("xmlns", "http://schemas.openxmlformats.org/package/2006/content-types")
+        const table = self.OriginalDefaults()
+        for key in table.Keys().Items() {
+            const entry = table.At(key)
+            if !self.Defaults().Has(key) {
+                self.Defaults().Set(strings.Copy(key), strings.Copy(entry))
+            }
+        }
+        const table2 = self.Defaults()
+        for key2 in table2.Keys().Items() {
+            const entry2 = table2.At(key2)
+            discard ct.Start("Default").A("Extension", key2).A("ContentType", entry2).End()
+        }
+        const table3 = self.Overrides()
+        for key3 in table3.Keys().Items() {
+            const entry3 = table3.At(key3)
+            discard ct.Start("Override").A("PartName", "/" + key3).A("ContentType", entry3).End()
+        }
+        const done11 = self.Zip().AddText("[Content_Types].xml", ct.Str(), true) else fault { return .Err(fault) }
+        discard done11
+        return .Ok(self.Zip().Finish())
+    }
+
+    fn WritePassthrough(self) Result<bool, values.Fault> {
+        const table = self.Doc().Passthrough()
+        for key in table.Keys().Items() {
+            const entry = table.At(key)
+            const name = strings.Copy(key)
+            if name == "[Content_Types].xml" continue
+            if self.Zip().Contains(name) continue
+            const done = self.Zip().Add(name, entry, true) else fault { return .Err(fault) }
+            discard done
+            const ext = values.Down(cells.Substring(name, values.LastIndexOfChar(name, 46, 0) + 1, -1))
+            if self.OriginalCt().Has(name) {
+                self.Overrides().Set(strings.Copy(name), cells.OrEmpty(self.OriginalCt().Get(name)))
+            } else {
+                if !self.Defaults().Has(ext) && self.OriginalDefaults().Has(ext) {
+                    self.Defaults().Set(strings.Copy(ext), cells.OrEmpty(self.OriginalDefaults().Get(ext)))
+                }
+            }
+            if name == "word/theme/theme1.xml" {
+                discard self.DocRels().Add(DocxWriterRel() + "/theme", "theme/theme1.xml", false)
+            } else {
+                if name == "word/fontTable.xml" {
+                    discard self.DocRels().Add(DocxWriterRel() + "/fontTable", "fontTable.xml", false)
+                } else {
+                    if name == "word/webSettings.xml" {
+                        discard self.DocRels().Add(DocxWriterRel() + "/webSettings", "webSettings.xml", false)
+                    } else {
+                        if name == "word/glossary/document.xml" {
+                            discard self.DocRels().Add("http://schemas.openxmlformats.org/officeDocument/2006/relationships/glossaryDocument", "glossary/document.xml", false)
+                        } else {
+                            if strings.StartsWith(name, "customXml/item") && !strings.Contains(name, "Props") && strings.EndsWith(name, ".xml") {
+                                discard self.DocRels().Add(DocxWriterRel() + "/customXml", "../" + name, false)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .Ok(true)
+    }
+
+    fn DocumentXml(self) String {
+        const o = NewXmlOut(true)
+        discard o.Raw("<w:document " + DocxWriterNs() + ">")
+        if !self.Doc().PageColor().IsNone() {
+            discard o.Start("w:background").A("w:color", values.Up(cells.Substring(cells.OrEmpty(self.Doc().PageColor()), 1, -1))).End()
+        }
+        discard o.Raw("<w:body>")
+        self.WriteBlocks(o, self.Doc().Body())
+        self.WriteSect(o, self.Doc().FinalSection())
+        discard o.Raw("</w:body></w:document>")
+        return o.Str()
+    }
+
+    fn WriteBlocks(self, o XmlOut, list BlockList) void {
+        for b in list.Items().Items() {
+            if b.IsParagraph() {
+                self.WriteParagraph(o, b.AsParagraph(), NoFieldBlock(), false, false)
+            } else {
+                if b.IsTable() {
+                    self.WriteTable(o, b.AsTable())
+                } else {
+                    if b.IsFieldBlock() {
+                        self.WriteFieldBlock(o, b.AsFieldBlock())
+                    }
+                }
+            }
+        }
+    }
+
+    fn WriteFieldBlock(self, o XmlOut, fb FieldBlock) void {
+        if fb.Result().Size() == 0 {
+            const p = NewParagraph("Normal")
+            self.WriteParagraph(o, p, fb, true, true)
+            return
+        }
+        var i = 0
+        while i < fb.Result().Size() {
+            const b = fb.Result().Get(i)
+            const first = i == 0
+            const last = i == fb.Result().Size() - 1
+            const p = b.AsParagraph()
+            if !p.IsNull() {
+                self.WriteParagraph(o, p, fb.Clone() if first else NoFieldBlock(), last, first)
+            } else {
+                if first {
+                    const begin = NewParagraph("Normal")
+                    self.WriteParagraph(o, begin, fb, false, true)
+                }
+                if b.IsTable() {
+                    self.WriteTable(o, b.AsTable())
+                }
+                if last {
+                    const endp = NewParagraph("Normal")
+                    self.WriteParagraph(o, endp, NoFieldBlock(), true, false)
+                }
+            }
+            i += 1
+        }
+    }
+
+    fn WriteBorder(self, o XmlOut, tag String, b Border) void {
+        if b.IsNull() return
+        discard o.Start(tag)
+        if !b.Visible() {
+            discard o.A("w:val", "nil")
+        } else {
+            discard o.A("w:val", b.Style())
+            discard o.Ai("w:sz", i64.From(values.IntOfF64(numeric.Round(b.Width() * 8.0))))
+            discard o.Ad("w:space", b.Space())
+            discard o.A("w:color", values.Up(cells.Substring(b.Color(), 1, -1)) if strings.StartsWith(b.Color(), "#") else "auto")
+        }
+        discard o.End()
+    }
+
+    fn WritePpr(self, o XmlOut, pp ParaProps, style Option<String>, mark CharProps, markRev Revision, sect Section, owner Paragraph) void {
+        const tmp = NewXmlOut(false)
+        if !style.IsNone() && !cells.IsText(style, "Normal") {
+            discard tmp.Start("w:pStyle").A("w:val", cells.OrEmpty(style)).End()
+        }
+        if pp.KeepNext() != Tri.Inherit {
+            discard tmp.Start("w:keepNext").A("w:val", "1" if pp.KeepNext().On() else "0").End()
+        }
+        if pp.KeepLines() != Tri.Inherit {
+            discard tmp.Start("w:keepLines").A("w:val", "1" if pp.KeepLines().On() else "0").End()
+        }
+        if pp.PageBreakBefore() != Tri.Inherit {
+            discard tmp.Start("w:pageBreakBefore").A("w:val", "1" if pp.PageBreakBefore().On() else "0").End()
+        }
+        if pp.DropcapLines() > 0 {
+            discard tmp.Start("w:framePr").A("w:dropCap", "margin" if pp.DropcapMargin() else "drop").Ai("w:lines", i64.From(pp.DropcapLines())).A("w:wrap", "around").A("w:vAnchor", "text").A("w:hAnchor", "text").End()
+        }
+        if pp.Widow() != Tri.Inherit {
+            discard tmp.Start("w:widowControl").A("w:val", "1" if pp.Widow().On() else "0").End()
+        }
+        if pp.NumId() >= 0 {
+            discard tmp.Start("w:numPr")
+            discard tmp.Start("w:ilvl").Ai("w:val", i64.From(numeric.MaxInt(0, pp.NumLevel()))).End()
+            discard tmp.Start("w:numId").Ai("w:val", i64.From(pp.NumId())).End()
+            discard tmp.End()
+        }
+        if !pp.BorderTop().IsNull() || !pp.BorderBottom().IsNull() || !pp.BorderLeft().IsNull() || !pp.BorderRight().IsNull() {
+            discard tmp.Start("w:pBdr")
+            self.WriteBorder(tmp, "w:top", pp.BorderTop())
+            self.WriteBorder(tmp, "w:left", pp.BorderLeft())
+            self.WriteBorder(tmp, "w:bottom", pp.BorderBottom())
+            self.WriteBorder(tmp, "w:right", pp.BorderRight())
+            discard tmp.End()
+        }
+        if !pp.Shading().IsNone() {
+            discard tmp.Start("w:shd").A("w:val", "clear").A("w:color", "auto").A("w:fill", values.Up(cells.Substring(cells.OrEmpty(pp.Shading()), 1, -1))).End()
+        }
+        if !pp.Tabs().IsNull() && pp.Tabs().Size() > 0 {
+            discard tmp.Start("w:tabs")
+            for t in pp.Tabs().Items() {
+                var al = "left"
+                const subject = t.Align()
+                match subject {
+                    Center: {
+                        al = "center"
+                    }
+                    Right: {
+                        al = "right"
+                    }
+                    Decimal: {
+                        al = "decimal"
+                    }
+                    Bar: {
+                        al = "bar"
+                    }
+                    Clear: {
+                        al = "clear"
+                    }
+                    _: {
+                    }
+                }
+                discard tmp.Start("w:tab").A("w:val", al)
+                if t.Leader() == TabLeader.Dot {
+                    discard tmp.A("w:leader", "dot")
+                } else {
+                    if t.Leader() == TabLeader.Hyphen {
+                        discard tmp.A("w:leader", "hyphen")
+                    } else {
+                        if t.Leader() == TabLeader.Underscore {
+                            discard tmp.A("w:leader", "underscore")
+                        }
+                    }
+                }
+                discard tmp.Ai("w:pos", i64.From(DocxWriterTw(t.Pos()))).End()
+            }
+            discard tmp.End()
+        }
+        if !numeric.IsNaN(pp.SpaceBefore()) || !numeric.IsNaN(pp.SpaceAfter()) || !numeric.IsNaN(pp.Line()) {
+            discard tmp.Start("w:spacing")
+            if !numeric.IsNaN(pp.SpaceBefore()) {
+                discard tmp.Ai("w:before", i64.From(DocxWriterTw(pp.SpaceBefore())))
+            }
+            if !numeric.IsNaN(pp.SpaceAfter()) {
+                discard tmp.Ai("w:after", i64.From(DocxWriterTw(pp.SpaceAfter())))
+            }
+            if !numeric.IsNaN(pp.Line()) {
+                if pp.LineRule() == LineRule.Auto {
+                    discard tmp.Ai("w:line", i64.From(values.IntOfF64(numeric.Round(pp.Line() * 240.0)))).A("w:lineRule", "auto")
+                } else {
+                    discard tmp.Ai("w:line", i64.From(DocxWriterTw(pp.Line()))).A("w:lineRule", "exact" if pp.LineRule() == LineRule.Exact else "atLeast")
+                }
+            }
+            discard tmp.End()
+        }
+        if !numeric.IsNaN(pp.IndLeft()) || !numeric.IsNaN(pp.IndRight()) || !numeric.IsNaN(pp.IndFirst()) {
+            discard tmp.Start("w:ind")
+            if !numeric.IsNaN(pp.IndLeft()) {
+                discard tmp.Ai("w:left", i64.From(DocxWriterTw(pp.IndLeft())))
+            }
+            if !numeric.IsNaN(pp.IndRight()) {
+                discard tmp.Ai("w:right", i64.From(DocxWriterTw(pp.IndRight())))
+            }
+            if !numeric.IsNaN(pp.IndFirst()) {
+                if pp.IndFirst() < 0.0 {
+                    discard tmp.Ai("w:hanging", i64.From(DocxWriterTw(-pp.IndFirst())))
+                } else {
+                    discard tmp.Ai("w:firstLine", i64.From(DocxWriterTw(pp.IndFirst())))
+                }
+            }
+            discard tmp.End()
+        }
+        if pp.Contextual() != Tri.Inherit {
+            discard tmp.Start("w:contextualSpacing").A("w:val", "1" if pp.Contextual().On() else "0").End()
+        }
+        if pp.Align() != Align.Inherit {
+            discard tmp.Start("w:jc").A("w:val", DocxWriterJc(pp.Align())).End()
+        }
+        if pp.Outline() >= 0 {
+            discard tmp.Start("w:outlineLvl").Ai("w:val", i64.From(pp.Outline())).End()
+        }
+        if !mark.IsNull() && !mark.IsEmpty() || !markRev.IsNull() {
+            discard tmp.Start("w:rPr")
+            if !markRev.IsNull() {
+                self.WriteRevAttr(tmp, "w:del" if markRev.Kind() == RevKind.Delete else "w:ins", markRev, true)
+            }
+            if !mark.IsNull() {
+                self.WriteRprInner(tmp, mark)
+            }
+            discard tmp.End()
+        }
+        if !sect.IsNull() {
+            self.WriteSect(tmp, sect)
+        }
+        if !owner.IsNull() && !owner.PropsRev().IsNull() {
+            self.WriteRevAttr(tmp, "w:pPrChange", owner.PropsRev(), false)
+            const old = NewXmlOut(false)
+            const found = owner.PropsOld()
+            self.WritePpr(old, found.Clone() if !found.IsNull() else NewParaProps(), owner.StyleOld(), NoCharProps(), NoRevision(), NoSection(), NoParagraph())
+            const os = old.Str()
+            discard tmp.Raw(strings.Copy(os) if os != "" else "<w:pPr/>")
+            discard tmp.End()
+        }
+        const inner = tmp.Str()
+        if inner != "" {
+            discard o.Raw("<w:pPr>")
+            discard o.Raw(inner)
+            discard o.Raw("</w:pPr>")
+        }
+    }
+
+    fn WriteRevAttr(self, o XmlOut, tag String, r Revision, empty bool) void {
+        discard o.Start(tag).Ai("w:id", i64.From(r.IdValue() if r.IdValue() > 0 else self.NextRevId())).A("w:author", r.Author())
+        if r.Date() != "" {
+            discard o.A("w:date", r.Date())
+        }
+        if empty {
+            discard o.End()
+        }
+    }
+
+    fn NextRevId(self) i32 {
+        const before = self.RevCounter()
+        self.SetRevCounter(self.RevCounter() + 1)
+        return before
+    }
+
+    fn WriteRprInner(self, o XmlOut, c CharProps) void {
+        if !c.Style().IsNone() {
+            discard o.Start("w:rStyle").A("w:val", cells.OrEmpty(c.Style())).End()
+        }
+        if !c.Font().IsNone() {
+            discard o.Start("w:rFonts").A("w:ascii", cells.OrEmpty(c.Font())).A("w:hAnsi", cells.OrEmpty(c.Font())).A("w:cs", cells.OrEmpty(c.Font())).A("w:eastAsia", cells.OrEmpty(c.Font())).End()
+        }
+        if c.Bold() != Tri.Inherit {
+            discard o.Start("w:b").A("w:val", "1" if c.Bold().On() else "0").End()
+        }
+        if c.Italic() != Tri.Inherit {
+            discard o.Start("w:i").A("w:val", "1" if c.Italic().On() else "0").End()
+        }
+        if c.Caps() == Caps.All {
+            discard o.Empty("w:caps")
+        } else {
+            if c.Caps() == Caps.Small {
+                discard o.Empty("w:smallCaps")
+            } else {
+                if c.Caps() == Caps.None {
+                    discard o.Start("w:caps").A("w:val", "0").End()
+                    discard o.Start("w:smallCaps").A("w:val", "0").End()
+                }
+            }
+        }
+        if c.Strike() != Tri.Inherit {
+            discard o.Start("w:strike").A("w:val", "1" if c.Strike().On() else "0").End()
+        }
+        if c.Dstrike() != Tri.Inherit {
+            discard o.Start("w:dstrike").A("w:val", "1" if c.Dstrike().On() else "0").End()
+        }
+        if c.Outline() != Tri.Inherit {
+            discard o.Start("w:outline").A("w:val", "1" if c.Outline().On() else "0").End()
+        }
+        if c.Shadow() != Tri.Inherit {
+            discard o.Start("w:shadow").A("w:val", "1" if c.Shadow().On() else "0").End()
+        }
+        if c.Hidden() != Tri.Inherit {
+            discard o.Start("w:vanish").A("w:val", "1" if c.Hidden().On() else "0").End()
+        }
+        if !c.Color().IsNone() {
+            discard o.Start("w:color").A("w:val", values.Up(cells.Substring(cells.OrEmpty(c.Color()), 1, -1))).End()
+        }
+        if !numeric.IsNaN(c.Spacing()) {
+            discard o.Start("w:spacing").Ai("w:val", i64.From(DocxWriterTw(c.Spacing()))).End()
+        }
+        if !numeric.IsNaN(c.Position()) {
+            discard o.Start("w:position").Ai("w:val", i64.From(values.IntOfF64(numeric.Round(c.Position() * 2.0)))).End()
+        }
+        if c.Size() > 0.0 {
+            discard o.Start("w:sz").Ai("w:val", i64.From(values.IntOfF64(numeric.Round(c.Size() * 2.0)))).End()
+            discard o.Start("w:szCs").Ai("w:val", i64.From(values.IntOfF64(numeric.Round(c.Size() * 2.0)))).End()
+        }
+        if !c.Highlight().IsNone() {
+            const hn = DocxWriterHighlightName(cells.OrEmpty(c.Highlight()))
+            if hn != "" {
+                discard o.Start("w:highlight").A("w:val", hn).End()
+            }
+        }
+        if c.Underline() != Underline.Inherit {
+            var u = "single"
+            const subject = c.Underline()
+            match subject {
+                None: {
+                    u = "none"
+                }
+                Double: {
+                    u = "double"
+                }
+                Dotted: {
+                    u = "dotted"
+                }
+                Dashed: {
+                    u = "dash"
+                }
+                Wavy: {
+                    u = "wave"
+                }
+                Thick: {
+                    u = "thick"
+                }
+                Words: {
+                    u = "words"
+                }
+                _: {
+                }
+            }
+            discard o.Start("w:u").A("w:val", u).End()
+        }
+        if !c.Shading().IsNone() {
+            discard o.Start("w:shd").A("w:val", "clear").A("w:color", "auto").A("w:fill", values.Up(cells.Substring(cells.OrEmpty(c.Shading()), 1, -1))).End()
+        }
+        if !c.Highlight().IsNone() && DocxWriterHighlightName(cells.OrEmpty(c.Highlight())) == "" && c.Shading().IsNone() {
+            discard o.Start("w:shd").A("w:val", "clear").A("w:color", "auto").A("w:fill", values.Up(cells.Substring(cells.OrEmpty(c.Highlight()), 1, -1))).End()
+        }
+        if c.Valign() == VAlign.Super {
+            discard o.Start("w:vertAlign").A("w:val", "superscript").End()
+        } else {
+            if c.Valign() == VAlign.Sub {
+                discard o.Start("w:vertAlign").A("w:val", "subscript").End()
+            } else {
+                if c.Valign() == VAlign.Baseline {
+                    discard o.Start("w:vertAlign").A("w:val", "baseline").End()
+                }
+            }
+        }
+        if !c.Lang().IsNone() {
+            discard o.Start("w:lang").A("w:val", cells.OrEmpty(c.Lang())).End()
+        }
+    }
+
+    fn WriteRpr(self, o XmlOut, c CharProps, item Inline) void {
+        const tmp = NewXmlOut(false)
+        self.WriteRprInner(tmp, c)
+        if !item.IsNull() && !item.FmtRev().IsNull() && !item.FmtOld().IsNull() {
+            self.WriteRevAttr(tmp, "w:rPrChange", item.FmtRev(), false)
+            discard tmp.Start("w:rPr")
+            self.WriteRprInner(tmp, item.FmtOld())
+            discard tmp.End()
+            discard tmp.End()
+        }
+        const inner = tmp.Str()
+        if inner != "" {
+            discard o.Raw("<w:rPr>")
+            discard o.Raw(inner)
+            discard o.Raw("</w:rPr>")
+        }
+    }
+
+    fn WriteParagraph(self, o XmlOut, p Paragraph, beginField FieldBlock, endField bool, fieldFirst bool) void {
+        discard o.Raw("<w:p")
+        if !self.CurrentCommentPara().IsNone() {
+            discard o.Raw(" w14:paraId=\"" + cells.OrEmpty(self.CurrentCommentPara()) + "\" w14:textId=\"77777777\"")
+        }
+        discard o.Raw(">")
+        self.WritePpr(o, p.Props(), .Some(p.Style()), p.MarkProps(), p.MarkRev(), p.Section(), p)
+        if !beginField.IsNull() {
+            self.FieldBegin(o, beginField.Code(), NewCharProps(), false, false)
+            discard o.Raw("<w:r><w:fldChar w:fldCharType=\"separate\"/></w:r>")
+        }
+        self.WriteInlines(o, p.Inlines())
+        if endField {
+            discard o.Raw("<w:r><w:fldChar w:fldCharType=\"end\"/></w:r>")
+        }
+        discard o.Raw("</w:p>")
+    }
+
+    fn FieldBegin(self, o XmlOut, code String, props CharProps, deleted bool, dirty bool) void {
+        discard o.Raw("<w:r>")
+        self.WriteRpr(o, props, NoInline())
+        discard o.Raw("<w:fldChar w:fldCharType=\"begin\" w:dirty=\"true\"/></w:r>" if dirty else "<w:fldChar w:fldCharType=\"begin\"/></w:r>")
+        discard o.Raw("<w:r>")
+        self.WriteRpr(o, props, NoInline())
+        const tag = "w:delInstrText" if deleted else "w:instrText"
+        discard o.Raw("<" + tag + " xml:space=\"preserve\"> ")
+        discard o.Raw(XEsc(code))
+        discard o.Raw(" </" + tag + "></w:r>")
+    }
+
+    fn WriteInlines(self, o XmlOut, inlines cells.List<Inline>) void {
+        var i = 0
+        while i < inlines.Size() {
+            const link = inlines.At(i).Props().Link()
+            var j = i
+            while j < inlines.Size() && cells.SameOption(inlines.At(j).Props().Link(), link) {
+                j += 1
+            }
+            if !link.IsNone() && !cells.IsText(link, "") {
+                discard o.Raw("<w:hyperlink")
+                const hash = cells.IndexOfChar(cells.OrEmpty(link), 35, 0)
+                const url Option<String> = .Some(cells.Substring(cells.OrEmpty(link), 0, hash)) if hash >= 0 else cells.CopyOption(link)
+                const anchor = cells.Substring(cells.OrEmpty(link), hash + 1, -1) if hash >= 0 else ""
+                if !cells.IsText(url, "") {
+                    discard o.Raw(" r:id=\"" + self.Rels().Add(DocxWriterRel() + "/hyperlink", cells.OrEmpty(url), true) + "\"")
+                }
+                if anchor != "" {
+                    discard o.Raw(" w:anchor=\"" + XEsc(anchor) + "\"")
+                }
+                discard o.Raw(" w:history=\"1\">")
+            }
+            self.WriteRevGroups(o, inlines, i, j)
+            if !link.IsNone() && !cells.IsText(link, "") {
+                discard o.Raw("</w:hyperlink>")
+            }
+            i = j
+        }
+    }
+
+    fn WriteRevGroups(self, o XmlOut, inlines cells.List<Inline>, from i32, to i32) void {
+        var i = from
+        while i < to {
+            const r = inlines.At(i).Rev()
+            var j = i
+            while j < to && DocxWriterSameRev(inlines.At(j).Rev(), r) {
+                j += 1
+            }
+            if !r.IsNull() {
+                self.WriteRevAttr(o, "w:del" if r.Kind() == RevKind.Delete else "w:ins", r, false)
+            }
+            for k in range(i, j, 1) {
+                self.WriteInline(o, inlines.At(k), !r.IsNull() && r.Kind() == RevKind.Delete)
+            }
+            if !r.IsNull() {
+                discard o.End()
+            }
+            i = j
+        }
+    }
+
+    fn RunProps(self, item Inline) CharProps {
+        const c = item.Props().Copy()
+        c.SetLink(.None)
+        return c
+    }
+
+    fn WriteInline(self, o XmlOut, item Inline, deleted bool) void {
+        const props = self.RunProps(item)
+        if item.IsTextRun() {
+            const t = item.AsTextRun().Text()
+            self.WriteTextRun(o, t, props, item, deleted)
+        } else {
+            if item.IsTab() {
+                discard o.Raw("<w:r>")
+                self.WriteRpr(o, props, item)
+                discard o.Raw("<w:tab/></w:r>")
+            } else {
+                if item.IsBreak() {
+                    const b = item.AsBreak()
+                    discard o.Raw("<w:r>")
+                    self.WriteRpr(o, props, item)
+                    if b.Kind() == BreakKind.Page {
+                        discard o.Raw("<w:br w:type=\"page\"/>")
+                    } else {
+                        if b.Kind() == BreakKind.Column {
+                            discard o.Raw("<w:br w:type=\"column\"/>")
+                        } else {
+                            discard o.Raw("<w:br/>")
+                        }
+                    }
+                    discard o.Raw("</w:r>")
+                } else {
+                    if item.IsFieldRun() {
+                        const f = item.AsFieldRun()
+                        if strings.StartsWith(f.Code(), cells.CharText(1)) return
+                        self.FieldBegin(o, f.Code(), props, deleted, f.Dirty())
+                        discard o.Raw("<w:r><w:fldChar w:fldCharType=\"separate\"/></w:r>")
+                        self.WriteTextRun(o, f.Result(), props, NoInline(), deleted)
+                        discard o.Raw("<w:r><w:fldChar w:fldCharType=\"end\"/></w:r>")
+                    } else {
+                        if item.IsNoteRef() {
+                            const n = item.AsNoteRef()
+                            const foot = n.Note().Kind() == NoteKind.Footnote
+                            const list = self.FootList() if foot else self.EndList()
+                            const id = list.Size() + 1
+                            list.Add(n.Note())
+                            const rp = props.Copy()
+                            if rp.Style().IsNone() {
+                                rp.SetStyle(.Some("FootnoteReference") if foot else .Some("EndnoteReference"))
+                            }
+                            discard o.Raw("<w:r>")
+                            self.WriteRpr(o, rp, NoInline())
+                            discard o.Raw("<w:footnoteReference w:id=\"" + format.I32(id) + "\"/>" if foot else "<w:endnoteReference w:id=\"" + format.I32(id) + "\"/>")
+                            discard o.Raw("</w:r>")
+                        } else {
+                            if item.IsMark() {
+                                const m = item.AsMark()
+                                const subject = m.Kind()
+                                match subject {
+                                    BookmarkStart: {
+                                        const before = self.NextBookmark()
+                                        self.SetNextBookmark(self.NextBookmark() + 1)
+                                        const id = before
+                                        self.BookmarkIds().Set(m.Name(), id)
+                                        discard o.Raw("<w:bookmarkStart w:id=\"" + format.I32(id) + "\" w:name=\"" + XEsc(m.Name()) + "\"/>")
+                                    }
+                                    BookmarkEnd: {
+                                        if self.BookmarkIds().Has(m.Name()) {
+                                            discard o.Raw("<w:bookmarkEnd w:id=\"" + format.I32(values.ValueOr<i32>(self.BookmarkIds().Get(m.Name()), 0)) + "\"/>")
+                                        }
+                                    }
+                                    CommentStart: {
+                                        discard o.Raw("<w:commentRangeStart w:id=\"" + XEsc(m.Name()) + "\"/>")
+                                    }
+                                    CommentEnd: {
+                                        discard o.Raw("<w:commentRangeEnd w:id=\"" + XEsc(m.Name()) + "\"/>")
+                                        discard o.Raw("<w:r><w:rPr><w:rStyle w:val=\"CommentReference\"/></w:rPr><w:commentReference w:id=\"" + XEsc(m.Name()) + "\"/></w:r>")
+                                    }
+                                    IndexEntry: {
+                                        self.FieldBegin(o, "XE \"" + values.Replaced(m.Name(), "\"", "") + "\"", props, deleted, false)
+                                        discard o.Raw("<w:r><w:fldChar w:fldCharType=\"end\"/></w:r>")
+                                    }
+                                }
+                            } else {
+                                if item.IsImageRun() {
+                                    discard o.Raw("<w:r>")
+                                    self.WriteRpr(o, props, NoInline())
+                                    self.WriteImage(o, item.AsImageRun())
+                                    discard o.Raw("</w:r>")
+                                } else {
+                                    if item.IsShapeRun() {
+                                        discard o.Raw("<w:r>")
+                                        self.WriteRpr(o, props, NoInline())
+                                        self.WriteShape(o, item.AsShapeRun())
+                                        discard o.Raw("</w:r>")
+                                    } else {
+                                        if item.IsEquationRun() {
+                                            const e = item.AsEquationRun()
+                                            var omml = e.Omml()
+                                            if omml.IsNone() && e.Mathml() != "" {
+                                                omml = EquationCodecMathmlToOmml().Call(e.Mathml(), e.Display()) if !EquationCodecMathmlToOmml().IsNull() else OmmlFromMathml(e.Mathml(), e.Display())
+                                            }
+                                            if !omml.IsNone() {
+                                                if !e.Display() && strings.Contains(cells.OrEmpty(omml), "oMathPara") {
+                                                    var s = cells.IndexOf(cells.OrEmpty(omml), "<m:oMath>", 0)
+                                                    if s < 0 {
+                                                        s = cells.IndexOf(cells.OrEmpty(omml), "<m:oMath ", 0)
+                                                    }
+                                                    const en = values.LastIndexOf(cells.OrEmpty(omml), "</m:oMath>", 0)
+                                                    if s >= 0 && en > s {
+                                                        omml = .Some(cells.Substring(cells.OrEmpty(omml), s, en + 10 - s))
+                                                    }
+                                                }
+                                                discard o.Raw(cells.OrEmpty(omml))
+                                            } else {
+                                                self.WriteTextRun(o, e.LinearText(), props, NoInline(), deleted)
+                                            }
+                                        } else {
+                                            if item.IsFormField() {
+                                                self.WriteForm(o, item.AsFormField(), props)
+                                            } else {
+                                                if item.IsChartRun() {
+                                                    self.WriteChart(o, item.AsChartRun(), props, deleted)
+                                                } else {
+                                                    if item.IsOpaqueRun() {
+                                                        const op = item.AsOpaqueRun()
+                                                        var xml = op.Xml()
+                                                        const table = op.Rels()
+                                                        for key in table.Keys().Items() {
+                                                            const entry = table.At(key)
+                                                            const tt = cells.Split(entry, "\n", 2)
+                                                            if tt.Size() != 2 continue
+                                                            const part = tt.At(1)
+                                                            const nid = self.Rels().Add(tt.At(0), DocxWriterRelTarget(self.Rels().Part(), part), false)
+                                                            xml = values.Replaced(xml, "\"" + key + "\"", "\"" + nid + "\"")
+                                                        }
+                                                        const table2 = op.Parts()
+                                                        for key2 in table2.Keys().Items() {
+                                                            const entry2 = table2.At(key2)
+                                                            if self.Zip().Contains(key2) continue
+                                                            var failure Option<values.Fault> = .None
+                                                            while true {
+                                                                const done = self.Zip().Add(key2, entry2, true) else fault {
+                                                                    failure = .Some(fault)
+                                                                    break
+                                                                }
+                                                                discard done
+                                                                break
+                                                            }
+                                                            if self.OriginalCt().Has(key2) {
+                                                                self.Overrides().Set(strings.Copy(key2), cells.OrEmpty(self.OriginalCt().Get(key2)))
+                                                            }
+                                                            const ext = values.Down(cells.Substring(key2, values.LastIndexOfChar(key2, 46, 0) + 1, -1))
+                                                            if !self.Defaults().Has(ext) && self.OriginalDefaults().Has(ext) {
+                                                                self.Defaults().Set(strings.Copy(ext), cells.OrEmpty(self.OriginalDefaults().Get(ext)))
+                                                            }
+                                                        }
+                                                        discard o.Raw("<w:r>")
+                                                        self.WriteRpr(o, props, NoInline())
+                                                        discard o.Raw(xml)
+                                                        discard o.Raw("</w:r>")
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn WriteTextRun(self, o XmlOut, text String, props CharProps, item Inline, deleted bool) void {
+        if text == "" return
+        discard o.Raw("<w:r>")
+        self.WriteRpr(o, props, item)
+        const tag = "w:delText" if deleted else "w:t"
+        const sb = cells.NewWriter()
+        var c u32 = 0
+        var i = 0
+        while cells.NextChar(text, &i, &c) {
+            if c == 0x00AD || c == 0x2011 || c == 9 || c == 10 {
+                if sb.Len() > 0 {
+                    discard o.Raw("<" + tag + " xml:space=\"preserve\">" + XEsc(sb.Text()) + "</" + tag + ">")
+                    sb.Truncate(0)
+                }
+                if c == 0x00AD {
+                    discard o.Raw("<w:softHyphen/>")
+                } else {
+                    if c == 0x2011 {
+                        discard o.Raw("<w:noBreakHyphen/>")
+                    } else {
+                        if c == 9 {
+                            discard o.Raw("<w:tab/>")
+                        } else {
+                            discard o.Raw("<w:br/>")
+                        }
+                    }
+                }
+                continue
+            }
+            sb.AppendChar(c)
+        }
+        if sb.Len() > 0 {
+            discard o.Raw("<" + tag + " xml:space=\"preserve\">" + XEsc(sb.Text()) + "</" + tag + ">")
+        }
+        discard o.Raw("</w:r>")
+    }
+
+    fn WriteForm(self, o XmlOut, f FormField, props CharProps) void {
+        discard o.Raw("<w:sdt><w:sdtPr>")
+        if f.Name() != "" {
+            discard o.Raw("<w:alias w:val=\"" + XEsc(f.Name()) + "\"/><w:tag w:val=\"" + XEsc(f.Name()) + "\"/>")
+        }
+        const placeholder = f.Kind() != FormKind.Checkbox && f.Value() == ""
+        if placeholder {
+            discard o.Raw("<w:showingPlcHdr/>")
+        }
+        const subject = f.Kind()
+        match subject {
+            Checkbox: {
+                discard o.Raw("<w14:checkbox><w14:checked w14:val=\"" + ("1" if f.Checked() else "0") + "\"/><w14:checkedState w14:val=\"2612\" w14:font=\"MS Gothic\"/><w14:uncheckedState w14:val=\"2610\" w14:font=\"MS Gothic\"/></w14:checkbox>")
+            }
+            Dropdown: {
+                discard o.Raw("<w:dropDownList>")
+                for opt in f.Options().Items() {
+                    discard o.Raw("<w:listItem w:displayText=\"" + XEsc(opt) + "\" w:value=\"" + XEsc(opt) + "\"/>")
+                }
+                discard o.Raw("</w:dropDownList>")
+            }
+            Date: {
+                discard o.Raw("<w:date><w:dateFormat w:val=\"d MMMM yyyy\"/></w:date>")
+            }
+            _: {
+                discard o.Raw("<w:text/>")
+            }
+        }
+        discard o.Raw("</w:sdtPr><w:sdtContent>")
+        self.WriteTextRun(o, f.DisplayText() if f.Kind() == FormKind.Checkbox else (f.Value() if f.Value() != "" else (f.Placeholder() if f.Placeholder() != "" else i18n.TrIn("singularity-write", "Click to enter text."))), props, NoInline(), false)
+        discard o.Raw("</w:sdtContent></w:sdt>")
+    }
+
+    fn Emu(self, pt f64) String {
+        return format.I64(values.LongOfF64(numeric.Round(pt * 12700.0)))
+    }
+
+    fn AnchorOpen(self, o XmlOut, f FloatingInline) void {
+        if !f.Floating() {
+            discard o.Raw("<wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\">")
+            discard o.Raw("<wp:extent cx=\"" + self.Emu(f.Width()) + "\" cy=\"" + self.Emu(f.Height()) + "\"/>")
+            discard o.Raw("<wp:effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/>")
+            return
+        }
+        const d = self.Emu(f.Dist())
+        discard o.Raw("<wp:anchor distT=\"" + d + "\" distB=\"" + d + "\" distL=\"" + d + "\" distR=\"" + d + "\" simplePos=\"0\" relativeHeight=\"" + format.I32(251658240 + self.DrawingId()) + "\" behindDoc=\"" + ("1" if f.Wrap() == Wrap.Behind else "0") + "\" locked=\"0\" layoutInCell=\"1\" allowOverlap=\"1\">")
+        discard o.Raw("<wp:simplePos x=\"0\" y=\"0\"/>")
+        const hr = "page" if f.Hrel() == HRel.Page else ("margin" if f.Hrel() == HRel.Margin else ("character" if f.Hrel() == HRel.Character else "column"))
+        discard o.Raw("<wp:positionH relativeFrom=\"" + hr + "\">")
+        if f.Halign() != HAlignObj.None {
+            discard o.Raw("<wp:align>" + ("center" if f.Halign() == HAlignObj.Center else ("right" if f.Halign() == HAlignObj.Right else "left")) + "</wp:align>")
+        } else {
+            discard o.Raw("<wp:posOffset>" + self.Emu(f.Hoff()) + "</wp:posOffset>")
+        }
+        discard o.Raw("</wp:positionH>")
+        const vr = "page" if f.Vrel() == VRel.Page else ("margin" if f.Vrel() == VRel.Margin else ("line" if f.Vrel() == VRel.Line else "paragraph"))
+        discard o.Raw("<wp:positionV relativeFrom=\"" + vr + "\"><wp:posOffset>" + self.Emu(f.Voff()) + "</wp:posOffset></wp:positionV>")
+        discard o.Raw("<wp:extent cx=\"" + self.Emu(f.Width()) + "\" cy=\"" + self.Emu(f.Height()) + "\"/>")
+        discard o.Raw("<wp:effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/>")
+        const subject = f.Wrap()
+        match subject {
+            Square: {
+                discard o.Raw("<wp:wrapSquare wrapText=\"bothSides\"/>")
+            }
+            Tight: {
+                discard o.Raw("<wp:wrapTight wrapText=\"bothSides\"><wp:wrapPolygon edited=\"0\"><wp:start x=\"0\" y=\"0\"/><wp:lineTo x=\"0\" y=\"21600\"/><wp:lineTo x=\"21600\" y=\"21600\"/><wp:lineTo x=\"21600\" y=\"0\"/><wp:lineTo x=\"0\" y=\"0\"/></wp:wrapPolygon></wp:wrapTight>")
+            }
+            TopBottom: {
+                discard o.Raw("<wp:wrapTopAndBottom/>")
+            }
+            _: {
+                discard o.Raw("<wp:wrapNone/>")
+            }
+        }
+    }
+
+    fn DocPr(self, o XmlOut, f FloatingInline, fallback String) void {
+        const before = self.DrawingId()
+        self.SetDrawingId(self.DrawingId() + 1)
+        const id = before
+        const name = f.Name() if f.Name() != "" else fallback + " " + format.I32(id)
+        discard o.Raw("<wp:docPr id=\"" + format.I32(id) + "\" name=\"" + XEsc(name) + "\"")
+        if f.Alt() != "" {
+            discard o.Raw(" descr=\"" + XEsc(f.Alt()) + "\"")
+        }
+        if f.Title() != "" {
+            discard o.Raw(" title=\"" + XEsc(f.Title()) + "\"")
+        }
+        discard o.Raw("/>")
+    }
+
+    fn WriteChart(self, o XmlOut, ch ChartRun, props CharProps, deleted bool) void {
+        if !ch.Edited() && !ch.Original().IsNull() && ch.Original().Format() == "docx-drawing" {
+            self.WriteInline(o, ch.Original().base, deleted)
+            return
+        }
+        if ch.ChartXml() == "" {
+            if ch.Preview().IsNull() return
+            const img = NewImageRun(ch.Preview(), "image/png")
+            img.base.SetWidth(ch.base.Width())
+            img.base.SetHeight(ch.base.Height())
+            img.base.SetAlt(ch.base.Alt())
+            img.base.SetTitle(ch.base.Title())
+            discard o.Raw("<w:r>")
+            self.WriteRpr(o, props, NoInline())
+            self.WriteImage(o, img)
+            discard o.Raw("</w:r>")
+            return
+        }
+        self.SetChartN(self.ChartN() + 1)
+        var part = "word/charts/chart" + format.I32(self.ChartN()) + ".xml"
+        while self.Zip().Contains(part) {
+            self.SetChartN(self.ChartN() + 1)
+            part = "word/charts/chart" + format.I32(self.ChartN()) + ".xml"
+        }
+        var failure Option<values.Fault> = .None
+        while true {
+            const done = self.Zip().Add(part, values.OctetsOfText(ch.ChartXml()), true) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            break
+        }
+        self.Overrides().Set(strings.Copy(part), "application/vnd.ms-office.chartex+xml" if ch.Extended() else "application/vnd.openxmlformats-officedocument.drawingml.chart+xml")
+        const rid = self.Rels().Add("http://schemas.microsoft.com/office/2014/relationships/chartEx" if ch.Extended() else DocxWriterRel() + "/chart", DocxWriterRelTarget(self.Rels().Part(), part), false)
+        discard o.Raw("<w:r>")
+        self.WriteRpr(o, props, NoInline())
+        discard o.Raw("<w:drawing>")
+        self.AnchorOpen(o, ch.base)
+        self.DocPr(o, ch.base, "Chart")
+        discard o.Raw("<wp:cNvGraphicFramePr/>")
+        if ch.Extended() {
+            discard o.Raw("<a:graphic><a:graphicData uri=\"http://schemas.microsoft.com/office/drawing/2014/chartex\"><cx:chart xmlns:cx=\"http://schemas.microsoft.com/office/drawing/2014/chartex\" r:id=\"" + rid + "\"/></a:graphicData></a:graphic>")
+        } else {
+            discard o.Raw("<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart r:id=\"" + rid + "\"/></a:graphicData></a:graphic>")
+        }
+        discard o.Raw("</wp:anchor>" if ch.base.Floating() else "</wp:inline>")
+        discard o.Raw("</w:drawing></w:r>")
+    }
+
+    fn WriteImage(self, o XmlOut, img ImageRun) void {
+        self.SetMediaN(self.MediaN() + 1)
+        const ext = img.Extension()
+        const part = "word/media/image" + format.I32(self.MediaN()) + "." + ext
+        var failure Option<values.Fault> = .None
+        while true {
+            const done = self.Zip().Add(part, img.Data(), false) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            break
+        }
+        if !self.Defaults().Has(ext) {
+            self.Defaults().Set(strings.Copy(ext), img.Mime())
+        }
+        const rid = self.Rels().Add(DocxWriterRel() + "/image", DocxWriterRelTarget(self.Rels().Part(), part), false)
+        discard o.Raw("<w:drawing>")
+        self.AnchorOpen(o, img.base)
+        self.DocPr(o, img.base, "Picture")
+        discard o.Raw("<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect=\"1\"/></wp:cNvGraphicFramePr>")
+        discard o.Raw("<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><pic:pic>")
+        discard o.Raw("<pic:nvPicPr><pic:cNvPr id=\"0\" name=\"image" + format.I32(self.MediaN()) + "." + ext + "\"/><pic:cNvPicPr/></pic:nvPicPr>")
+        discard o.Raw("<pic:blipFill><a:blip r:embed=\"" + rid + "\">")
+        if img.Grayscale() {
+            discard o.Raw("<a:grayscl/>")
+        }
+        if img.Brightness() != 0.0 || img.Contrast() != 0.0 {
+            discard o.Raw("<a:lum bright=\"" + format.I32(values.IntOfF64(img.Brightness() * 100000.0)) + "\" contrast=\"" + format.I32(values.IntOfF64(img.Contrast() * 100000.0)) + "\"/>")
+        }
+        discard o.Raw("</a:blip>")
+        if img.CropL() > 0.0 || img.CropT() > 0.0 || img.CropR() > 0.0 || img.CropB() > 0.0 {
+            discard o.Raw("<a:srcRect l=\"" + format.I32(values.IntOfF64(img.CropL() * 100000.0)) + "\" t=\"" + format.I32(values.IntOfF64(img.CropT() * 100000.0)) + "\" r=\"" + format.I32(values.IntOfF64(img.CropR() * 100000.0)) + "\" b=\"" + format.I32(values.IntOfF64(img.CropB() * 100000.0)) + "\"/>")
+        }
+        discard o.Raw("<a:stretch><a:fillRect/></a:stretch></pic:blipFill>")
+        discard o.Raw("<pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"" + self.Emu(img.base.Width()) + "\" cy=\"" + self.Emu(img.base.Height()) + "\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>")
+        if !img.OutlineBorder().IsNull() && img.OutlineBorder().Visible() {
+            discard o.Raw("<a:ln w=\"" + self.Emu(img.OutlineBorder().Width()) + "\"><a:solidFill><a:srgbClr val=\"" + values.Up(cells.Substring(img.OutlineBorder().Color(), 1, -1)) + "\"/></a:solidFill></a:ln>")
+        }
+        discard o.Raw("</pic:spPr></pic:pic></a:graphicData></a:graphic>")
+        discard o.Raw("</wp:anchor>" if img.base.Floating() else "</wp:inline>")
+        discard o.Raw("</w:drawing>")
+    }
+
+    fn WriteShape(self, o XmlOut, s ShapeRun) void {
+        var prst = "rect"
+        const subject = s.Kind()
+        match subject {
+            RoundRect: {
+                prst = "roundRect"
+            }
+            Ellipse: {
+                prst = "ellipse"
+            }
+            Line: {
+                prst = "line"
+            }
+            Arrow: {
+                prst = "rightArrow"
+            }
+            Triangle: {
+                prst = "triangle"
+            }
+            _: {
+            }
+        }
+        discard o.Raw("<mc:AlternateContent><mc:Choice Requires=\"wps\"><w:drawing>")
+        self.AnchorOpen(o, s.base)
+        self.DocPr(o, s.base, "Text Box" if s.Kind() == ShapeKind.TextBox else "Shape")
+        discard o.Raw("<wp:cNvGraphicFramePr/><a:graphic><a:graphicData uri=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\"><wps:wsp>")
+        discard o.Raw("<wps:cNvSpPr txBox=\"1\"/>" if s.Kind() == ShapeKind.TextBox else "<wps:cNvSpPr/>")
+        discard o.Raw("<wps:spPr><a:xfrm")
+        if s.Rotation() != 0.0 {
+            discard o.Raw(" rot=\"" + format.I32(values.IntOfF64(s.Rotation() * 60000.0)) + "\"")
+        }
+        discard o.Raw("><a:off x=\"0\" y=\"0\"/><a:ext cx=\"" + self.Emu(s.base.Width()) + "\" cy=\"" + self.Emu(s.base.Height()) + "\"/></a:xfrm>")
+        discard o.Raw("<a:prstGeom prst=\"" + prst + "\"><a:avLst/></a:prstGeom>")
+        if !s.Fill().IsNone() {
+            discard o.Raw("<a:solidFill><a:srgbClr val=\"" + values.Up(cells.Substring(cells.OrEmpty(s.Fill()), 1, -1)) + "\"/></a:solidFill>")
+        } else {
+            discard o.Raw("<a:noFill/>")
+        }
+        if !s.Stroke().IsNone() {
+            discard o.Raw("<a:ln w=\"" + self.Emu(s.StrokeWidth()) + "\"><a:solidFill><a:srgbClr val=\"" + values.Up(cells.Substring(cells.OrEmpty(s.Stroke()), 1, -1)) + "\"/></a:solidFill></a:ln>")
+        } else {
+            discard o.Raw("<a:ln><a:noFill/></a:ln>")
+        }
+        discard o.Raw("</wps:spPr>")
+        if s.Text().Size() > 0 && (s.Kind() == ShapeKind.TextBox || !s.Text().FirstParagraph().IsEmpty() || s.Text().Size() > 1) {
+            discard o.Raw("<wps:txbx><w:txbxContent>")
+            self.WriteBlocks(o, s.Text())
+            discard o.Raw("</w:txbxContent></wps:txbx>")
+        }
+        discard o.Raw("<wps:bodyPr rot=\"0\" vert=\"horz\" wrap=\"square\" lIns=\"91440\" tIns=\"45720\" rIns=\"91440\" bIns=\"45720\" anchor=\"t\" anchorCtr=\"0\"><a:noAutofit/></wps:bodyPr>")
+        discard o.Raw("</wps:wsp></a:graphicData></a:graphic>")
+        discard o.Raw("</wp:anchor>" if s.base.Floating() else "</wp:inline>")
+        discard o.Raw("</w:drawing></mc:Choice></mc:AlternateContent>")
+    }
+
+    fn WriteTable(self, o XmlOut, t Table) void {
+        discard o.Raw("<w:tbl><w:tblPr>")
+        if !t.Style().IsNone() && !cells.IsText(t.Style(), "PlainTable") {
+            discard o.Raw("<w:tblStyle w:val=\"" + XEsc(cells.OrEmpty(t.Style())) + "\"/>")
+        }
+        if t.Width() > 0.0 {
+            if t.WidthPct() {
+                discard o.Raw("<w:tblW w:w=\"" + format.I32(values.IntOfF64(t.Width() * 50.0)) + "\" w:type=\"pct\"/>")
+            } else {
+                discard o.Raw("<w:tblW w:w=\"" + format.I32(DocxWriterTw(t.Width())) + "\" w:type=\"dxa\"/>")
+            }
+        } else {
+            discard o.Raw("<w:tblW w:w=\"0\" w:type=\"auto\"/>")
+        }
+        if t.Align() != Align.Left {
+            discard o.Raw("<w:jc w:val=\"" + DocxWriterJc(t.Align()) + "\"/>")
+        }
+        if t.Indent() != 0.0 {
+            discard o.Raw("<w:tblInd w:w=\"" + format.I32(DocxWriterTw(t.Indent())) + "\" w:type=\"dxa\"/>")
+        }
+        if !t.BorderTop().IsNull() || !t.BorderBottom().IsNull() || !t.BorderLeft().IsNull() || !t.BorderRight().IsNull() || !t.BorderH().IsNull() || !t.BorderV().IsNull() {
+            const tmp = NewXmlOut(false)
+            discard tmp.Start("w:tblBorders")
+            self.WriteBorder(tmp, "w:top", t.BorderTop())
+            self.WriteBorder(tmp, "w:left", t.BorderLeft())
+            self.WriteBorder(tmp, "w:bottom", t.BorderBottom())
+            self.WriteBorder(tmp, "w:right", t.BorderRight())
+            self.WriteBorder(tmp, "w:insideH", t.BorderH())
+            self.WriteBorder(tmp, "w:insideV", t.BorderV())
+            discard tmp.End()
+            discard o.Raw(tmp.Str())
+        }
+        if t.FixedLayout() {
+            discard o.Raw("<w:tblLayout w:type=\"fixed\"/>")
+        }
+        discard o.Raw("<w:tblCellMar><w:top w:w=\"" + format.I32(DocxWriterTw(t.MarginT())) + "\" w:type=\"dxa\"/><w:left w:w=\"" + format.I32(DocxWriterTw(t.MarginL())) + "\" w:type=\"dxa\"/><w:bottom w:w=\"" + format.I32(DocxWriterTw(t.MarginB())) + "\" w:type=\"dxa\"/><w:right w:w=\"" + format.I32(DocxWriterTw(t.MarginR())) + "\" w:type=\"dxa\"/></w:tblCellMar>")
+        discard o.Raw("<w:tblLook w:val=\"" + values.HexUpper(values.UlongOfI32(((((0x20 if t.LookFirstRow() else 0) | (0x40 if t.LookLastRow() else 0)) | (0x80 if t.LookFirstCol() else 0)) | (0 if t.LookBandedRows() else 0x200)) | 0x400), 4) + "\" w:firstRow=\"" + ("1" if t.LookFirstRow() else "0") + "\" w:lastRow=\"" + ("1" if t.LookLastRow() else "0") + "\" w:firstColumn=\"" + ("1" if t.LookFirstCol() else "0") + "\" w:lastColumn=\"0\" w:noHBand=\"" + ("0" if t.LookBandedRows() else "1") + "\" w:noVBand=\"1\"/>")
+        if t.Caption() != "" {
+            discard o.Raw("<w:tblCaption w:val=\"" + XEsc(t.Caption()) + "\"/>")
+        }
+        if t.Description() != "" {
+            discard o.Raw("<w:tblDescription w:val=\"" + XEsc(t.Description()) + "\"/>")
+        }
+        discard o.Raw("</w:tblPr><w:tblGrid>")
+        for g in t.Grid().Items() {
+            discard o.Raw("<w:gridCol w:w=\"" + format.I32(DocxWriterTw(g)) + "\"/>")
+        }
+        discard o.Raw("</w:tblGrid>")
+        for row in t.Rows().Items() {
+            discard o.Raw("<w:tr>")
+            if row.Header() || row.CantSplit() || row.Height() > 0.0 || !row.Rev().IsNull() {
+                discard o.Raw("<w:trPr>")
+                if row.CantSplit() {
+                    discard o.Raw("<w:cantSplit/>")
+                }
+                if row.Height() > 0.0 {
+                    discard o.Raw("<w:trHeight w:val=\"" + format.I32(DocxWriterTw(row.Height())) + "\" w:hRule=\"" + ("exact" if row.HeightExact() else "atLeast") + "\"/>")
+                }
+                if row.Header() {
+                    discard o.Raw("<w:tblHeader/>")
+                }
+                if !row.Rev().IsNull() {
+                    const tmp = NewXmlOut(false)
+                    self.WriteRevAttr(tmp, "w:del" if row.Rev().Kind() == RevKind.Delete else "w:ins", row.Rev(), true)
+                    discard o.Raw(tmp.Str())
+                }
+                discard o.Raw("</w:trPr>")
+            }
+            var colValue = 0
+            for cell in row.Cells().Items() {
+                discard o.Raw("<w:tc><w:tcPr>")
+                var w = cell.Width()
+                if w <= 0.0 {
+                    w = 0.0
+                    var k = colValue
+                    while k < colValue + cell.Span() && k < t.Grid().Size() {
+                        w += t.Grid().At(k)
+                        k += 1
+                    }
+                }
+                discard o.Raw("<w:tcW w:w=\"" + format.I32(DocxWriterTw(w)) + "\" w:type=\"dxa\"/>")
+                if cell.Span() > 1 {
+                    discard o.Raw("<w:gridSpan w:val=\"" + format.I32(cell.Span()) + "\"/>")
+                }
+                if cell.Vmerge() == VMerge.Restart {
+                    discard o.Raw("<w:vMerge w:val=\"restart\"/>")
+                } else {
+                    if cell.Vmerge() == VMerge.Continue {
+                        discard o.Raw("<w:vMerge/>")
+                    }
+                }
+                if !cell.Top().IsNull() || !cell.Bottom().IsNull() || !cell.Left().IsNull() || !cell.Right().IsNull() {
+                    const tmp = NewXmlOut(false)
+                    discard tmp.Start("w:tcBorders")
+                    self.WriteBorder(tmp, "w:top", cell.Top())
+                    self.WriteBorder(tmp, "w:left", cell.Left())
+                    self.WriteBorder(tmp, "w:bottom", cell.Bottom())
+                    self.WriteBorder(tmp, "w:right", cell.Right())
+                    discard tmp.End()
+                    discard o.Raw(tmp.Str())
+                }
+                if !cell.Shading().IsNone() {
+                    discard o.Raw("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"" + values.Up(cells.Substring(cells.OrEmpty(cell.Shading()), 1, -1)) + "\"/>")
+                }
+                if cell.Valign() != CellVAlign.Top {
+                    discard o.Raw("<w:vAlign w:val=\"" + ("center" if cell.Valign() == CellVAlign.Center else "bottom") + "\"/>")
+                }
+                discard o.Raw("</w:tcPr>")
+                self.WriteBlocks(o, cell.Blocks())
+                if cell.Blocks().Size() == 0 || !cell.Blocks().Get(cell.Blocks().Size() - 1).IsParagraph() {
+                    discard o.Raw("<w:p/>")
+                }
+                discard o.Raw("</w:tc>")
+                colValue += cell.Span()
+            }
+            discard o.Raw("</w:tr>")
+        }
+        discard o.Raw("</w:tbl>")
+    }
+
+    fn HfPart(self, hf HeaderFooter, header bool) String {
+        if self.HfRid().Has(hf) return cells.OrEmpty(self.HfRid().Get(hf))
+        self.SetHfN(self.HfN() + 1)
+        const name = ("header" if header else "footer") + format.I32(self.HfN()) + ".xml"
+        const part = "word/" + name
+        const saved = self.Rels()
+        self.SetRels(NewRels(part))
+        const o = NewXmlOut(true)
+        discard o.Raw("<w:" + ("hdr" if header else "ftr") + " " + DocxWriterNs() + ">")
+        self.WriteBlocks(o, hf.Blocks())
+        if hf.Blocks().Size() == 0 {
+            discard o.Raw("<w:p/>")
+        }
+        discard o.Raw("</w:" + ("hdr" if header else "ftr") + ">")
+        var failure Option<values.Fault> = .None
+        while true {
+            const done = self.Zip().AddText(part, o.Str(), true) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            if self.Rels().Ids().Size() > 0 {
+                const done2 = self.Zip().AddText("word/_rels/" + name + ".rels", self.Rels().Xml(), true) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                discard done2
+            }
+            break
+        }
+        self.SetRels(saved.Clone())
+        self.Overrides().Set(strings.Copy(part), "application/vnd.openxmlformats-officedocument.wordprocessingml." + ("header" if header else "footer") + "+xml")
+        const rid = self.DocRels().Add(DocxWriterRel() + "/" + ("header" if header else "footer"), name, false)
+        self.HfRid().Set(hf.Clone(), strings.Copy(rid))
+        return rid
+    }
+
+    fn WriteSect(self, o XmlOut, s Section) void {
+        const tmp = NewXmlOut(false)
+        discard tmp.Raw("<w:sectPr>")
+        const kinds = cells.TextsOf(["default", "first", "even"])
+        const items = cells.Handles<HeaderFooter>()
+        items.Add(s.HeaderDefault())
+        items.Add(s.HeaderFirst())
+        items.Add(s.HeaderEven())
+        const heads = items.Clone()
+        const items2 = cells.Handles<HeaderFooter>()
+        items2.Add(s.FooterDefault())
+        items2.Add(s.FooterFirst())
+        items2.Add(s.FooterEven())
+        const foots = items2.Clone()
+        for i in range(0, 3, 1) {
+            if !heads.At(i).IsNull() {
+                discard tmp.Raw("<w:headerReference w:type=\"" + kinds.At(i) + "\" r:id=\"" + self.HfPart(heads.At(i), true) + "\"/>")
+            }
+        }
+        for i in range(0, 3, 1) {
+            if !foots.At(i).IsNull() {
+                discard tmp.Raw("<w:footerReference w:type=\"" + kinds.At(i) + "\" r:id=\"" + self.HfPart(foots.At(i), false) + "\"/>")
+            }
+        }
+        var typeValue = "nextPage"
+        const subject = s.Start()
+        match subject {
+            Continuous: {
+                typeValue = "continuous"
+            }
+            EvenPage: {
+                typeValue = "evenPage"
+            }
+            OddPage: {
+                typeValue = "oddPage"
+            }
+            NextColumn: {
+                typeValue = "nextColumn"
+            }
+            _: {
+            }
+        }
+        if s.Start() != SectionStart.NextPage {
+            discard tmp.Raw("<w:type w:val=\"" + typeValue + "\"/>")
+        }
+        discard tmp.Raw("<w:pgSz w:w=\"" + format.I32(DocxWriterTw(s.PageW())) + "\" w:h=\"" + format.I32(DocxWriterTw(s.PageH())) + "\"" + (" w:orient=\"landscape\"" if s.Landscape() else "") + "/>")
+        discard tmp.Raw("<w:pgMar w:top=\"" + format.I32(DocxWriterTw(s.MarginTop())) + "\" w:right=\"" + format.I32(DocxWriterTw(s.MarginRight())) + "\" w:bottom=\"" + format.I32(DocxWriterTw(s.MarginBottom())) + "\" w:left=\"" + format.I32(DocxWriterTw(s.MarginLeft())) + "\" w:header=\"" + format.I32(DocxWriterTw(s.HeaderDist())) + "\" w:footer=\"" + format.I32(DocxWriterTw(s.FooterDist())) + "\" w:gutter=\"" + format.I32(DocxWriterTw(s.Gutter())) + "\"/>")
+        if !s.PageBorderTop().IsNull() || !s.PageBorderBottom().IsNull() || !s.PageBorderLeft().IsNull() || !s.PageBorderRight().IsNull() {
+            const b = NewXmlOut(false)
+            discard b.Start("w:pgBorders").A("w:offsetFrom", "text")
+            self.WriteBorder(b, "w:top", s.PageBorderTop())
+            self.WriteBorder(b, "w:left", s.PageBorderLeft())
+            self.WriteBorder(b, "w:bottom", s.PageBorderBottom())
+            self.WriteBorder(b, "w:right", s.PageBorderRight())
+            discard b.End()
+            discard tmp.Raw(b.Str())
+        }
+        if s.LineNumbers() {
+            discard tmp.Raw("<w:lnNumType w:countBy=\"1\" w:restart=\"continuous\"/>")
+        }
+        if s.PageStart() >= 0 || s.PageFormat() != NumFormat.Decimal {
+            discard tmp.Raw("<w:pgNumType")
+            if s.PageFormat() != NumFormat.Decimal {
+                discard tmp.Raw(" w:fmt=\"" + DocxWriterNumFmtName(s.PageFormat()) + "\"")
+            }
+            if s.PageStart() >= 0 {
+                discard tmp.Raw(" w:start=\"" + format.I32(s.PageStart()) + "\"")
+            }
+            discard tmp.Raw("/>")
+        }
+        discard tmp.Raw("<w:cols w:space=\"" + format.I32(DocxWriterTw(s.ColumnSpace())) + "\"" + (" w:num=\"" + format.I32(s.Columns()) + "\"" if s.Columns() > 1 else "") + (" w:sep=\"1\"" if s.ColumnSep() else "") + "/>")
+        if s.TitlePage() {
+            discard tmp.Raw("<w:titlePg/>")
+        }
+        discard tmp.Raw("</w:sectPr>")
+        discard o.Raw(tmp.Str())
+    }
+
+    fn StylesXml(self) String {
+        const o = NewXmlOut(true)
+        discard o.Raw("<w:styles " + DocxWriterNs() + ">")
+        discard o.Raw("<w:docDefaults><w:rPrDefault><w:rPr>")
+        const dc = self.Doc().Styles().DefaultChar()
+        self.WriteRprInner(o, dc)
+        discard o.Raw("</w:rPr></w:rPrDefault><w:pPrDefault>")
+        self.WritePpr(o, self.Doc().Styles().DefaultPara(), .None, NoCharProps(), NoRevision(), NoSection(), NoParagraph())
+        if self.Doc().Styles().DefaultPara().IsEmpty() {
+            discard o.Raw("<w:pPr/>")
+        }
+        discard o.Raw("</w:pPrDefault></w:docDefaults>")
+        discard o.Raw("<w:style w:type=\"character\" w:default=\"1\" w:styleId=\"DefaultParagraphFont\"><w:name w:val=\"Default Paragraph Font\"/><w:uiPriority w:val=\"1\"/><w:semiHidden/><w:unhideWhenUsed/></w:style>")
+        discard o.Raw("<w:style w:type=\"table\" w:default=\"1\" w:styleId=\"TableNormal\"><w:name w:val=\"Normal Table\"/><w:uiPriority w:val=\"99\"/><w:semiHidden/><w:unhideWhenUsed/><w:tblPr><w:tblInd w:w=\"0\" w:type=\"dxa\"/><w:tblCellMar><w:top w:w=\"0\" w:type=\"dxa\"/><w:left w:w=\"108\" w:type=\"dxa\"/><w:bottom w:w=\"0\" w:type=\"dxa\"/><w:right w:w=\"108\" w:type=\"dxa\"/></w:tblCellMar></w:tblPr></w:style>")
+        discard o.Raw("<w:style w:type=\"character\" w:styleId=\"CommentReference\"><w:name w:val=\"annotation reference\"/><w:basedOn w:val=\"DefaultParagraphFont\"/><w:uiPriority w:val=\"99\"/><w:semiHidden/><w:unhideWhenUsed/><w:rPr><w:sz w:val=\"16\"/></w:rPr></w:style>")
+        for s in self.Doc().Styles().List().Items() {
+            if s.IdValue() == "DefaultParagraphFont" || s.IdValue() == "TableNormal" || s.IdValue() == "CommentReference" continue
+            const typeValue = "character" if s.Kind() == StyleType.Character else ("table" if s.Kind() == StyleType.Table else ("numbering" if s.Kind() == StyleType.Numbering else "paragraph"))
+            discard o.Raw("<w:style w:type=\"" + typeValue + "\"" + (" w:default=\"1\"" if s.IdValue() == "Normal" else "") + (" w:customStyle=\"1\"" if s.Custom() else "") + " w:styleId=\"" + XEsc(s.IdValue()) + "\">")
+            discard o.Raw("<w:name w:val=\"" + XEsc(DocxWriterWordStyleName(s)) + "\"/>")
+            if !s.BasedOn().IsNone() {
+                discard o.Raw("<w:basedOn w:val=\"" + XEsc(cells.OrEmpty(s.BasedOn())) + "\"/>")
+            }
+            if !s.Next().IsNone() && s.Kind() == StyleType.Paragraph {
+                discard o.Raw("<w:next w:val=\"" + XEsc(cells.OrEmpty(s.Next())) + "\"/>")
+            }
+            if !s.Link().IsNone() {
+                discard o.Raw("<w:link w:val=\"" + XEsc(cells.OrEmpty(s.Link())) + "\"/>")
+            }
+            discard o.Raw("<w:uiPriority w:val=\"" + format.I32(s.Priority()) + "\"/>")
+            if s.Hidden() {
+                discard o.Raw("<w:semiHidden/><w:unhideWhenUsed/>")
+            }
+            if s.Quick() {
+                discard o.Raw("<w:qFormat/>")
+            }
+            if s.Kind() == StyleType.Paragraph {
+                self.WritePpr(o, s.Para(), .None, NoCharProps(), NoRevision(), NoSection(), NoParagraph())
+            }
+            if !s.Chr().IsEmpty() {
+                discard o.Raw("<w:rPr>")
+                self.WriteRprInner(o, s.Chr())
+                discard o.Raw("</w:rPr>")
+            }
+            if s.Kind() == StyleType.Table && !s.TableBorder().IsNull() {
+                const tmp = NewXmlOut(false)
+                discard tmp.Raw("<w:tblPr><w:tblBorders>")
+                for side in cells.TextsOf(["w:top", "w:left", "w:bottom", "w:right", "w:insideH", "w:insideV"]).Items() {
+                    self.WriteBorder(tmp, side, s.TableBorder())
+                }
+                discard tmp.Raw("</w:tblBorders></w:tblPr>")
+                discard o.Raw(tmp.Str())
+            }
+            if s.Kind() == StyleType.Table && (!s.TableHeaderShading().IsNone() || !s.TableHeaderChr().IsNull()) {
+                discard o.Raw("<w:tblStylePr w:type=\"firstRow\">")
+                if !s.TableHeaderChr().IsNull() {
+                    discard o.Raw("<w:rPr>")
+                    self.WriteRprInner(o, s.TableHeaderChr())
+                    discard o.Raw("</w:rPr>")
+                }
+                if !s.TableHeaderShading().IsNone() {
+                    discard o.Raw("<w:tcPr><w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"" + values.Up(cells.Substring(cells.OrEmpty(s.TableHeaderShading()), 1, -1)) + "\"/></w:tcPr>")
+                }
+                discard o.Raw("</w:tblStylePr>")
+            }
+            if s.Kind() == StyleType.Table && !s.TableBandShading().IsNone() {
+                discard o.Raw("<w:tblStylePr w:type=\"band1Horz\"><w:tcPr><w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"" + values.Up(cells.Substring(cells.OrEmpty(s.TableBandShading()), 1, -1)) + "\"/></w:tcPr></w:tblStylePr>")
+            }
+            discard o.Raw("</w:style>")
+        }
+        discard o.Raw("</w:styles>")
+        return o.Str()
+    }
+
+    fn NumberingXml(self) String {
+        const o = NewXmlOut(true)
+        discard o.Raw("<w:numbering " + DocxWriterNs() + ">")
+        for d in self.Doc().Numbering().Defs().Items() {
+            discard o.Raw("<w:abstractNum w:abstractNumId=\"" + format.I32(d.IdValue()) + "\"><w:multiLevelType w:val=\"hybridMultilevel\"/>")
+            for i in range(0, 9, 1) {
+                const l = d.Levels().At(i)
+                discard o.Raw("<w:lvl w:ilvl=\"" + format.I32(i) + "\"><w:start w:val=\"" + format.I32(l.Start()) + "\"/><w:numFmt w:val=\"" + DocxWriterNumFmtName(l.Format()) + "\"/>")
+                if l.Suffix() != "tab" {
+                    discard o.Raw("<w:suff w:val=\"" + l.Suffix() + "\"/>")
+                }
+                discard o.Raw("<w:lvlText w:val=\"" + XEsc(l.Text()) + "\"/>")
+                discard o.Raw("<w:lvlJc w:val=\"" + ("center" if l.Align() == Align.Center else ("right" if l.Align() == Align.Right else "left")) + "\"/>")
+                discard o.Raw("<w:pPr><w:ind w:left=\"" + format.I32(DocxWriterTw(l.IndLeft())) + "\" w:hanging=\"" + format.I32(DocxWriterTw(l.Hanging())) + "\"/></w:pPr>")
+                if !l.LabelProps().IsNull() && !l.LabelProps().IsEmpty() {
+                    const lp = l.LabelProps().Copy()
+                    if l.Format() == NumFormat.Bullet && (cells.IsText(lp.Font(), "Symbol") || cells.IsText(lp.Font(), "Wingdings")) {
+                        lp.SetFont(.None)
+                    }
+                    const tmp = NewXmlOut(false)
+                    self.WriteRprInner(tmp, lp)
+                    const inner = tmp.Str()
+                    if inner != "" {
+                        discard o.Raw("<w:rPr>")
+                        discard o.Raw(inner)
+                        discard o.Raw("</w:rPr>")
+                    }
+                }
+                discard o.Raw("</w:lvl>")
+            }
+            discard o.Raw("</w:abstractNum>")
+        }
+        for n in self.Doc().Numbering().Instances().Items() {
+            discard o.Raw("<w:num w:numId=\"" + format.I32(n.IdValue()) + "\"><w:abstractNumId w:val=\"" + format.I32(n.DefId()) + "\"/>")
+            const table = n.StartOverride()
+            for key in table.Keys().Items() {
+                const entry = table.At(key)
+                discard o.Raw("<w:lvlOverride w:ilvl=\"" + format.I32(key) + "\"><w:startOverride w:val=\"" + format.I32(entry) + "\"/></w:lvlOverride>")
+            }
+            discard o.Raw("</w:num>")
+        }
+        discard o.Raw("</w:numbering>")
+        return o.Str()
+    }
+
+    fn SettingsXml(self) String {
+        const o = NewXmlOut(true)
+        discard o.Raw("<w:settings " + DocxWriterNs() + ">")
+        discard o.Raw("<w:zoom w:percent=\"100\"/>")
+        if !self.Doc().PageColor().IsNone() {
+            discard o.Raw("<w:displayBackgroundShape/>")
+        }
+        if self.Doc().TrackChanges() {
+            discard o.Raw("<w:trackRevisions/>")
+        }
+        if self.Doc().Protection().Kind() != ProtectKind.None {
+            var editValue = "readOnly"
+            const subject = self.Doc().Protection().Kind()
+            match subject {
+                Comments: {
+                    editValue = "comments"
+                }
+                Tracked: {
+                    editValue = "trackedChanges"
+                }
+                Forms: {
+                    editValue = "forms"
+                }
+                _: {
+                }
+            }
+            discard o.Raw("<w:documentProtection w:edit=\"" + editValue + "\" w:enforcement=\"" + ("1" if self.Doc().Protection().Enforced() else "0") + "\"")
+            if self.Doc().Protection().Hash() != "" {
+                discard o.Raw(" w:algorithmName=\"" + XEsc(self.Doc().Protection().Algorithm()) + "\" w:hashValue=\"" + XEsc(self.Doc().Protection().Hash()) + "\" w:saltValue=\"" + XEsc(self.Doc().Protection().Salt()) + "\" w:spinCount=\"" + format.I32(self.Doc().Protection().Spin()) + "\"")
+            }
+            discard o.Raw("/>")
+        }
+        discard o.Raw("<w:defaultTabStop w:val=\"" + format.I32(DocxWriterTw(self.Doc().DefaultTab())) + "\"/>")
+        if self.Doc().Hyphenate() {
+            discard o.Raw("<w:autoHyphenation/>")
+        }
+        if self.Doc().EvenOddHeaders() {
+            discard o.Raw("<w:evenAndOddHeaders/>")
+        }
+        discard o.Raw("<w:characterSpacingControl w:val=\"doNotCompress\"/>")
+        discard o.Raw("<w:footnotePr>")
+        if self.Doc().FootnoteFormat() != NumFormat.Decimal {
+            discard o.Raw("<w:numFmt w:val=\"" + DocxWriterNumFmtName(self.Doc().FootnoteFormat()) + "\"/>")
+        }
+        discard o.Raw("<w:footnote w:id=\"-1\"/><w:footnote w:id=\"0\"/></w:footnotePr>")
+        discard o.Raw("<w:endnotePr><w:numFmt w:val=\"" + DocxWriterNumFmtName(self.Doc().EndnoteFormat()) + "\"/><w:endnote w:id=\"-1\"/><w:endnote w:id=\"0\"/></w:endnotePr>")
+        discard o.Raw("<w:compat><w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"15\"/></w:compat>")
+        const vars = cells.TextTable().Ordered(cells.CompareTexts)
+        const table = self.Doc().Variables()
+        for key in table.Keys().Items() {
+            const entry = table.At(key)
+            vars.Set(strings.Copy(key), strings.Copy(entry))
+        }
+        if !self.Doc().MergeSource().IsNone() {
+            vars.Set("SingularityMergeSource", cells.OrEmpty(self.Doc().MergeSource()))
+        }
+        if self.Doc().BibStyle() != "APA" {
+            vars.Set("SingularityBibStyle", self.Doc().BibStyle())
+        }
+        for i in range(0, self.Doc().Macros().Size(), 1) {
+            vars.Set("SingularityMacro" + values.PadZero(format.I32(i), 2), self.Doc().Macros().At(i))
+        }
+        if vars.Size() > 0 {
+            discard o.Raw("<w:docVars>")
+            for key2 in vars.Keys().Items() {
+                const entry2 = vars.At(key2)
+                discard o.Raw("<w:docVar w:name=\"" + XEsc(key2) + "\" w:val=\"" + values.Replaced(values.Replaced(values.Replaced(XEsc(entry2), "\r", "&#13;"), "\n", "&#10;"), "\t", "&#9;") + "\"/>")
+            }
+            discard o.Raw("</w:docVars>")
+        }
+        if self.Doc().Lang() != "" {
+            discard o.Raw("<w:themeFontLang w:val=\"" + XEsc(self.Doc().Lang()) + "\"/>")
+        }
+        discard o.Raw("</w:settings>")
+        return o.Str()
+    }
+
+    fn WriteNotes(self) Result<bool, values.Fault> {
+        if self.FootList().Size() > 0 {
+            const done = self.WriteNotePart("footnotes", "footnote", self.FootList(), NoteKind.Footnote) else fault { return .Err(fault) }
+            discard done
+        }
+        if self.EndList().Size() > 0 {
+            const done = self.WriteNotePart("endnotes", "endnote", self.EndList(), NoteKind.Endnote) else fault { return .Err(fault) }
+            discard done
+        }
+        .Ok(true)
+    }
+
+    fn WriteNotePart(self, partName String, tag String, list cells.List<Note>, kind NoteKind) Result<bool, values.Fault> {
+        const part = "word/" + partName + ".xml"
+        const saved = self.Rels()
+        self.SetRels(NewRels(part))
+        const o = NewXmlOut(true)
+        discard o.Raw("<w:" + partName + " " + DocxWriterNs() + ">")
+        discard o.Raw("<w:" + tag + " w:type=\"separator\" w:id=\"-1\"><w:p><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:r><w:separator/></w:r></w:p></w:" + tag + ">")
+        discard o.Raw("<w:" + tag + " w:type=\"continuationSeparator\" w:id=\"0\"><w:p><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:r><w:continuationSeparator/></w:r></w:p></w:" + tag + ">")
+        const refStyle = "FootnoteReference" if kind == NoteKind.Footnote else "EndnoteReference"
+        const textStyle = "FootnoteText" if kind == NoteKind.Footnote else "EndnoteText"
+        var idx = 0
+        while idx < list.Size() {
+            const n = list.At(idx)
+            idx += 1
+            discard o.Raw("<w:" + tag + " w:id=\"" + format.I32(idx) + "\">")
+            const blocks = n.Blocks().Copy(.None)
+            if blocks.Size() == 0 {
+                blocks.Add(NewParagraph(textStyle).base)
+            }
+            const first = blocks.Get(0).AsParagraph()
+            if !first.IsNull() && first.Style() == "Normal" {
+                first.SetStyle(strings.Copy(textStyle))
+            }
+            for b in range(0, blocks.Size(), 1) {
+                const p = blocks.Get(b).AsParagraph()
+                if !p.IsNull() && p.Same(first) {
+                    discard o.Raw("<w:p>")
+                    self.WritePpr(o, p.Props(), .Some(p.Style()), p.MarkProps(), p.MarkRev(), NoSection(), NoParagraph())
+                    discard o.Raw("<w:r><w:rPr><w:rStyle w:val=\"" + refStyle + "\"/></w:rPr><w:" + tag + "Ref/></w:r>")
+                    discard o.Raw("<w:r><w:t xml:space=\"preserve\"> </w:t></w:r>")
+                    self.WriteInlines(o, p.Inlines())
+                    discard o.Raw("</w:p>")
+                } else {
+                    if !p.IsNull() {
+                        self.WriteParagraph(o, p, NoFieldBlock(), false, false)
+                    } else {
+                        if blocks.Get(b).IsTable() {
+                            self.WriteTable(o, blocks.Get(b).AsTable())
+                        }
+                    }
+                }
+            }
+            discard o.Raw("</w:" + tag + ">")
+        }
+        discard o.Raw("</w:" + partName + ">")
+        const done = self.Zip().AddText(part, o.Str(), true) else fault { return .Err(fault) }
+        discard done
+        if self.Rels().Ids().Size() > 0 {
+            const done2 = self.Zip().AddText("word/_rels/" + partName + ".xml.rels", self.Rels().Xml(), true) else fault { return .Err(fault) }
+            discard done2
+        }
+        self.SetRels(saved.Clone())
+        self.Overrides().Set(strings.Copy(part), "application/vnd.openxmlformats-officedocument.wordprocessingml." + partName + "+xml")
+        discard self.DocRels().Add(DocxWriterRel() + "/" + partName, partName + ".xml", false)
+        .Ok(true)
+    }
+
+    fn WriteComments(self) Result<bool, values.Fault> {
+        if self.Doc().Comments().Size() == 0 return .Ok(true)
+        const saved = self.Rels()
+        self.SetRels(NewRels("word/comments.xml"))
+        const o = NewXmlOut(true)
+        discard o.Raw("<w:comments " + DocxWriterNs() + ">")
+        var n = 0
+        for c in self.Doc().Comments().Items() {
+            n += 1
+            const pid = values.HexUpper(values.UlongOfI32(0x10000000 + n), 8)
+            self.CommentPara().Set(c.IdValue(), strings.Copy(pid))
+            discard o.Raw("<w:comment w:id=\"" + XEsc(c.IdValue()) + "\" w:author=\"" + XEsc(c.Author()) + "\" w:date=\"" + XEsc(c.Date()) + "\" w:initials=\"" + XEsc(c.Initials()) + "\">")
+            var blocks = c.Blocks()
+            if blocks.Size() == 0 {
+                blocks = NewBlockList(NoOwner())
+                blocks.Add(NewParagraph("CommentText").base)
+            }
+            for i in range(0, blocks.Size(), 1) {
+                const p = blocks.Get(i).AsParagraph()
+                if p.IsNull() continue
+                const last = i == blocks.Size() - 1
+                self.SetCurrentCommentPara(.Some(strings.Copy(pid)) if last else .None)
+                if i == 0 {
+                    discard o.Raw("<w:p")
+                    if !self.CurrentCommentPara().IsNone() {
+                        discard o.Raw(" w14:paraId=\"" + pid + "\" w14:textId=\"77777777\"")
+                    }
+                    discard o.Raw(">")
+                    self.WritePpr(o, p.Props(), .Some("CommentText") if p.Style() == "Normal" else .Some(p.Style()), p.MarkProps(), NoRevision(), NoSection(), NoParagraph())
+                    discard o.Raw("<w:r><w:rPr><w:rStyle w:val=\"CommentReference\"/></w:rPr><w:annotationRef/></w:r>")
+                    self.WriteInlines(o, p.Inlines())
+                    discard o.Raw("</w:p>")
+                } else {
+                    self.WriteParagraph(o, p, NoFieldBlock(), false, false)
+                }
+                self.SetCurrentCommentPara(.None)
+            }
+            discard o.Raw("</w:comment>")
+        }
+        discard o.Raw("</w:comments>")
+        const done = self.Zip().AddText("word/comments.xml", o.Str(), true) else fault { return .Err(fault) }
+        discard done
+        if self.Rels().Ids().Size() > 0 {
+            const done2 = self.Zip().AddText("word/_rels/comments.xml.rels", self.Rels().Xml(), true) else fault { return .Err(fault) }
+            discard done2
+        }
+        self.SetRels(saved.Clone())
+        self.Overrides().Set("word/comments.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml")
+        discard self.DocRels().Add(DocxWriterRel() + "/comments", "comments.xml", false)
+        const ex = NewXmlOut(true)
+        discard ex.Raw("<w15:commentsEx " + DocxWriterNs() + ">")
+        for c2 in self.Doc().Comments().Items() {
+            discard ex.Raw("<w15:commentEx w15:paraId=\"" + cells.OrEmpty(self.CommentPara().Get(c2.IdValue())) + "\"")
+            if !c2.ParentId().IsNone() && self.CommentPara().Has(cells.OrEmpty(c2.ParentId())) {
+                discard ex.Raw(" w15:paraIdParent=\"" + cells.OrEmpty(self.CommentPara().Get(cells.OrEmpty(c2.ParentId()))) + "\"")
+            }
+            discard ex.Raw(" w15:done=\"" + ("1" if c2.Done() else "0") + "\"/>")
+        }
+        discard ex.Raw("</w15:commentsEx>")
+        const done2 = self.Zip().AddText("word/commentsExtended.xml", ex.Str(), true) else fault { return .Err(fault) }
+        discard done2
+        self.Overrides().Set("word/commentsExtended.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.commentsExtended+xml")
+        discard self.DocRels().Add("http://schemas.microsoft.com/office/2011/relationships/commentsExtended", "commentsExtended.xml", false)
+        .Ok(true)
+    }
+
+    fn WriteSources(self) Result<bool, values.Fault> {
+        if self.Doc().Sources().Size() == 0 return .Ok(true)
+        var n = 1
+        while self.Doc().Passthrough().Has("customXml/item" + format.I32(n) + ".xml") {
+            n += 1
+        }
+        const part = "customXml/item" + format.I32(n) + ".xml"
+        const o = NewXmlOut(true)
+        const style = "\\APASixthEditionOfficeOnline.xsl" if self.Doc().BibStyle() == "APA" else ("\\MLASeventhEditionOfficeOnline.xsl" if self.Doc().BibStyle() == "MLA" else ("\\ChicagoFifteenthEditionOfficeOnline.xsl" if self.Doc().BibStyle() == "Chicago" else ("\\IEEE2006OfficeOnline.xsl" if self.Doc().BibStyle() == "IEEE" else "\\HarvardAnglia2008OfficeOnline.xsl")))
+        discard o.Raw("<b:Sources SelectedStyle=\"" + XEsc(style) + "\" StyleName=\"" + self.Doc().BibStyle() + "\" xmlns:b=\"http://schemas.openxmlformats.org/officeDocument/2006/bibliography\" xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/bibliography\">")
+        for s in self.Doc().Sources().Items() {
+            discard o.Raw("<b:Source>")
+            discard o.Raw("<b:Tag>" + XEsc(s.Tag()) + "</b:Tag><b:SourceType>" + XEsc(s.Kind()) + "</b:SourceType>")
+            if s.Authors().Size() > 0 {
+                discard o.Raw("<b:Author><b:Author><b:NameList>")
+                for a in s.Authors().Items() {
+                    discard o.Raw("<b:Person><b:Last>" + XEsc(CitationsLastName(a)) + "</b:Last>")
+                    const first = CitationsFirstNames(a)
+                    if first != "" {
+                        discard o.Raw("<b:First>" + XEsc(first) + "</b:First>")
+                    }
+                    discard o.Raw("</b:Person>")
+                }
+                discard o.Raw("</b:NameList></b:Author></b:Author>")
+            }
+            const fields = values.GridOf<String>(cells.TextsOf(["Title", s.Title(), "Year", s.Year(), "Publisher", s.Publisher(), "City", s.City(), "JournalName", s.Journal(), "Volume", s.Volume(), "Issue", s.Issue(), "Pages", s.Pages(), "URL", s.Url(), "Edition", s.Edition(), "DOI", s.Doi()]), 2)
+            var i = 0
+            while i < fields.Rows() {
+                if fields.At(i, 1) != "" {
+                    discard o.Raw("<b:" + fields.At(i, 0) + ">" + XEsc(fields.At(i, 1)) + "</b:" + fields.At(i, 0) + ">")
+                }
+                i += 1
+            }
+            discard o.Raw("</b:Source>")
+        }
+        discard o.Raw("</b:Sources>")
+        const done = self.Zip().AddText(part, o.Str(), true) else fault { return .Err(fault) }
+        discard done
+        const props = "customXml/itemProps" + format.I32(n) + ".xml"
+        const done2 = self.Zip().AddText(props, "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>\n<ds:datastoreItem ds:itemID=\"{" + values.Up(values.NewUuid()) + "}\" xmlns:ds=\"http://schemas.openxmlformats.org/officeDocument/2006/customXml\"><ds:schemaRefs><ds:schemaRef ds:uri=\"http://schemas.openxmlformats.org/officeDocument/2006/bibliography\"/></ds:schemaRefs></ds:datastoreItem>", true) else fault { return .Err(fault) }
+        discard done2
+        const r = NewRels(part)
+        discard r.Add("http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXmlProps", "itemProps" + format.I32(n) + ".xml", false)
+        const done3 = self.Zip().AddText("customXml/_rels/item" + format.I32(n) + ".xml.rels", r.Xml(), true) else fault { return .Err(fault) }
+        discard done3
+        self.Overrides().Set(strings.Copy(props), "application/vnd.openxmlformats-officedocument.customXmlProperties+xml")
+        discard self.DocRels().Add(DocxWriterRel() + "/customXml", "../" + part, false)
+        .Ok(true)
+    }
+
+    fn WriteProps(self) Result<bool, values.Fault> {
+        const now = platform.DateTimeNowUtc().Format("%Y-%m-%dT%H:%M:%SZ")
+        const m = self.Doc().Meta()
+        const o = NewXmlOut(true)
+        discard o.Raw("<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms=\"http://purl.org/dc/terms/\" xmlns:dcmitype=\"http://purl.org/dc/dcmitype/\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">")
+        if m.Title() != "" {
+            discard o.Raw("<dc:title>" + XEsc(m.Title()) + "</dc:title>")
+        }
+        if m.Subject() != "" {
+            discard o.Raw("<dc:subject>" + XEsc(m.Subject()) + "</dc:subject>")
+        }
+        if m.Author() != "" {
+            discard o.Raw("<dc:creator>" + XEsc(m.Author()) + "</dc:creator>")
+        }
+        if m.Keywords() != "" {
+            discard o.Raw("<cp:keywords>" + XEsc(m.Keywords()) + "</cp:keywords>")
+        }
+        if m.Description() != "" {
+            discard o.Raw("<dc:description>" + XEsc(m.Description()) + "</dc:description>")
+        }
+        if m.LastModifiedBy() != "" {
+            discard o.Raw("<cp:lastModifiedBy>" + XEsc(m.LastModifiedBy()) + "</cp:lastModifiedBy>")
+        }
+        discard o.Raw("<cp:revision>" + format.I32(numeric.MaxInt(1, m.Revision())) + "</cp:revision>")
+        if m.Category() != "" {
+            discard o.Raw("<cp:category>" + XEsc(m.Category()) + "</cp:category>")
+        }
+        discard o.Raw("<dcterms:created xsi:type=\"dcterms:W3CDTF\">" + XEsc(m.Created() if m.Created() != "" else strings.Copy(now)) + "</dcterms:created>")
+        discard o.Raw("<dcterms:modified xsi:type=\"dcterms:W3CDTF\">" + XEsc(m.Modified() if m.Modified() != "" else strings.Copy(now)) + "</dcterms:modified>")
+        discard o.Raw("</cp:coreProperties>")
+        const done = self.Zip().AddText("docProps/core.xml", o.Str(), true) else fault { return .Err(fault) }
+        discard done
+        self.Overrides().Set("docProps/core.xml", "application/vnd.openxmlformats-package.core-properties+xml")
+        const stats = StatsCompute(self.Doc(), false)
+        const app = NewXmlOut(true)
+        discard app.Raw("<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\" xmlns:vt=\"http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes\">")
+        discard app.Raw("<Application>Singularity Write</Application><Words>" + format.I32(stats.Words) + "</Words><Characters>" + format.I32(stats.CharsNoSpaces) + "</Characters><Paragraphs>" + format.I32(stats.Paragraphs) + "</Paragraphs>")
+        if m.Company() != "" {
+            discard app.Raw("<Company>" + XEsc(m.Company()) + "</Company>")
+        }
+        if m.Manager() != "" {
+            discard app.Raw("<Manager>" + XEsc(m.Manager()) + "</Manager>")
+        }
+        discard app.Raw("</Properties>")
+        const done2 = self.Zip().AddText("docProps/app.xml", app.Str(), true) else fault { return .Err(fault) }
+        discard done2
+        self.Overrides().Set("docProps/app.xml", "application/vnd.openxmlformats-officedocument.extended-properties+xml")
+        if m.Custom().Size() > 0 {
+            const c = NewXmlOut(true)
+            discard c.Raw("<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/custom-properties\" xmlns:vt=\"http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes\">")
+            var pid = 2
+            const table = m.Custom()
+            for key in table.Keys().Items() {
+                const entry = table.At(key)
+                const before = pid
+                pid += 1
+                discard c.Raw("<property fmtid=\"{D5CDD505-2E9C-101B-9397-08002B2CF9AE}\" pid=\"" + format.I32(before) + "\" name=\"" + XEsc(key) + "\"><vt:lpwstr>" + XEsc(entry) + "</vt:lpwstr></property>")
+            }
+            discard c.Raw("</Properties>")
+            const done3 = self.Zip().AddText("docProps/custom.xml", c.Str(), true) else fault { return .Err(fault) }
+            discard done3
+            self.Overrides().Set("docProps/custom.xml", "application/vnd.openxmlformats-officedocument.custom-properties+xml")
+        }
+        .Ok(true)
+    }
+}
+
+fn NoDocxWriter() DocxWriter { DocxWriter { cell = cells.NullCell<docxWriterData>() } }
+
+fn docxWriterFields() docxWriterData {
+
+    docxWriterData {
+        doc = NoDocument()
+        zip = NewZipWriter()
+        overrides = cells.TextTable()
+        defaults = cells.TextTable()
+        rels = NoRels()
+        docRels = NoRels()
+        mediaN = 0
+        drawingId = 1
+        bookmarkIds = cells.TextMap<i32>(fn(value i32) i32 { value })
+        nextBookmark = 1
+        footList = cells.Handles<Note>()
+        endList = cells.Handles<Note>()
+        hfRid = cells.NewMap<HeaderFooter, String>(fn(value HeaderFooter) HeaderFooter { value.Clone() }, fn(left HeaderFooter, right HeaderFooter) bool { left.Same(right) }, fn(value HeaderFooter) u64 { value.Id() }, fn(value String) String { strings.Copy(value) })
+        hfN = 0
+        originalCt = cells.TextTable()
+        originalDefaults = cells.TextTable()
+        commentPara = cells.TextTable()
+        template = false
+        revCounter = 1000
+        currentCommentPara = .None
+        chartN = 0
+    }
+}
+
+fn freshDocxWriter() DocxWriter {
+
+    DocxWriter { cell = cells.NewCell(docxWriterFields()) }
+}
+
+fn NewDocxWriter(doc Document) DocxWriter {
+    const made = freshDocxWriter()
+    made.SetDoc(doc.Clone())
+    made
+}
+
+fn DocxWriterNs() String { "xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:w15=\"http://schemas.microsoft.com/office/word/2012/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" xmlns:dgm=\"http://schemas.openxmlformats.org/drawingml/2006/diagram\" xmlns:a14=\"http://schemas.microsoft.com/office/drawing/2010/main\" mc:Ignorable=\"w14 w15 wp14\"" }
+
+fn DocxWriterRel() String { "http://schemas.openxmlformats.org/officeDocument/2006/relationships" }
+
+fn DocxWriterCtMain() String { "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml" }
+
+fn DocxWriterCtTemplate() String { "application/vnd.openxmlformats-officedocument.wordprocessingml.template.main+xml" }
+
+fn DocxWriterSave(doc Document, template bool) Result<values.Octets, values.Fault> {
+    const w = NewDocxWriter(doc)
+    w.SetTemplate(template)
+    const got = w.Write() else fault { return .Err(fault) }
+    return .Ok(got.Clone())
+}
+
+fn DocxWriterRelTarget(fromPart String, toPart String) String {
+    const slash = values.LastIndexOfChar(fromPart, 47, 0)
+    const dir = cells.Substring(fromPart, 0, slash + 1) if slash >= 0 else ""
+    if strings.StartsWith(toPart, dir) return cells.Substring(toPart, cells.Length(dir), -1)
+    const fp = cells.Split(dir, "/", 0)
+    const tp = cells.Split(toPart, "/", 0)
+    var common = 0
+    while common < fp.Size() - 1 && common < tp.Size() - 1 && fp.At(common) == tp.At(common) {
+        common += 1
+    }
+    const sb = cells.NewWriter()
+    for i in range(common, fp.Size() - 1, 1) {
+        sb.Append("../")
+    }
+    for i in range(common, tp.Size(), 1) {
+        if i > common {
+            sb.AppendChar(47)
+        }
+        sb.Append(tp.At(i))
+    }
+    return sb.Text()
+}
+
+fn DocxWriterTw(pt f64) i32 {
+    return values.IntOfF64(numeric.Round(pt * 20.0))
+}
+
+fn DocxWriterJc(a Align) String {
+    match a {
+        Center: {
+            return "center"
+        }
+        Right: {
+            return "right"
+        }
+        Justify: {
+            return "both"
+        }
+        _: {
+            return "left"
+        }
+    }
+}
+
+fn DocxWriterHighlightName(hex String) String {
+    const subject = values.Down(hex)
+    if subject == "#ffff00" return "yellow"
+    if subject == "#00ff00" return "green"
+    if subject == "#00ffff" return "cyan"
+    if subject == "#ff00ff" return "magenta"
+    if subject == "#0000ff" return "blue"
+    if subject == "#ff0000" return "red"
+    if subject == "#000080" return "darkBlue"
+    if subject == "#008080" return "darkCyan"
+    if subject == "#008000" return "darkGreen"
+    if subject == "#800080" return "darkMagenta"
+    if subject == "#800000" return "darkRed"
+    if subject == "#808000" return "darkYellow"
+    if subject == "#808080" return "darkGray"
+    if subject == "#c0c0c0" return "lightGray"
+    if subject == "#000000" return "black"
+    if subject == "#ffffff" return "white"
+    if subject == "none" return "none"
+    return ""
+}
+
+fn DocxWriterSameRev(a Revision, b Revision) bool {
+    if a.IsNull() || b.IsNull() return a.Same(b)
+    return a.Kind() == b.Kind() && a.Author() == b.Author() && a.Date() == b.Date()
+}
+
+fn DocxWriterNumFmtName(f NumFormat) String {
+    match f {
+        LowerLetter: {
+            return "lowerLetter"
+        }
+        UpperLetter: {
+            return "upperLetter"
+        }
+        LowerRoman: {
+            return "lowerRoman"
+        }
+        UpperRoman: {
+            return "upperRoman"
+        }
+        Bullet: {
+            return "bullet"
+        }
+        None: {
+            return "none"
+        }
+        DecimalZero: {
+            return "decimalZero"
+        }
+        Ordinal: {
+            return "ordinal"
+        }
+        CardinalText: {
+            return "cardinalText"
+        }
+        _: {
+            return "decimal"
+        }
+    }
+}
+
+fn DocxWriterWordStyleName(s Style) String {
+    const n = s.Name()
+    if strings.StartsWith(n, "Heading ") && s.Kind() == StyleType.Paragraph return "heading " + cells.Substring(n, 8, -1)
+    if strings.StartsWith(n, "TOC ") && n != "TOC Heading" return "toc " + cells.Substring(n, 4, -1)
+    if strings.StartsWith(n, "Index ") && n != "Index Heading" return "index " + cells.Substring(n, 6, -1)
+    if n == "Caption" return "caption"
+    if n == "Footnote Text" return "footnote text"
+    if n == "Endnote Text" return "endnote text"
+    if n == "Footnote Reference" return "footnote reference"
+    if n == "Endnote Reference" return "endnote reference"
+    if n == "Header" return "header"
+    if n == "Footer" return "footer"
+    if n == "Comment Text" return "annotation text"
+    if n == "Table of Figures" return "table of figures"
+    if n == "Index Heading" return "index heading"
+    return n
+}

@@ -1,0 +1,1281 @@
+package write
+
+import sinty.cells
+import sinty.i18n
+import sinty.jsondoc
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import std.format
+import std.text as strings
+
+struct issueData {
+    para Paragraph
+    start i32
+    end i32
+    message String
+    suggestions cells.List<String>
+    kind String
+}
+
+struct Issue implements cells.Handle<Issue> {
+    cell cells.Cell<issueData>
+
+    fn Clone(self) Issue { Issue { cell = self.cell.Clone() } }
+
+    fn Same(self, other Issue) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Para(self) Paragraph { cells.Read(self.cell, fn(data issueData) Paragraph { data.para.Clone() }) }
+
+    fn SetPara(self, value Paragraph) void { self.cell.Edit(fn(&data issueData) void capture(value) { data.para = value.Clone() }) }
+
+    fn Start(self) i32 { cells.Read(self.cell, fn(data issueData) i32 { data.start }) }
+
+    fn SetStart(self, value i32) void { self.cell.Edit(fn(&data issueData) void capture(value) { data.start = value }) }
+
+    fn End(self) i32 { cells.Read(self.cell, fn(data issueData) i32 { data.end }) }
+
+    fn SetEnd(self, value i32) void { self.cell.Edit(fn(&data issueData) void capture(value) { data.end = value }) }
+
+    fn Message(self) String { cells.Read(self.cell, fn(data issueData) String { strings.Copy(data.message) }) }
+
+    fn SetMessage(self, value String) void { self.cell.Edit(fn(&data issueData) void capture(value) { data.message = strings.Copy(value) }) }
+
+    fn Suggestions(self) cells.List<String> { cells.Read(self.cell, fn(data issueData) cells.List<String> { data.suggestions.Clone() }) }
+
+    fn SetSuggestions(self, value cells.List<String>) void { self.cell.Edit(fn(&data issueData) void capture(value) { data.suggestions = value.Clone() }) }
+
+    fn Kind(self) String { cells.Read(self.cell, fn(data issueData) String { strings.Copy(data.kind) }) }
+
+    fn SetKind(self, value String) void { self.cell.Edit(fn(&data issueData) void capture(value) { data.kind = strings.Copy(value) }) }
+}
+
+fn NoIssue() Issue { Issue { cell = cells.NullCell<issueData>() } }
+
+fn issueFields() issueData {
+
+    issueData {
+        para = NoParagraph()
+        start = 0
+        end = 0
+        message = ""
+        suggestions = cells.Texts()
+        kind = ""
+    }
+}
+
+fn freshIssue() Issue {
+
+    Issue { cell = cells.NewCell(issueFields()) }
+}
+
+fn NewIssue(para Paragraph, start i32, end i32, kind String, message String) Issue {
+    const made = freshIssue()
+    made.SetPara(para.Clone())
+    made.SetStart(start)
+    made.SetEnd(end)
+    made.SetKind(strings.Copy(kind))
+    made.SetMessage(strings.Copy(message))
+    made
+}
+
+struct matchFuncData {
+    run fn(platform.MatchInfo, i32, i32) void
+}
+
+struct MatchFunc implements cells.Handle<MatchFunc> {
+    cell cells.Cell<matchFuncData>
+
+    fn Clone(self) MatchFunc { MatchFunc { cell = self.cell.Clone() } }
+
+    fn Same(self, other MatchFunc) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, mi platform.MatchInfo, bs i32, be i32) void { self.cell.With(fn(data matchFuncData) void capture(mi, bs, be) { runMatchFunc(data.run, mi, bs, be) }) }
+}
+
+fn NoMatchFunc() MatchFunc { MatchFunc { cell = cells.NullCell<matchFuncData>() } }
+
+fn NewMatchFunc($run fn(platform.MatchInfo, i32, i32) void) MatchFunc { MatchFunc { cell = cells.NewCell<matchFuncData>(matchFuncData { run = run }) } }
+
+fn runMatchFunc(call fn(platform.MatchInfo, i32, i32) void, mi platform.MatchInfo, bs i32, be i32) void { call(mi, bs, be) }
+
+struct Rule {
+    Pattern String
+    Replacement String
+    Message String
+
+    fn Clone(self) Rule {
+        Rule {
+            Pattern = strings.Copy(self.Pattern)
+            Replacement = strings.Copy(self.Replacement)
+            Message = strings.Copy(self.Message)
+        }
+    }
+}
+
+fn ZeroRule() Rule {
+    Rule { Pattern = "" Replacement = "" Message = "" }
+}
+
+fn valueRule(from Option<Rule>) Rule {
+    match from {
+        Some(held): held.Clone()
+        None: panic("no value")
+    }
+}
+
+struct grammarCheckerData {
+    compiled cells.Map<String, platform.Regex>
+}
+
+struct GrammarChecker implements cells.Handle<GrammarChecker> {
+    cell cells.Cell<grammarCheckerData>
+
+    fn Clone(self) GrammarChecker { GrammarChecker { cell = self.cell.Clone() } }
+
+    fn Same(self, other GrammarChecker) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Compiled(self) cells.Map<String, platform.Regex> { cells.Read(self.cell, fn(data grammarCheckerData) cells.Map<String, platform.Regex> { data.compiled.Clone() }) }
+
+    fn SetCompiled(self, value cells.Map<String, platform.Regex>) void { self.cell.Edit(fn(&data grammarCheckerData) void capture(value) { data.compiled = value.Clone() }) }
+
+    fn Re(self, p String) platform.Regex {
+        if !self.Compiled().Has(p) {
+            var failure Option<values.Fault> = .None
+            while true {
+                const got = platform.NewRegex(p, 8192) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                self.Compiled().Set(strings.Copy(p), got.Clone())
+                break
+            }
+            match failure {
+                Some(raised): {
+                    if raised.Matches("GLib.RegexError") {
+                        const e = raised.Clone()
+                        var failure2 Option<values.Fault> = .None
+                        while true {
+                            const got = platform.NewRegex("(?!)", 0) else fault {
+                                failure2 = .Some(fault)
+                                break
+                            }
+                            self.Compiled().Set(strings.Copy(p), got.Clone())
+                            break
+                        }
+                        match failure2 {
+                            Some(raised2): {
+                                if raised2.Matches("GLib.RegexError") {
+                                } else {
+                                }
+                            }
+                            None: {}
+                        }
+                    } else {
+                    }
+                }
+                None: {}
+            }
+        }
+        return values.ValueOr<platform.Regex>(self.Compiled().Get(p), platform.NoRegex())
+    }
+
+    fn Check(self, p Paragraph, lang String) cells.List<Issue> {
+        const list = cells.Handles<Issue>()
+        const t = p.PlainText(false)
+        if cells.Strip(t) == "" return list
+        const text = p.Text()
+        const it = strings.StartsWith(lang, "it")
+        self.RepeatedWords(p, text, list)
+        self.Spacing(p, text, list)
+        self.Capitalization(p, text, list)
+        if !it {
+            self.Articles(p, text, list)
+        }
+        for r in (GrammarCheckerItalianRules() if it else GrammarCheckerEnglishRules()).Items() {
+            if r.Message == "" continue
+            self.PatternRule(p, text, r.Pattern, r.Replacement, r.Message, list)
+        }
+        self.LongSentences(p, text, list)
+        self.Brackets(p, text, list)
+        return list
+    }
+
+    fn Add(self, list cells.List<Issue>, p Paragraph, text String, bs i32, be i32, kind String, msg String, sugg cells.List<String>) void {
+        const s = cells.CharCount(cells.Substring(text, 0, bs))
+        const e = s + cells.CharCount(cells.Substring(text, bs, be - bs))
+        const i = NewIssue(p, s, e, kind, msg)
+        i.SetSuggestions(sugg.Copy())
+        list.Add(i.Clone())
+    }
+
+    fn Each(self, r platform.Regex, text String, fnValue MatchFunc) void {
+        var mi = platform.NoMatchInfo()
+        const found = r.Match(text)
+        mi = found.Clone()
+        if !found.Matches() return
+        while mi.Matches() {
+            var bs = 0
+            var be = 0
+            discard mi.FetchPos(0, &bs, &be)
+            fnValue.Call(mi, bs, be)
+            var failure Option<values.Fault> = .None
+            var failureBreak = false
+            while true {
+                if !mi.Next() {
+                    failureBreak = true
+                    break
+                }
+                break
+            }
+            if failureBreak {
+                break
+            }
+            match failure {
+                Some(raised): {
+                    if raised.Matches("GLib.RegexError") {
+                        const e = raised.Clone()
+                        break
+                    } else {
+                    }
+                }
+                None: {}
+            }
+        }
+    }
+
+    fn RepeatedWords(self, p Paragraph, text String, list cells.List<Issue>) void {
+        const owner = self.Clone()
+        const list2 = list.Clone()
+        const p2 = p.Clone()
+        const text2 = strings.Copy(text)
+        self.Each(self.Re("(?i)\\b(\\w+)(\\s+)\\1\\b"), text, NewMatchFunc(fn(mi platform.MatchInfo, bs i32, be i32) void capture($owner, $list2, $p2, $text2) {
+            const w = mi.Fetch(1)
+            if values.Down(cells.OrEmpty(w)) == "had" || values.Down(cells.OrEmpty(w)) == "that" return
+            owner.Add(list2, p2, text2, bs, be, "grammar", i18n.Fill1(i18n.TrIn("singularity-write", "Repeated word: “%s”."), cells.OrEmpty(w)), cells.TextsOf([cells.OrEmpty(w)]))
+        }))
+    }
+
+    fn Spacing(self, p Paragraph, text String, list cells.List<Issue>) void {
+        const owner = self.Clone()
+        const list2 = list.Clone()
+        const p2 = p.Clone()
+        const text2 = strings.Copy(text)
+        self.Each(self.Re("(?<=\\S)  +(?=\\S)"), text, NewMatchFunc(fn(mi platform.MatchInfo, bs i32, be i32) void capture($owner, $list2, $p2, $text2) {
+            owner.Add(list2, p2, text2, bs, be, "style", i18n.TrIn("singularity-write", "Multiple spaces between words."), cells.TextsOf([" "]))
+        }))
+        const owner2 = self.Clone()
+        const list3 = list.Clone()
+        const p3 = p.Clone()
+        const text3 = strings.Copy(text)
+        self.Each(self.Re("(?<=\\w) +(?=[,.;:!?](\\s|$))"), text, NewMatchFunc(fn(mi platform.MatchInfo, bs i32, be i32) void capture($owner2, $list3, $p3, $text3) {
+            owner2.Add(list3, p3, text3, bs, be, "grammar", i18n.TrIn("singularity-write", "Remove the space before punctuation."), cells.TextsOf([""]))
+        }))
+        const owner3 = self.Clone()
+        const list4 = list.Clone()
+        const p4 = p.Clone()
+        const text4 = strings.Copy(text)
+        self.Each(self.Re("(?<=[a-z])[,;](?=[A-Za-z])"), text, NewMatchFunc(fn(mi platform.MatchInfo, bs i32, be i32) void capture($owner3, $list4, $p4, $text4) {
+            const punct = mi.Fetch(0)
+            owner3.Add(list4, p4, text4, bs, be, "grammar", i18n.TrIn("singularity-write", "Add a space after punctuation."), cells.TextsOf([cells.OrEmpty(punct) + " "]))
+        }))
+    }
+
+    fn Capitalization(self, p Paragraph, text String, list cells.List<Issue>) void {
+        const p2 = p.Clone()
+        const text2 = strings.Copy(text)
+        const owner = self.Clone()
+        const list2 = list.Clone()
+        self.Each(self.Re("(?:^|[.!?]\\s+)([a-z])"), text, NewMatchFunc(fn(mi platform.MatchInfo, bs i32, be i32) void capture($p2, $text2, $owner, $list2) {
+            var s = 0
+            var e = 0
+            discard mi.FetchPos(1, &s, &e)
+            if s == 0 && strings.StartsWith(p2.Style(), "TOC") return
+            const before = cells.Strip(cells.Substring(text2, 0, numeric.MaxInt(0, s)))
+            if strings.EndsWith(before, "e.g.") || strings.EndsWith(before, "i.e.") || strings.EndsWith(before, "etc.") || strings.EndsWith(before, "vs.") || strings.EndsWith(before, "ecc.") return
+            const letter = mi.Fetch(1)
+            owner.Add(list2, p2, text2, s, e, "grammar", i18n.TrIn("singularity-write", "Sentences should start with a capital letter."), cells.TextsOf([values.Up(cells.OrEmpty(letter))]))
+        }))
+    }
+
+    fn Articles(self, p Paragraph, text String, list cells.List<Issue>) void {
+        const owner = self.Clone()
+        const list2 = list.Clone()
+        const p2 = p.Clone()
+        const text2 = strings.Copy(text)
+        self.Each(self.Re("\\b([Aa]) ([aeiouAEIOU]\\w*)"), text, NewMatchFunc(fn(mi platform.MatchInfo, bs i32, be i32) void capture($owner, $list2, $p2, $text2) {
+            const w = values.Down(cells.OrEmpty(mi.Fetch(2)))
+            if strings.StartsWith(w, "uni") || strings.StartsWith(w, "use") || strings.StartsWith(w, "usu") || strings.StartsWith(w, "eu") || strings.StartsWith(w, "one") || strings.StartsWith(w, "once") || strings.StartsWith(w, "ufo") return
+            var s = 0
+            var e = 0
+            discard mi.FetchPos(1, &s, &e)
+            const a = mi.Fetch(1)
+            owner.Add(list2, p2, text2, s, e, "grammar", i18n.TrIn("singularity-write", "Use “an” before a vowel sound."), cells.TextsOf(["An" if cells.IsText(a, "A") else "an"]))
+        }))
+        const owner2 = self.Clone()
+        const list3 = list.Clone()
+        const p3 = p.Clone()
+        const text3 = strings.Copy(text)
+        self.Each(self.Re("\\b([Aa]n) ([b-df-hj-np-tv-zB-DF-HJ-NP-TV-Z]\\w*)"), text, NewMatchFunc(fn(mi platform.MatchInfo, bs i32, be i32) void capture($owner2, $list3, $p3, $text3) {
+            const w = values.Down(cells.OrEmpty(mi.Fetch(2)))
+            if strings.StartsWith(w, "hour") || strings.StartsWith(w, "honest") || strings.StartsWith(w, "honor") || strings.StartsWith(w, "honour") || strings.StartsWith(w, "heir") || cells.Length(w) <= 1 return
+            var s = 0
+            var e = 0
+            discard mi.FetchPos(1, &s, &e)
+            const a = mi.Fetch(1)
+            owner2.Add(list3, p3, text3, s, e, "grammar", i18n.TrIn("singularity-write", "Use “a” before a consonant sound."), cells.TextsOf(["A" if cells.IsText(a, "An") else "a"]))
+        }))
+    }
+
+    fn PatternRule(self, p Paragraph, text String, pattern String, replacement String, message String, list cells.List<Issue>) void {
+        const r = self.Re(pattern)
+        const replacement2 = strings.Copy(replacement)
+        const owner = self.Clone()
+        const list2 = list.Clone()
+        const p2 = p.Clone()
+        const text2 = strings.Copy(text)
+        const message2 = strings.Copy(message)
+        self.Each(r, text, NewMatchFunc(fn(mi platform.MatchInfo, bs i32, be i32) void capture($replacement2, $owner, $list2, $p2, $text2, $message2) {
+            var rep = strings.Copy(replacement2)
+            for g in range(1, 4, 1) {
+                const v = mi.Fetch(g)
+                if !v.IsNone() {
+                    rep = values.Replaced(rep, "\\" + format.I32(g), cells.OrEmpty(v))
+                }
+            }
+            const orig = mi.Fetch(0)
+            if cells.Length(cells.OrEmpty(orig)) > 0 && cells.Length(rep) > 0 && values.IsUpper(cells.CharAt(cells.OrEmpty(orig), 0)) && !values.IsUpper(cells.CharAt(rep, 0)) {
+                rep = cells.CharText(values.UpperChar(cells.CharAt(rep, 0))) + cells.Substring(rep, cells.CharOffset(rep, 1), -1)
+            }
+            if cells.IsText(orig, rep) return
+            owner.Add(list2, p2, text2, bs, be, "grammar", message2, cells.TextsOf([strings.Copy(rep)]))
+        }))
+    }
+
+    fn LongSentences(self, p Paragraph, text String, list cells.List<Issue>) void {
+        const owner = self.Clone()
+        const list2 = list.Clone()
+        const p2 = p.Clone()
+        const text2 = strings.Copy(text)
+        self.Each(self.Re("[^.!?]+[.!?]?"), text, NewMatchFunc(fn(mi platform.MatchInfo, bs i32, be i32) void capture($owner, $list2, $p2, $text2) {
+            const s = mi.Fetch(0)
+            if StatsCountWords(cells.OrEmpty(s)) > 45 {
+                owner.Add(list2, p2, text2, bs, be, "style", i18n.TrIn("singularity-write", "Long sentence: consider splitting it."), cells.Texts())
+            }
+        }))
+    }
+
+    fn Brackets(self, p Paragraph, text String, list cells.List<Issue>) void {
+        var depth = 0
+        var quotes = 0
+        var c u32 = 0
+        var i = 0
+        while cells.NextChar(text, &i, &c) {
+            if c == 40 {
+                depth += 1
+            } else {
+                if c == 41 {
+                    depth -= 1
+                } else {
+                    if c == 34 {
+                        quotes += 1
+                    }
+                }
+            }
+        }
+        if depth != 0 {
+            self.Add(list, p, text, 0, cells.Length(text), "grammar", i18n.TrIn("singularity-write", "Unbalanced parentheses in this paragraph."), cells.Texts())
+        }
+        if quotes % 2 != 0 {
+            self.Add(list, p, text, 0, cells.Length(text), "grammar", i18n.TrIn("singularity-write", "Unbalanced quotation marks in this paragraph."), cells.Texts())
+        }
+    }
+}
+
+fn NoGrammarChecker() GrammarChecker { GrammarChecker { cell = cells.NullCell<grammarCheckerData>() } }
+
+fn grammarCheckerFields() grammarCheckerData {
+
+    grammarCheckerData {
+        compiled = cells.TextMap<platform.Regex>(fn(value platform.Regex) platform.Regex { value.Clone() })
+    }
+}
+
+fn freshGrammarChecker() GrammarChecker {
+
+    GrammarChecker { cell = cells.NewCell(grammarCheckerFields()) }
+}
+
+fn NewGrammarChecker() GrammarChecker {
+    const made = freshGrammarChecker()
+    made
+}
+
+fn GrammarCheckerEnglishRules() cells.List<Rule> {
+    const items = cells.NewList<Rule>(fn(value Rule) Rule { value.Clone() }, fn(left Rule, right Rule) bool { false })
+    var made = ZeroRule()
+    made.Pattern = "(?i)\\b(could|should|would|must|might) of\\b"
+    made.Replacement = "\\1 have"
+    made.Message = i18n.TrIn("singularity-write", "Use “have” after this verb.")
+    items.Add(made.Clone())
+    var made2 = ZeroRule()
+    made2.Pattern = "(?i)\\balot\\b"
+    made2.Replacement = "a lot"
+    made2.Message = i18n.TrIn("singularity-write", "“A lot” is written as two words.")
+    items.Add(made2.Clone())
+    var made3 = ZeroRule()
+    made3.Pattern = "(?i)\\b(more|less|better|worse|rather|other) then\\b"
+    made3.Replacement = "\\1 than"
+    made3.Message = i18n.TrIn("singularity-write", "Use “than” for comparisons.")
+    items.Add(made3.Clone())
+    var made4 = ZeroRule()
+    made4.Pattern = "(?i)\\byour welcome\\b"
+    made4.Replacement = "you're welcome"
+    made4.Message = i18n.TrIn("singularity-write", "Did you mean “you're”?")
+    items.Add(made4.Clone())
+    var made5 = ZeroRule()
+    made5.Pattern = "(?i)\\btheir (is|are|was|were)\\b"
+    made5.Replacement = "there \\1"
+    made5.Message = i18n.TrIn("singularity-write", "Did you mean “there”?")
+    items.Add(made5.Clone())
+    var made6 = ZeroRule()
+    made6.Pattern = "(?i)\\bits (a|the|been|not|going)\\b"
+    made6.Replacement = "it's \\1"
+    made6.Message = i18n.TrIn("singularity-write", "Did you mean “it's” (it is)?")
+    items.Add(made6.Clone())
+    var made7 = ZeroRule()
+    made7.Pattern = "(?i)\\bin order to\\b"
+    made7.Replacement = "to"
+    made7.Message = i18n.TrIn("singularity-write", "Wordy: consider “to”.")
+    items.Add(made7.Clone())
+    var made8 = ZeroRule()
+    made8.Pattern = "(?i)\\bat this point in time\\b"
+    made8.Replacement = "now"
+    made8.Message = i18n.TrIn("singularity-write", "Wordy: consider “now”.")
+    items.Add(made8.Clone())
+    var made9 = ZeroRule()
+    made9.Pattern = "(?i)\\bdue to the fact that\\b"
+    made9.Replacement = "because"
+    made9.Message = i18n.TrIn("singularity-write", "Wordy: consider “because”.")
+    items.Add(made9.Clone())
+    var made10 = ZeroRule()
+    made10.Pattern = "(?i)\\bthe reason why is because\\b"
+    made10.Replacement = "because"
+    made10.Message = i18n.TrIn("singularity-write", "Redundant phrase.")
+    items.Add(made10.Clone())
+    var made11 = ZeroRule()
+    made11.Pattern = "(?i)\\bshould of\\b"
+    made11.Replacement = "should have"
+    made11.Message = i18n.TrIn("singularity-write", "Use “have” after this verb.")
+    items.Add(made11.Clone())
+    var made12 = ZeroRule()
+    made12.Pattern = "(?i)\\beach and every\\b"
+    made12.Replacement = "every"
+    made12.Message = i18n.TrIn("singularity-write", "Redundant phrase.")
+    items.Add(made12.Clone())
+    var made13 = ZeroRule()
+    made13.Pattern = "(?i)\\bfree gift\\b"
+    made13.Replacement = "gift"
+    made13.Message = i18n.TrIn("singularity-write", "Redundant phrase.")
+    items.Add(made13.Clone())
+    var made14 = ZeroRule()
+    made14.Pattern = "(?i)\\bi\\b(?=[ ,.;:!?'])"
+    made14.Replacement = "I"
+    made14.Message = i18n.TrIn("singularity-write", "The pronoun “I” is always capitalized.")
+    items.Add(made14.Clone())
+    return items.Clone()
+}
+
+fn GrammarCheckerItalianRules() cells.List<Rule> {
+    const items = cells.NewList<Rule>(fn(value Rule) Rule { value.Clone() }, fn(left Rule, right Rule) bool { false })
+    var made = ZeroRule()
+    made.Pattern = "(?i)\\bqual'è\\b"
+    made.Replacement = "qual è"
+    made.Message = i18n.TrIn("singularity-write", "“Qual è” is written without an apostrophe.")
+    items.Add(made.Clone())
+    var made2 = ZeroRule()
+    made2.Pattern = "\\bpò\\b"
+    made2.Replacement = "po'"
+    made2.Message = i18n.TrIn("singularity-write", "“Po'” is written with an apostrophe.")
+    items.Add(made2.Clone())
+    var made3 = ZeroRule()
+    made3.Pattern = "(?i)\\bperchè\\b"
+    made3.Replacement = "perché"
+    made3.Message = i18n.TrIn("singularity-write", "Use the acute accent: “perché”.")
+    items.Add(made3.Clone())
+    var made4 = ZeroRule()
+    made4.Pattern = "(?i)\\bpoichè\\b"
+    made4.Replacement = "poiché"
+    made4.Message = i18n.TrIn("singularity-write", "Use the acute accent: “poiché”.")
+    items.Add(made4.Clone())
+    var made5 = ZeroRule()
+    made5.Pattern = "(?i)\\bnè\\b"
+    made5.Replacement = "né"
+    made5.Message = i18n.TrIn("singularity-write", "Use the acute accent: “né”.")
+    items.Add(made5.Clone())
+    var made6 = ZeroRule()
+    made6.Pattern = "\\bE' "
+    made6.Replacement = "È "
+    made6.Message = i18n.TrIn("singularity-write", "Use the accented capital “È”.")
+    items.Add(made6.Clone())
+    var made7 = ZeroRule()
+    made7.Pattern = "(?i)\\bun'altro\\b"
+    made7.Replacement = "un altro"
+    made7.Message = i18n.TrIn("singularity-write", "Masculine “un altro” takes no apostrophe.")
+    items.Add(made7.Clone())
+    var made8 = ZeroRule()
+    made8.Pattern = "(?i)\\bsopratutto\\b"
+    made8.Replacement = "soprattutto"
+    made8.Message = i18n.TrIn("singularity-write", "The correct spelling is “soprattutto”.")
+    items.Add(made8.Clone())
+    return items.Clone()
+}
+
+struct meaningData {
+    pos String
+    synonyms cells.List<String>
+}
+
+struct Meaning implements cells.Handle<Meaning> {
+    cell cells.Cell<meaningData>
+
+    fn Clone(self) Meaning { Meaning { cell = self.cell.Clone() } }
+
+    fn Same(self, other Meaning) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Pos(self) String { cells.Read(self.cell, fn(data meaningData) String { strings.Copy(data.pos) }) }
+
+    fn SetPos(self, value String) void { self.cell.Edit(fn(&data meaningData) void capture(value) { data.pos = strings.Copy(value) }) }
+
+    fn Synonyms(self) cells.List<String> { cells.Read(self.cell, fn(data meaningData) cells.List<String> { data.synonyms.Clone() }) }
+
+    fn SetSynonyms(self, value cells.List<String>) void { self.cell.Edit(fn(&data meaningData) void capture(value) { data.synonyms = value.Clone() }) }
+}
+
+fn NoMeaning() Meaning { Meaning { cell = cells.NullCell<meaningData>() } }
+
+fn meaningFields() meaningData {
+
+    meaningData {
+        pos = ""
+        synonyms = cells.NullList<String>()
+    }
+}
+
+fn freshMeaning() Meaning {
+
+    Meaning { cell = cells.NewCell(meaningFields()) }
+}
+
+fn NewMeaning() Meaning {
+    const made = freshMeaning()
+    made
+}
+
+struct thesaurusData {
+    dirs cells.List<String>
+    files cells.Map<String, Option<String>>
+    loadedPath Option<String>
+    loadedLines cells.List<String>
+    loadedIndex cells.Map<String, i32>
+}
+
+struct Thesaurus implements cells.Handle<Thesaurus> {
+    cell cells.Cell<thesaurusData>
+
+    fn Clone(self) Thesaurus { Thesaurus { cell = self.cell.Clone() } }
+
+    fn Same(self, other Thesaurus) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Dirs(self) cells.List<String> { cells.Read(self.cell, fn(data thesaurusData) cells.List<String> { data.dirs.Clone() }) }
+
+    fn SetDirs(self, value cells.List<String>) void { self.cell.Edit(fn(&data thesaurusData) void capture(value) { data.dirs = value.Clone() }) }
+
+    fn Files(self) cells.Map<String, Option<String>> { cells.Read(self.cell, fn(data thesaurusData) cells.Map<String, Option<String>> { data.files.Clone() }) }
+
+    fn SetFiles(self, value cells.Map<String, Option<String>>) void { self.cell.Edit(fn(&data thesaurusData) void capture(value) { data.files = value.Clone() }) }
+
+    fn LoadedPath(self) Option<String> { cells.Read(self.cell, fn(data thesaurusData) Option<String> { cells.CopyOption(data.loadedPath) }) }
+
+    fn SetLoadedPath(self, value Option<String>) void { self.cell.Edit(fn(&data thesaurusData) void capture(value) { data.loadedPath = cells.CopyOption(value) }) }
+
+    fn LoadedLines(self) cells.List<String> { cells.Read(self.cell, fn(data thesaurusData) cells.List<String> { data.loadedLines.Clone() }) }
+
+    fn SetLoadedLines(self, value cells.List<String>) void { self.cell.Edit(fn(&data thesaurusData) void capture(value) { data.loadedLines = value.Clone() }) }
+
+    fn LoadedIndex(self) cells.Map<String, i32> { cells.Read(self.cell, fn(data thesaurusData) cells.Map<String, i32> { data.loadedIndex.Clone() }) }
+
+    fn SetLoadedIndex(self, value cells.Map<String, i32>) void { self.cell.Edit(fn(&data thesaurusData) void capture(value) { data.loadedIndex = value.Clone() }) }
+
+    fn FileFor(self, lang String) Option<String> {
+        const key = values.Replaced(lang, "-", "_")
+        if self.Files().Has(key) return values.ValueOr<Option<String>>(self.Files().Get(key), .None)
+        const parts = cells.Split(key, "_", 0)
+        var names = cells.TextsOf(["th_" + key + "_v2.dat", "th_" + key + ".dat"])
+        if parts.Size() > 1 {
+            names.Add("th_" + parts.At(0) + "_" + values.Up(parts.At(1)) + "_v2.dat")
+            names.Add("th_" + parts.At(0) + "_" + values.Up(parts.At(1)) + ".dat")
+        }
+        names.Add("th_" + parts.At(0) + "_v2.dat")
+        names.Add("th_" + parts.At(0) + ".dat")
+        var found Option<String> = .None
+        for d in self.Dirs().Items() {
+            for n in names.Items() {
+                const pth = values.JoinPath([strings.Copy(d), strings.Copy(n)])
+                if values.IsRegularFile(pth) {
+                    found = .Some(strings.Copy(pth))
+                    break
+                }
+            }
+            if !found.IsNone() break
+        }
+        self.Files().Set(strings.Copy(key), cells.CopyOption(found))
+        return found
+    }
+
+    fn Load(self, path String) bool {
+        if cells.IsText(self.LoadedPath(), path) return true
+        self.SetLoadedPath(.None)
+        self.SetLoadedLines(cells.Texts())
+        self.LoadedIndex().Clear()
+        var failure Option<values.Fault> = .None
+        while true {
+            var data Option<String> = .None
+            const got = values.ReadFile(path) else fault {
+                failure = .Some(fault)
+                break
+            }
+            data = .Some(got.Text())
+            if !values.IsUtf8(cells.OrEmpty(data)) {
+                data = .Some(FormatsDecodeText(values.OctetsOfText(cells.OrEmpty(data))))
+            }
+            self.SetLoadedLines(cells.Split(cells.OrEmpty(data), "\n", 0))
+            break
+        }
+        match failure {
+            Some(e): {
+                return false
+            }
+            None: {}
+        }
+        for i in range(1, self.LoadedLines().Size(), 1) {
+            const l = self.LoadedLines().At(i)
+            if strings.StartsWith(l, "(") continue
+            const bar = cells.IndexOfChar(l, 124, 0)
+            if bar <= 0 continue
+            const key = values.Down(cells.Substring(l, 0, bar))
+            if !self.LoadedIndex().Has(key) {
+                self.LoadedIndex().Set(strings.Copy(key), i)
+            }
+        }
+        self.SetLoadedPath(.Some(strings.Copy(path)))
+        return true
+    }
+
+    fn Lookup(self, word String, lang String) cells.List<Meaning> {
+        const result = cells.Handles<Meaning>()
+        const path = self.FileFor(lang)
+        if path.IsNone() || !self.Load(cells.OrEmpty(path)) return result
+        const needle = cells.Strip(values.Down(word))
+        if !self.LoadedIndex().Has(needle) return result
+        const i = values.ValueOr<i32>(self.LoadedIndex().Get(needle), 0)
+        const l = self.LoadedLines().At(i)
+        const n = numeric.ParseInt(cells.Substring(l, cells.IndexOfChar(l, 124, 0) + 1, -1))
+        var k = 1
+        while k <= n && i + k < self.LoadedLines().Size() {
+            const parts = cells.Split(cells.Strip(self.LoadedLines().At(i + k)), "|", 0)
+            if parts.Size() < 2 {
+                k += 1
+                continue
+            }
+            const m = NewMeaning()
+            m.SetPos(values.Replaced(values.Replaced(parts.At(0), "(", ""), ")", ""))
+            var syn = cells.Texts()
+            for j in range(1, parts.Size(), 1) {
+                if cells.Strip(parts.At(j)) != "" {
+                    syn.Add(cells.Strip(parts.At(j)))
+                }
+            }
+            m.SetSynonyms(syn.Copy())
+            result.Add(m.Clone())
+            k += 1
+        }
+        return result
+    }
+}
+
+fn NoThesaurus() Thesaurus { Thesaurus { cell = cells.NullCell<thesaurusData>() } }
+
+fn thesaurusFields() thesaurusData {
+
+    thesaurusData {
+        dirs = cells.Texts()
+        files = cells.TextMap<Option<String>>(fn(value Option<String>) Option<String> { cells.CopyOption(value) })
+        loadedPath = .None
+        loadedLines = cells.Texts()
+        loadedIndex = cells.TextMap<i32>(fn(value i32) i32 { value })
+    }
+}
+
+fn freshThesaurus() Thesaurus {
+
+    Thesaurus { cell = cells.NewCell(thesaurusFields()) }
+}
+
+fn NewThesaurus() Thesaurus {
+    const made = freshThesaurus()
+    const extra = values.EnvironmentText("SINGULARITY_THESAURUS_DIRS")
+    if !extra.IsNone() {
+        for d in cells.Split(cells.OrEmpty(extra), ":", 0).Items() {
+            if d != "" {
+                made.Dirs().Add(strings.Copy(d))
+            }
+        }
+    }
+    made.Dirs().Add(values.JoinPath([values.UserDataDirectory(), "mythes"]))
+    for baseDir in values.SystemDataDirectories().Items() {
+        made.Dirs().Add(values.JoinPath([strings.Copy(baseDir), "mythes"]))
+        made.Dirs().Add(values.JoinPath([strings.Copy(baseDir), "myspell", "dicts"]))
+        made.Dirs().Add(values.JoinPath([strings.Copy(baseDir), "hunspell"]))
+        made.Dirs().Add(values.JoinPath([strings.Copy(baseDir), "libreoffice", "share", "extensions"]))
+    }
+    made
+}
+
+@threadlocal
+var thesaurusInstanceKept Thesaurus = NoThesaurus()
+
+fn ThesaurusInstance() Thesaurus { thesaurusInstanceKept.With(fn(value Thesaurus) Thesaurus { value.Clone() }) }
+
+fn SetThesaurusInstance(fresh Thesaurus) void {
+    thesaurusInstanceKept.Edit(fn(&value Thesaurus) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn ThesaurusGetDefault() Thesaurus {
+    if ThesaurusInstance().IsNull() {
+        SetThesaurusInstance(NewThesaurus())
+    }
+    return ThesaurusInstance()
+}
+
+struct autoCorrectData {
+    entries cells.Map<String, String>
+    capitalizeSentences bool
+    twoInitialCaps bool
+    capitalizeDays bool
+    replaceText bool
+    autoLists bool
+    smartQuotes bool
+    autoHyperlinks bool
+    path String
+}
+
+struct AutoCorrect implements cells.Handle<AutoCorrect> {
+    cell cells.Cell<autoCorrectData>
+
+    fn Clone(self) AutoCorrect { AutoCorrect { cell = self.cell.Clone() } }
+
+    fn Same(self, other AutoCorrect) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Entries(self) cells.Map<String, String> { cells.Read(self.cell, fn(data autoCorrectData) cells.Map<String, String> { data.entries.Clone() }) }
+
+    fn SetEntries(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data autoCorrectData) void capture(value) { data.entries = value.Clone() }) }
+
+    fn CapitalizeSentences(self) bool { cells.Read(self.cell, fn(data autoCorrectData) bool { data.capitalizeSentences }) }
+
+    fn SetCapitalizeSentences(self, value bool) void { self.cell.Edit(fn(&data autoCorrectData) void capture(value) { data.capitalizeSentences = value }) }
+
+    fn TwoInitialCaps(self) bool { cells.Read(self.cell, fn(data autoCorrectData) bool { data.twoInitialCaps }) }
+
+    fn SetTwoInitialCaps(self, value bool) void { self.cell.Edit(fn(&data autoCorrectData) void capture(value) { data.twoInitialCaps = value }) }
+
+    fn CapitalizeDays(self) bool { cells.Read(self.cell, fn(data autoCorrectData) bool { data.capitalizeDays }) }
+
+    fn SetCapitalizeDays(self, value bool) void { self.cell.Edit(fn(&data autoCorrectData) void capture(value) { data.capitalizeDays = value }) }
+
+    fn ReplaceText(self) bool { cells.Read(self.cell, fn(data autoCorrectData) bool { data.replaceText }) }
+
+    fn SetReplaceText(self, value bool) void { self.cell.Edit(fn(&data autoCorrectData) void capture(value) { data.replaceText = value }) }
+
+    fn AutoLists(self) bool { cells.Read(self.cell, fn(data autoCorrectData) bool { data.autoLists }) }
+
+    fn SetAutoLists(self, value bool) void { self.cell.Edit(fn(&data autoCorrectData) void capture(value) { data.autoLists = value }) }
+
+    fn SmartQuotes(self) bool { cells.Read(self.cell, fn(data autoCorrectData) bool { data.smartQuotes }) }
+
+    fn SetSmartQuotes(self, value bool) void { self.cell.Edit(fn(&data autoCorrectData) void capture(value) { data.smartQuotes = value }) }
+
+    fn AutoHyperlinks(self) bool { cells.Read(self.cell, fn(data autoCorrectData) bool { data.autoHyperlinks }) }
+
+    fn SetAutoHyperlinks(self, value bool) void { self.cell.Edit(fn(&data autoCorrectData) void capture(value) { data.autoHyperlinks = value }) }
+
+    fn Path(self) String { cells.Read(self.cell, fn(data autoCorrectData) String { strings.Copy(data.path) }) }
+
+    fn SetPath(self, value String) void { self.cell.Edit(fn(&data autoCorrectData) void capture(value) { data.path = strings.Copy(value) }) }
+
+    fn Defaults(self) void {
+        self.Entries().Clear()
+        const d = values.GridOf<String>(cells.TextsOf(["(c)", "©", "(r)", "®", "(tm)", "™", "...", "…", "--", "–", "1/2", "½", "1/4", "¼", "3/4", "¾", "+-", "±", "!=", "≠", "teh", "the", "adn", "and", "recieve", "receive", "seperate", "separate", "definately", "definitely", "occured", "occurred", "untill", "until", "wich", "which", "becuase", "because", "thier", "their", "dont", "don't", "doesnt", "doesn't", "cant", "can't", "wont", "won't", "isnt", "isn't", "perchè", "perché", "poichè", "poiché", "qual'è", "qual è", "pò", "po'", "sopratutto", "soprattutto"]), 2)
+        var i = 0
+        while i < d.Rows() {
+            self.Entries().Set(d.At(i, 0), d.At(i, 1))
+            i += 1
+        }
+    }
+
+    fn Load(self) void {
+        var failure Option<values.Fault> = .None
+        while true {
+            if !values.FileExists(self.Path()) return
+            const parser = jsondoc.NewParser()
+            const got = parser.LoadFromFile(self.Path()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const o = parser.GetRoot().GetObject()
+            if o.HasMember("entries") {
+                self.Entries().Clear()
+                const e = o.GetObjectMember("entries")
+                for k in e.GetMembers().Items() {
+                    self.Entries().Set(strings.Copy(k), e.GetStringMember(k))
+                }
+            }
+            if o.HasMember("capitalize_sentences") {
+                self.SetCapitalizeSentences(o.GetBooleanMember("capitalize_sentences"))
+            }
+            if o.HasMember("two_initial_caps") {
+                self.SetTwoInitialCaps(o.GetBooleanMember("two_initial_caps"))
+            }
+            if o.HasMember("capitalize_days") {
+                self.SetCapitalizeDays(o.GetBooleanMember("capitalize_days"))
+            }
+            if o.HasMember("replace_text") {
+                self.SetReplaceText(o.GetBooleanMember("replace_text"))
+            }
+            if o.HasMember("auto_lists") {
+                self.SetAutoLists(o.GetBooleanMember("auto_lists"))
+            }
+            if o.HasMember("smart_quotes") {
+                self.SetSmartQuotes(o.GetBooleanMember("smart_quotes"))
+            }
+            if o.HasMember("auto_hyperlinks") {
+                self.SetAutoHyperlinks(o.GetBooleanMember("auto_hyperlinks"))
+            }
+            break
+        }
+    }
+
+    fn Save(self) Result<bool, values.Fault> {
+        const b = jsondoc.NewBuilder()
+        b.BeginObject()
+        b.SetMemberName("entries")
+        b.BeginObject()
+        const table = self.Entries()
+        for key in table.Keys().Items() {
+            const entry = table.At(key)
+            b.SetMemberName(key)
+            b.AddStringValue(entry)
+        }
+        b.EndObject()
+        b.SetMemberName("capitalize_sentences")
+        b.AddBooleanValue(self.CapitalizeSentences())
+        b.SetMemberName("two_initial_caps")
+        b.AddBooleanValue(self.TwoInitialCaps())
+        b.SetMemberName("capitalize_days")
+        b.AddBooleanValue(self.CapitalizeDays())
+        b.SetMemberName("replace_text")
+        b.AddBooleanValue(self.ReplaceText())
+        b.SetMemberName("auto_lists")
+        b.AddBooleanValue(self.AutoLists())
+        b.SetMemberName("smart_quotes")
+        b.AddBooleanValue(self.SmartQuotes())
+        b.SetMemberName("auto_hyperlinks")
+        b.AddBooleanValue(self.AutoHyperlinks())
+        b.EndObject()
+        const g = jsondoc.NewGenerator()
+        g.SetPretty(true)
+        g.SetRoot(b.GetRoot())
+        discard values.MakeDirectories(values.DirectoryName(self.Path()))
+        const got = g.ToFile(self.Path()) else fault { return .Err(fault) }
+        .Ok(true)
+    }
+
+    fn Correct(self, textBefore String, &remove i32, &insert String) bool {
+        remove = 0
+        insert = ""
+        const end = cells.Length(textBefore)
+        var start = end
+        while start > 0 && cells.ByteAt(textBefore, start - 1) != 32 && cells.ByteAt(textBefore, start - 1) != 9 && cells.ByteAt(textBefore, start - 1) != 10 {
+            start -= 1
+        }
+        const word = cells.Substring(textBefore, start, end - start)
+        if word == "" return false
+        if self.ReplaceText() {
+            var rep Option<String> = .Some(cells.Or(self.Entries().Get(word), cells.OrEmpty(self.Entries().Get(values.Down(word)))))
+            if !rep.IsNone() {
+                if self.Entries().Get(word).IsNone() && values.IsUpper(cells.CharAt(word, 0)) {
+                    rep = .Some(cells.CharText(values.UpperChar(cells.CharAt(cells.OrEmpty(rep), 0))) + cells.Substring(cells.OrEmpty(rep), cells.CharOffset(cells.OrEmpty(rep), 1), -1))
+                }
+                remove = cells.CharCount(word)
+                insert = cells.OrEmpty(rep)
+                return true
+            }
+            const table = self.Entries()
+            for key in table.Keys().Items() {
+                const entry = table.At(key)
+                if cells.Length(key) > 1 && !cells.IsAlphanumeric(cells.CharAt(key, 0)) && strings.EndsWith(word, key) {
+                    remove = cells.CharCount(key)
+                    insert = strings.Copy(entry)
+                    return true
+                }
+            }
+        }
+        if self.TwoInitialCaps() && cells.CharCount(word) > 2 {
+            const a = cells.CharAt(word, 0)
+            const b = cells.CharAt(word, cells.CharOffset(word, 1))
+            const c = cells.CharAt(word, cells.CharOffset(word, 2))
+            if values.IsUpper(a) && values.IsUpper(b) && values.IsLower(c) {
+                remove = cells.CharCount(word)
+                insert = cells.CharText(a) + cells.CharText(values.LowerChar(b)) + cells.Substring(word, cells.CharOffset(word, 2), -1)
+                return true
+            }
+        }
+        if self.CapitalizeDays() {
+            const days = cells.TextsOf(["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"])
+            for dname in days.Items() {
+                if word == dname {
+                    remove = cells.CharCount(word)
+                    insert = cells.CharText(values.UpperChar(cells.CharAt(dname, 0))) + cells.Substring(dname, 1, -1)
+                    return true
+                }
+            }
+        }
+        if self.CapitalizeSentences() && values.IsLower(cells.CharAt(word, 0)) {
+            const before = cells.Strip(cells.Substring(textBefore, 0, start))
+            var sentenceStart = before == "" || strings.EndsWith(before, ".") || strings.EndsWith(before, "!") || strings.EndsWith(before, "?")
+            if strings.EndsWith(before, "e.g.") || strings.EndsWith(before, "i.e.") || strings.EndsWith(before, "etc.") || strings.EndsWith(before, "...") {
+                sentenceStart = false
+            }
+            if sentenceStart && cells.IsLetter(cells.CharAt(word, 0)) && !strings.Contains(word, "@") && !strings.Contains(word, "://") && !strings.Contains(word, ".") {
+                remove = cells.CharCount(word)
+                insert = cells.CharText(values.UpperChar(cells.CharAt(word, 0))) + cells.Substring(word, cells.CharOffset(word, 1), -1)
+                return true
+            }
+        }
+        return false
+    }
+}
+
+fn NoAutoCorrect() AutoCorrect { AutoCorrect { cell = cells.NullCell<autoCorrectData>() } }
+
+fn autoCorrectFields() autoCorrectData {
+
+    autoCorrectData {
+        entries = cells.TextTable().Ordered(cells.CompareTexts)
+        capitalizeSentences = true
+        twoInitialCaps = true
+        capitalizeDays = true
+        replaceText = true
+        autoLists = true
+        smartQuotes = true
+        autoHyperlinks = true
+        path = ""
+    }
+}
+
+fn freshAutoCorrect() AutoCorrect {
+
+    AutoCorrect { cell = cells.NewCell(autoCorrectFields()) }
+}
+
+fn NewAutoCorrect(path String) AutoCorrect {
+    const made = freshAutoCorrect()
+    made.SetPath(strings.Copy(path))
+    made.Defaults()
+    made
+}
+
+@threadlocal
+var autoCorrectInstanceKept AutoCorrect = NoAutoCorrect()
+
+fn AutoCorrectInstance() AutoCorrect { autoCorrectInstanceKept.With(fn(value AutoCorrect) AutoCorrect { value.Clone() }) }
+
+fn SetAutoCorrectInstance(fresh AutoCorrect) void {
+    autoCorrectInstanceKept.Edit(fn(&value AutoCorrect) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn AutoCorrectGetDefault() AutoCorrect {
+    if AutoCorrectInstance().IsNull() {
+        SetAutoCorrectInstance(NewAutoCorrect(values.JoinPath([values.UserConfigDirectory(), "singularity-write", "autocorrect.json"])))
+        AutoCorrectInstance().Load()
+    }
+    return AutoCorrectInstance()
+}
+
+struct findingData {
+    severity String
+    title String
+    detail String
+    para Paragraph
+    item Inline
+    table Table
+    fix String
+}
+
+struct Finding implements cells.Handle<Finding> {
+    cell cells.Cell<findingData>
+
+    fn Clone(self) Finding { Finding { cell = self.cell.Clone() } }
+
+    fn Same(self, other Finding) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Severity(self) String { cells.Read(self.cell, fn(data findingData) String { strings.Copy(data.severity) }) }
+
+    fn SetSeverity(self, value String) void { self.cell.Edit(fn(&data findingData) void capture(value) { data.severity = strings.Copy(value) }) }
+
+    fn Title(self) String { cells.Read(self.cell, fn(data findingData) String { strings.Copy(data.title) }) }
+
+    fn SetTitle(self, value String) void { self.cell.Edit(fn(&data findingData) void capture(value) { data.title = strings.Copy(value) }) }
+
+    fn Detail(self) String { cells.Read(self.cell, fn(data findingData) String { strings.Copy(data.detail) }) }
+
+    fn SetDetail(self, value String) void { self.cell.Edit(fn(&data findingData) void capture(value) { data.detail = strings.Copy(value) }) }
+
+    fn Para(self) Paragraph { cells.Read(self.cell, fn(data findingData) Paragraph { data.para.Clone() }) }
+
+    fn SetPara(self, value Paragraph) void { self.cell.Edit(fn(&data findingData) void capture(value) { data.para = value.Clone() }) }
+
+    fn Item(self) Inline { cells.Read(self.cell, fn(data findingData) Inline { data.item.Clone() }) }
+
+    fn SetItem(self, value Inline) void { self.cell.Edit(fn(&data findingData) void capture(value) { data.item = value.Clone() }) }
+
+    fn Table(self) Table { cells.Read(self.cell, fn(data findingData) Table { data.table.Clone() }) }
+
+    fn SetTable(self, value Table) void { self.cell.Edit(fn(&data findingData) void capture(value) { data.table = value.Clone() }) }
+
+    fn Fix(self) String { cells.Read(self.cell, fn(data findingData) String { strings.Copy(data.fix) }) }
+
+    fn SetFix(self, value String) void { self.cell.Edit(fn(&data findingData) void capture(value) { data.fix = strings.Copy(value) }) }
+}
+
+fn NoFinding() Finding { Finding { cell = cells.NullCell<findingData>() } }
+
+fn findingFields() findingData {
+
+    findingData {
+        severity = ""
+        title = ""
+        detail = ""
+        para = NoParagraph()
+        item = NoInline()
+        table = NoTable()
+        fix = ""
+    }
+}
+
+fn freshFinding() Finding {
+
+    Finding { cell = cells.NewCell(findingFields()) }
+}
+
+fn NewFinding() Finding {
+    const made = freshFinding()
+    made
+}
+
+struct accessibilityCheckerData {
+    made bool
+}
+
+struct AccessibilityChecker implements cells.Handle<AccessibilityChecker> {
+    cell cells.Cell<accessibilityCheckerData>
+
+    fn Clone(self) AccessibilityChecker { AccessibilityChecker { cell = self.cell.Clone() } }
+
+    fn Same(self, other AccessibilityChecker) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoAccessibilityChecker() AccessibilityChecker { AccessibilityChecker { cell = cells.NullCell<accessibilityCheckerData>() } }
+
+fn accessibilityCheckerFields() accessibilityCheckerData {
+
+    accessibilityCheckerData {
+        made = true
+    }
+}
+
+fn freshAccessibilityChecker() AccessibilityChecker {
+
+    AccessibilityChecker { cell = cells.NewCell(accessibilityCheckerFields()) }
+}
+
+fn NewAccessibilityChecker() AccessibilityChecker {
+    const made = freshAccessibilityChecker()
+    made
+}
+
+fn AccessibilityCheckerLum(hex String) f64 {
+    var r = 0.0
+    var g = 0.0
+    var b = 0.0
+    PaletteRgbd(.Some(strings.Copy(hex)), &r, &g, &b)
+    const c = cells.RealsOf([r, g, b])
+    for i in range(0, 3, 1) {
+        c.Set(i, c.At(i) / 12.92 if c.At(i) <= 0.03928 else numeric.Pow((c.At(i) + 0.055) / 1.055, 2.4))
+    }
+    return 0.2126 * c.At(0) + 0.7152 * c.At(1) + 0.0722 * c.At(2)
+}
+
+fn AccessibilityCheckerContrast(fg String, bg String) f64 {
+    const a = AccessibilityCheckerLum(fg) + 0.05
+    const b = AccessibilityCheckerLum(bg) + 0.05
+    return a / b if a > b else b / a
+}
+
+fn AccessibilityCheckerCheck(doc Document) cells.List<Finding> {
+    const list = cells.Handles<Finding>()
+    if cells.Strip(doc.Meta().Title()) == "" {
+        list.Add(AccessibilityCheckerFinding("warning", i18n.TrIn("singularity-write", "Missing document title"), i18n.TrIn("singularity-write", "Set a title in the document properties so assistive technology can announce it."), NoParagraph(), NoInline(), "properties"))
+    }
+    var lastLevel = -1
+    var anyHeading = false
+    for b in doc.Body().Items().Items() {
+        const p = b.AsParagraph()
+        if !p.IsNull() {
+            const lvl = doc.Styles().OutlineLevel(p)
+            if lvl >= 0 && strings.StartsWith(p.Style(), "Heading") {
+                anyHeading = true
+                if cells.Strip(p.PlainText(false)) == "" {
+                    list.Add(AccessibilityCheckerFinding("warning", i18n.TrIn("singularity-write", "Empty heading"), i18n.TrIn("singularity-write", "Headings should contain text."), p, NoInline(), "goto"))
+                }
+                if lastLevel >= 0 && lvl > lastLevel + 1 {
+                    list.Add(AccessibilityCheckerFinding("warning", i18n.TrIn("singularity-write", "Skipped heading level"), i18n.Fill2(i18n.TrIn("singularity-write", "A heading level %d follows a level %d heading."), format.I32(lvl + 1), format.I32(lastLevel + 1)), p, NoInline(), "goto"))
+                }
+                lastLevel = lvl
+            }
+            AccessibilityCheckerCheckPara(doc, p, list)
+            continue
+        }
+        const t = b.AsTable()
+        if !t.IsNull() {
+            const header = t.Rows().Size() > 0 && t.Rows().At(0).Header()
+            if !header {
+                const f = AccessibilityCheckerFinding("error", i18n.TrIn("singularity-write", "Table without header row"), i18n.TrIn("singularity-write", "Mark the first row as a header row so it is read correctly and repeats on each page."), t.Rows().At(0).Cells().At(0).Blocks().FirstParagraph() if t.Rows().Size() > 0 && t.Rows().At(0).Cells().Size() > 0 else NoParagraph(), NoInline(), "header-row")
+                f.SetTable(t.Clone())
+                list.Add(f.Clone())
+            }
+            var merged = false
+            for r in t.Rows().Items() {
+                for c in r.Cells().Items() {
+                    if c.Vmerge() != VMerge.None {
+                        merged = true
+                    }
+                }
+            }
+            if merged {
+                const f = AccessibilityCheckerFinding("tip", i18n.TrIn("singularity-write", "Merged cells"), i18n.TrIn("singularity-write", "Merged cells can make navigation harder for screen readers."), t.Rows().At(0).Cells().At(0).Blocks().FirstParagraph(), NoInline(), "goto")
+                f.SetTable(t.Clone())
+                list.Add(f.Clone())
+            }
+            if t.Description() == "" && t.Caption() == "" {
+                const f = AccessibilityCheckerFinding("tip", i18n.TrIn("singularity-write", "Table without alternative text"), i18n.TrIn("singularity-write", "Describe the table content."), t.Rows().At(0).Cells().At(0).Blocks().FirstParagraph(), NoInline(), "table-alt")
+                f.SetTable(t.Clone())
+                list.Add(f.Clone())
+            }
+            for r2 in t.Rows().Items() {
+                for c in r2.Cells().Items() {
+                    for cp in StoryParagraphs(c.Blocks()).Items() {
+                        AccessibilityCheckerCheckPara(doc, cp, list)
+                    }
+                }
+            }
+        }
+    }
+    if !anyHeading && StatsCompute(doc, false).Words > 400 {
+        list.Add(AccessibilityCheckerFinding("tip", i18n.TrIn("singularity-write", "No headings"), i18n.TrIn("singularity-write", "Long documents are easier to navigate with headings."), NoParagraph(), NoInline(), "none"))
+    }
+    return list
+}
+
+fn AccessibilityCheckerCheckPara(doc Document, p Paragraph, list cells.List<Finding>) void {
+    const bg = cells.Or(doc.PageColor(), "#ffffff")
+    for it in p.Inlines().Items() {
+        const fl = it.AsFloatingInline()
+        if !fl.IsNull() && cells.Strip(fl.Alt()) == "" && !(it.IsShapeRun() && it.AsShapeRun().Text().Size() > 0 && !it.AsShapeRun().Text().FirstParagraph().IsEmpty()) {
+            list.Add(AccessibilityCheckerFinding("error", i18n.TrIn("singularity-write", "Missing alternative text for a picture") if it.IsImageRun() else i18n.TrIn("singularity-write", "Missing alternative text for a shape"), i18n.TrIn("singularity-write", "Describe the object so people who cannot see it understand it."), p, it, "alt"))
+            if fl.Wrap() != Wrap.Inline && fl.Wrap() != Wrap.TopBottom && fl.Wrap() != Wrap.Square {
+                list.Add(AccessibilityCheckerFinding("tip", i18n.TrIn("singularity-write", "Floating object"), i18n.TrIn("singularity-write", "Objects placed in front of or behind text can be skipped by screen readers."), p, it, "inline"))
+            }
+        }
+        const eq = it.AsEquationRun()
+        if !eq.IsNull() && eq.LinearText() == "" {
+            list.Add(AccessibilityCheckerFinding("tip", i18n.TrIn("singularity-write", "Equation without text"), i18n.TrIn("singularity-write", "The equation has no readable text."), p, it, "goto"))
+        }
+        const tr = it.AsTextRun()
+        if !tr.IsNull() {
+            const c = doc.Styles().ResolveChar(p, tr.base.Props())
+            if !c.Color().IsNone() {
+                const back = c.Highlight() if !c.Highlight().IsNone() && !cells.IsText(c.Highlight(), "none") else values.EitherText(c.Shading(), .Some(strings.Copy(bg)))
+                const ratio = AccessibilityCheckerContrast(cells.OrEmpty(c.Color()), cells.OrEmpty(back))
+                const size = c.Size() if c.Size() > 0.0 else 11.0
+                const need = 3.0 if size >= 18.0 || size >= 14.0 && c.Bold().On() else 4.5
+                if ratio < need {
+                    list.Add(AccessibilityCheckerFinding("warning", i18n.TrIn("singularity-write", "Hard to read text contrast"), i18n.Fill2(i18n.TrIn("singularity-write", "Contrast ratio %.1f:1 is below %.1f:1."), values.Fixed(ratio, 1), values.Fixed(need, 1)), p, it, "goto"))
+                }
+            }
+            if !c.Link().IsNone() {
+                const lt = values.Down(cells.Strip(tr.Text()))
+                if lt == "click here" || lt == "here" || lt == "link" || lt == "qui" || lt == "clicca qui" || strings.StartsWith(lt, "http") {
+                    list.Add(AccessibilityCheckerFinding("tip", i18n.TrIn("singularity-write", "Unclear link text"), i18n.TrIn("singularity-write", "Link text should describe the destination."), p, it, "goto"))
+                }
+            }
+        }
+    }
+    const text = p.PlainText(false)
+    if strings.StartsWith(text, "    ") || strings.Contains(text, "     ") {
+        list.Add(AccessibilityCheckerFinding("tip", i18n.TrIn("singularity-write", "Repeated blank characters"), i18n.TrIn("singularity-write", "Use indentation and tab stops instead of spaces for layout."), p, NoInline(), "goto"))
+    }
+}
+
+fn AccessibilityCheckerFinding(sev String, title String, detail String, p Paragraph, item Inline, fix String) Finding {
+    const f = NewFinding()
+    f.SetSeverity(strings.Copy(sev))
+    f.SetTitle(strings.Copy(title))
+    f.SetDetail(strings.Copy(detail))
+    f.SetPara(p.Clone())
+    f.SetItem(item.Clone())
+    f.SetFix(strings.Copy(fix))
+    return f
+}

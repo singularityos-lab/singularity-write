@@ -1,0 +1,528 @@
+package write
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import std.text as strings
+
+struct revisionRefData {
+    para Paragraph
+    item Inline
+    row TableRow
+    rev Revision
+    offset i32
+    mark bool
+    paraProps bool
+}
+
+struct RevisionRef implements cells.Handle<RevisionRef> {
+    cell cells.Cell<revisionRefData>
+
+    fn Clone(self) RevisionRef { RevisionRef { cell = self.cell.Clone() } }
+
+    fn Same(self, other RevisionRef) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Para(self) Paragraph { cells.Read(self.cell, fn(data revisionRefData) Paragraph { data.para.Clone() }) }
+
+    fn SetPara(self, value Paragraph) void { self.cell.Edit(fn(&data revisionRefData) void capture(value) { data.para = value.Clone() }) }
+
+    fn Item(self) Inline { cells.Read(self.cell, fn(data revisionRefData) Inline { data.item.Clone() }) }
+
+    fn SetItem(self, value Inline) void { self.cell.Edit(fn(&data revisionRefData) void capture(value) { data.item = value.Clone() }) }
+
+    fn Row(self) TableRow { cells.Read(self.cell, fn(data revisionRefData) TableRow { data.row.Clone() }) }
+
+    fn SetRow(self, value TableRow) void { self.cell.Edit(fn(&data revisionRefData) void capture(value) { data.row = value.Clone() }) }
+
+    fn Rev(self) Revision { cells.Read(self.cell, fn(data revisionRefData) Revision { data.rev.Clone() }) }
+
+    fn SetRev(self, value Revision) void { self.cell.Edit(fn(&data revisionRefData) void capture(value) { data.rev = value.Clone() }) }
+
+    fn Offset(self) i32 { cells.Read(self.cell, fn(data revisionRefData) i32 { data.offset }) }
+
+    fn SetOffset(self, value i32) void { self.cell.Edit(fn(&data revisionRefData) void capture(value) { data.offset = value }) }
+
+    fn Mark(self) bool { cells.Read(self.cell, fn(data revisionRefData) bool { data.mark }) }
+
+    fn SetMark(self, value bool) void { self.cell.Edit(fn(&data revisionRefData) void capture(value) { data.mark = value }) }
+
+    fn ParaProps(self) bool { cells.Read(self.cell, fn(data revisionRefData) bool { data.paraProps }) }
+
+    fn SetParaProps(self, value bool) void { self.cell.Edit(fn(&data revisionRefData) void capture(value) { data.paraProps = value }) }
+
+    fn Description(self) String {
+        const subject = self.Rev().Kind()
+        match subject {
+            Insert: {
+                if self.Mark() return i18n.TrIn("singularity-write", "Inserted paragraph")
+                if !self.Row().IsNull() return i18n.TrIn("singularity-write", "Inserted row")
+                return i18n.Fill1(i18n.TrIn("singularity-write", "Inserted: %s"), self.Snippet())
+            }
+            Delete: {
+                if self.Mark() return i18n.TrIn("singularity-write", "Deleted paragraph mark")
+                if !self.Row().IsNull() return i18n.TrIn("singularity-write", "Deleted row")
+                return i18n.Fill1(i18n.TrIn("singularity-write", "Deleted: %s"), self.Snippet())
+            }
+            _: {
+                if self.ParaProps() return i18n.TrIn("singularity-write", "Paragraph formatting changed")
+                return i18n.Fill1(i18n.TrIn("singularity-write", "Formatted: %s"), self.Snippet())
+            }
+        }
+    }
+
+    fn Snippet(self) String {
+        if self.Item().IsTextRun() {
+            const t = self.Item().AsTextRun().Text()
+            return Usub(t, 0, 40) + "…" if cells.CharCount(t) > 40 else strings.Copy(t)
+        }
+        if self.Item().IsImageRun() return i18n.TrIn("singularity-write", "picture")
+        if self.Item().IsTab() return i18n.TrIn("singularity-write", "tab")
+        return i18n.TrIn("singularity-write", "object")
+    }
+}
+
+fn NoRevisionRef() RevisionRef { RevisionRef { cell = cells.NullCell<revisionRefData>() } }
+
+fn revisionRefFields() revisionRefData {
+
+    revisionRefData {
+        para = NoParagraph()
+        item = NoInline()
+        row = NoTableRow()
+        rev = NoRevision()
+        offset = 0
+        mark = false
+        paraProps = false
+    }
+}
+
+fn freshRevisionRef() RevisionRef {
+
+    RevisionRef { cell = cells.NewCell(revisionRefFields()) }
+}
+
+fn NewRevisionRef() RevisionRef {
+    const made = freshRevisionRef()
+    made
+}
+
+struct reviewData {
+    made bool
+}
+
+struct Review implements cells.Handle<Review> {
+    cell cells.Cell<reviewData>
+
+    fn Clone(self) Review { Review { cell = self.cell.Clone() } }
+
+    fn Same(self, other Review) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoReview() Review { Review { cell = cells.NullCell<reviewData>() } }
+
+fn reviewFields() reviewData {
+
+    reviewData {
+        made = true
+    }
+}
+
+fn freshReview() Review {
+
+    Review { cell = cells.NewCell(reviewFields()) }
+}
+
+fn NewReview() Review {
+    const made = freshReview()
+    made
+}
+
+fn ReviewCollect(doc Document) cells.List<RevisionRef> {
+    const list = cells.Handles<RevisionRef>()
+    ReviewCollectList(doc, doc.Body(), list)
+    for hf in doc.HeaderFooters().Items() {
+        ReviewCollectList(doc, hf.Blocks(), list)
+    }
+    for n in doc.Notes(.None).Items() {
+        ReviewCollectList(doc, n.Blocks(), list)
+    }
+    return list
+}
+
+fn ReviewCollectList(doc Document, bl BlockList, list cells.List<RevisionRef>) void {
+    for b in bl.Items().Items() {
+        const t = b.AsTable()
+        if !t.IsNull() {
+            for r in t.Rows().Items() {
+                if !r.Rev().IsNull() && r.Cells().Size() > 0 {
+                    const rr = NewRevisionRef()
+                    const found = r.Cells().At(0).Blocks().FirstParagraph()
+                    rr.SetPara(found.Clone() if !found.IsNull() else NewParagraph("Normal"))
+                    rr.SetRow(r.Clone())
+                    rr.SetRev(r.Rev())
+                    list.Add(rr.Clone())
+                }
+                for c in r.Cells().Items() {
+                    ReviewCollectList(doc, c.Blocks(), list)
+                }
+            }
+            continue
+        }
+        const fb = b.AsFieldBlock()
+        if !fb.IsNull() {
+            ReviewCollectList(doc, fb.Result(), list)
+            continue
+        }
+        const p = b.AsParagraph()
+        if p.IsNull() continue
+        var off = 0
+        for it in p.Inlines().Items() {
+            if !it.Rev().IsNull() {
+                const rr = NewRevisionRef()
+                rr.SetPara(p.Clone())
+                rr.SetItem(it.Clone())
+                rr.SetRev(it.Rev())
+                rr.SetOffset(off)
+                list.Add(rr.Clone())
+            } else {
+                if !it.FmtRev().IsNull() {
+                    const rr = NewRevisionRef()
+                    rr.SetPara(p.Clone())
+                    rr.SetItem(it.Clone())
+                    rr.SetRev(it.FmtRev())
+                    rr.SetOffset(off)
+                    list.Add(rr.Clone())
+                }
+            }
+            off += it.Length()
+        }
+        if !p.PropsRev().IsNull() {
+            const pr = NewRevisionRef()
+            pr.SetPara(p.Clone())
+            pr.SetRev(p.PropsRev())
+            pr.SetOffset(0)
+            pr.SetParaProps(true)
+            list.Add(pr.Clone())
+        }
+        if !p.MarkRev().IsNull() {
+            const rr = NewRevisionRef()
+            rr.SetPara(p.Clone())
+            rr.SetRev(p.MarkRev())
+            rr.SetOffset(p.Length())
+            rr.SetMark(true)
+            list.Add(rr.Clone())
+        }
+    }
+}
+
+fn ReviewResolve(doc Document, r RevisionRef, accept bool) void {
+    if !r.Row().IsNull() {
+        const t = doc.FindTableOf(r.Row().Cells().At(0))
+        const remove = (r.Rev().Kind() == RevKind.Delete) == accept
+        if remove && !t.IsNull() {
+            discard t.Rows().Remove(r.Row())
+            if t.Rows().Size() == 0 && !t.base.Parent().IsNull() {
+                const list = t.base.Parent()
+                const i = list.Items().IndexOf(t.base)
+                list.RemoveAt(i)
+                if list.Size() == 0 {
+                    list.Add(NewParagraph("Normal").base)
+                }
+            }
+        } else {
+            r.Row().SetRev(NoRevision())
+        }
+        return
+    }
+    const p = r.Para()
+    if r.ParaProps() {
+        if !accept {
+            if !p.PropsOld().IsNull() {
+                p.SetProps(p.PropsOld().Copy())
+            }
+            if !p.StyleOld().IsNone() {
+                p.SetStyle(cells.OrEmpty(p.StyleOld()))
+            }
+        }
+        p.SetPropsRev(NoRevision())
+        p.SetPropsOld(NoParaProps())
+        p.SetStyleOld(.None)
+        p.base.Touch()
+        return
+    }
+    if r.Mark() {
+        const join = (r.Rev().Kind() == RevKind.Delete) == accept
+        p.SetMarkRev(NoRevision())
+        if join {
+            ReviewJoinNext(p)
+        }
+        p.base.Touch()
+        return
+    }
+    const it = r.Item()
+    if it.IsNull() return
+    if r.Rev().Kind() == RevKind.Format {
+        if !accept && !it.FmtOld().IsNull() {
+            const link = it.Props().Link()
+            it.SetProps(it.FmtOld().Copy())
+            it.Props().SetLink(cells.CopyOption(link))
+        }
+        it.SetFmtRev(NoRevision())
+        it.SetFmtOld(NoCharProps())
+    } else {
+        const remove = (r.Rev().Kind() == RevKind.Delete) == accept
+        if remove {
+            discard p.Inlines().Remove(it)
+        } else {
+            it.SetRev(NoRevision())
+        }
+    }
+    p.Normalize()
+    p.base.Touch()
+}
+
+fn ReviewJoinNext(p Paragraph) void {
+    const list = p.base.Parent()
+    if list.IsNull() return
+    const i = list.Items().IndexOf(p.base)
+    if i + 1 >= list.Size() {
+        if p.IsEmpty() && list.Size() > 1 {
+            list.RemoveAt(i)
+        }
+        return
+    }
+    const n = list.Get(i + 1).AsParagraph()
+    if n.IsNull() return
+    p.AppendFrom(n)
+    list.RemoveAt(i + 1)
+}
+
+fn ReviewResolveAll(doc Document, accept bool, author Option<String>) i32 {
+    var count = 0
+    for guard in range(0, 100000, 1) {
+        const list = ReviewCollect(doc)
+        var target = NoRevisionRef()
+        for r in list.Items() {
+            if !author.IsNone() && !cells.IsText(author, r.Rev().Author()) continue
+            target = r.Clone()
+            break
+        }
+        if target.IsNull() break
+        ReviewResolve(doc, target, accept)
+        count += 1
+    }
+    return count
+}
+
+fn ReviewAuthors(doc Document) cells.List<String> {
+    const set = cells.Texts()
+    for r in ReviewCollect(doc).Items() {
+        if !set.Contains(r.Rev().Author()) {
+            set.Add(r.Rev().Author())
+        }
+    }
+    for c in doc.Comments().Items() {
+        if !set.Contains(c.Author()) {
+            set.Add(c.Author())
+        }
+    }
+    return set
+}
+
+fn ReviewWords(s String) cells.List<String> {
+    var outWords = cells.Texts()
+    const sb = cells.NewWriter()
+    var kind = -1
+    var c u32 = 0
+    var i = 0
+    while cells.NextChar(s, &i, &c) {
+        const k = 0 if cells.IsSpace(c) else (1 if cells.IsAlphanumeric(c) else 2)
+        if sb.Len() > 0 && (k != kind || k == 2) {
+            outWords.Add(sb.Text())
+            sb.Truncate(0)
+        }
+        sb.AppendChar(c)
+        kind = k
+    }
+    if sb.Len() > 0 {
+        outWords.Add(sb.Text())
+    }
+    return outWords.Copy()
+}
+
+fn ReviewLcsTable(a cells.List<String>, b cells.List<String>) values.Grid<i32> {
+    const n = a.Size()
+    const m = b.Size()
+    const t = values.NewGrid<i32>(cells.Ints(), n + 1, m + 1, 0)
+    for i in range(n - 1, 0 - 1, -1) {
+        for j in range(m - 1, 0 - 1, -1) {
+            if a.At(i) == b.At(j) {
+                t.Set(i, j, t.At(i + 1, j + 1) + 1)
+            } else {
+                t.Set(i, j, numeric.MaxInt(t.At(i + 1, j), t.At(i, j + 1)))
+            }
+        }
+    }
+    return t.Copy()
+}
+
+fn ReviewCompare(original Document, revised Document, author String) Document {
+    const result = revised.Copy()
+    const date = platform.DateTimeNowUtc().Format("%Y-%m-%dT%H:%M:%SZ")
+    const origParas = cells.Handles<Paragraph>()
+    for b in original.Body().Items().Items() {
+        if b.IsParagraph() {
+            origParas.Add(b.AsParagraph())
+        }
+    }
+    const revParas = cells.Handles<Paragraph>()
+    for b2 in result.Body().Items().Items() {
+        if b2.IsParagraph() {
+            revParas.Add(b2.AsParagraph())
+        }
+    }
+    const ta = values.TextsFilled(origParas.Size(), "")
+    const tb = values.TextsFilled(revParas.Size(), "")
+    for i in range(0, ta.Size(), 1) {
+        ta.Set(i, origParas.At(i).PlainText(false))
+    }
+    for i in range(0, tb.Size(), 1) {
+        tb.Set(i, revParas.At(i).PlainText(false))
+    }
+    const t = ReviewLcsTable(ta, tb)
+    var x = 0
+    var y = 0
+    const ops = cells.Ints()
+    while x < ta.Size() || y < tb.Size() {
+        if x < ta.Size() && y < tb.Size() && ta.At(x) == tb.At(y) {
+            ops.Add(0)
+            x += 1
+            y += 1
+        } else {
+            if x < ta.Size() && y < tb.Size() && ReviewSimilar(ta.At(x), tb.At(y)) && (t.At(x + 1, y + 1) >= t.At(x + 1, y) && t.At(x + 1, y + 1) >= t.At(x, y + 1)) {
+                ops.Add(3)
+                x += 1
+                y += 1
+            } else {
+                if y < tb.Size() && (x >= ta.Size() || t.At(x, y + 1) >= t.At(x + 1, y)) {
+                    ops.Add(1)
+                    y += 1
+                } else {
+                    ops.Add(2)
+                    x += 1
+                }
+            }
+        }
+    }
+    x = 0
+    y = 0
+    var insertPos = 0
+    for op in ops.Items() {
+        if op == 0 {
+            insertPos = result.Body().Items().IndexOf(revParas.At(y).base) + 1
+            x += 1
+            y += 1
+        }
+        if op == 1 {
+            const rp = revParas.At(y)
+            for it in rp.Inlines().Items() {
+                if it.Length() > 0 {
+                    it.SetRev(NewRevision(RevKind.Insert, author, date))
+                }
+            }
+            rp.SetMarkRev(NewRevision(RevKind.Insert, author, date))
+            insertPos = result.Body().Items().IndexOf(rp.base) + 1
+            y += 1
+        }
+        if op == 2 {
+            const dp = origParas.At(x).Copy().AsParagraph()
+            for it in dp.Inlines().Items() {
+                if it.Length() > 0 {
+                    it.SetRev(NewRevision(RevKind.Delete, author, date))
+                }
+            }
+            dp.SetMarkRev(NewRevision(RevKind.Delete, author, date))
+            dp.SetSection(NoSection())
+            result.Body().Insert(insertPos, dp.base)
+            insertPos += 1
+            x += 1
+        }
+        if op != 0 && op != 1 && op != 2 {
+            ReviewDiffParagraph(origParas.At(x), revParas.At(y), author, date)
+            insertPos = result.Body().Items().IndexOf(revParas.At(y).base) + 1
+            x += 1
+            y += 1
+        }
+    }
+    result.SetTrackChanges(true)
+    return result
+}
+
+fn ReviewSimilar(a String, b String) bool {
+    const wa = ReviewWords(a)
+    const wb = ReviewWords(b)
+    if wa.Size() == 0 || wb.Size() == 0 return false
+    const t = ReviewLcsTable(wa, wb)
+    const common = t.At(0, 0)
+    return common * 2 >= numeric.MaxInt(wa.Size(), wb.Size())
+}
+
+fn ReviewDiffParagraph(orig Paragraph, rev Paragraph, author String, date String) void {
+    const wa = ReviewWords(orig.PlainText(false))
+    const wb = ReviewWords(rev.PlainText(false))
+    const t = ReviewLcsTable(wa, wb)
+    const rebuilt = cells.Handles<Inline>()
+    var i = 0
+    var j = 0
+    var revOff = 0
+    const propsSrc = rev.Clone()
+    while i < wa.Size() || j < wb.Size() {
+        if i < wa.Size() && j < wb.Size() && wa.At(i) == wb.At(j) {
+            ReviewAppendSlice(rebuilt, propsSrc, revOff, revOff + cells.CharCount(wb.At(j)), NoRevision())
+            revOff += cells.CharCount(wb.At(j))
+            i += 1
+            j += 1
+        } else {
+            if j < wb.Size() && (i >= wa.Size() || t.At(i, j + 1) >= t.At(i + 1, j)) {
+                ReviewAppendSlice(rebuilt, propsSrc, revOff, revOff + cells.CharCount(wb.At(j)), NewRevision(RevKind.Insert, author, date))
+                revOff += cells.CharCount(wb.At(j))
+                j += 1
+            } else {
+                const d = NewTextRun(wa.At(i), orig.PropsAt(0))
+                d.base.SetRev(NewRevision(RevKind.Delete, author, date))
+                rebuilt.Add(d.base.Clone())
+                i += 1
+            }
+        }
+    }
+    if rebuilt.Size() == 0 return
+    var plain = true
+    for it in rev.Inlines().Items() {
+        if !it.IsTextRun() && !it.IsTab() && it.Length() > 0 {
+            plain = false
+        }
+    }
+    if !plain return
+    rev.Inlines().Clear()
+    rev.Inlines().AddAll(rebuilt)
+    rev.Normalize()
+}
+
+fn ReviewAppendSlice(into cells.List<Inline>, src Paragraph, s i32, e i32, r Revision) void {
+    const text = src.PlainText(false)
+    const piece = Usub(text, s, e)
+    const cp = src.PropsAt(s + 1)
+    const run = NewTextRun(piece, cp)
+    run.base.SetRev(r.Clone())
+    into.Add(run.base.Clone())
+}

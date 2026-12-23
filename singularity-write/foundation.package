@@ -1,0 +1,8 @@
+format foundation.package/v1
+name singularity-write
+version 0.1.0
+language 1
+fcs strict
+target linux
+source src
+dependency write 0.1.0 path ../write

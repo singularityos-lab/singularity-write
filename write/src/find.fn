@@ -1,0 +1,561 @@
+package write
+
+import sinty.cells
+import sinty.i18n
+import sinty.platform
+import sinty.values
+import std.text as strings
+
+struct findOptionsData {
+    query String
+    matchCase bool
+    wholeWord bool
+    wildcards bool
+    regex bool
+    soundsLike bool
+    allForms bool
+    bold Tri
+    italic Tri
+    underline Tri
+    style Option<String>
+    highlight Option<String>
+    font Option<String>
+    includeNotes bool
+    includeHeaders bool
+}
+
+struct FindOptions implements cells.Handle<FindOptions> {
+    cell cells.Cell<findOptionsData>
+
+    fn Clone(self) FindOptions { FindOptions { cell = self.cell.Clone() } }
+
+    fn Same(self, other FindOptions) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Query(self) String { cells.Read(self.cell, fn(data findOptionsData) String { strings.Copy(data.query) }) }
+
+    fn SetQuery(self, value String) void { self.cell.Edit(fn(&data findOptionsData) void capture(value) { data.query = strings.Copy(value) }) }
+
+    fn MatchCase(self) bool { cells.Read(self.cell, fn(data findOptionsData) bool { data.matchCase }) }
+
+    fn SetMatchCase(self, value bool) void { self.cell.Edit(fn(&data findOptionsData) void capture(value) { data.matchCase = value }) }
+
+    fn WholeWord(self) bool { cells.Read(self.cell, fn(data findOptionsData) bool { data.wholeWord }) }
+
+    fn SetWholeWord(self, value bool) void { self.cell.Edit(fn(&data findOptionsData) void capture(value) { data.wholeWord = value }) }
+
+    fn Wildcards(self) bool { cells.Read(self.cell, fn(data findOptionsData) bool { data.wildcards }) }
+
+    fn SetWildcards(self, value bool) void { self.cell.Edit(fn(&data findOptionsData) void capture(value) { data.wildcards = value }) }
+
+    fn Regex(self) bool { cells.Read(self.cell, fn(data findOptionsData) bool { data.regex }) }
+
+    fn SetRegex(self, value bool) void { self.cell.Edit(fn(&data findOptionsData) void capture(value) { data.regex = value }) }
+
+    fn SoundsLike(self) bool { cells.Read(self.cell, fn(data findOptionsData) bool { data.soundsLike }) }
+
+    fn SetSoundsLike(self, value bool) void { self.cell.Edit(fn(&data findOptionsData) void capture(value) { data.soundsLike = value }) }
+
+    fn AllForms(self) bool { cells.Read(self.cell, fn(data findOptionsData) bool { data.allForms }) }
+
+    fn SetAllForms(self, value bool) void { self.cell.Edit(fn(&data findOptionsData) void capture(value) { data.allForms = value }) }
+
+    fn Bold(self) Tri { cells.Read(self.cell, fn(data findOptionsData) Tri { data.bold }) }
+
+    fn SetBold(self, value Tri) void { self.cell.Edit(fn(&data findOptionsData) void capture(value) { data.bold = value }) }
+
+    fn Italic(self) Tri { cells.Read(self.cell, fn(data findOptionsData) Tri { data.italic }) }
+
+    fn SetItalic(self, value Tri) void { self.cell.Edit(fn(&data findOptionsData) void capture(value) { data.italic = value }) }
+
+    fn Underline(self) Tri { cells.Read(self.cell, fn(data findOptionsData) Tri { data.underline }) }
+
+    fn SetUnderline(self, value Tri) void { self.cell.Edit(fn(&data findOptionsData) void capture(value) { data.underline = value }) }
+
+    fn Style(self) Option<String> { cells.Read(self.cell, fn(data findOptionsData) Option<String> { cells.CopyOption(data.style) }) }
+
+    fn SetStyle(self, value Option<String>) void { self.cell.Edit(fn(&data findOptionsData) void capture(value) { data.style = cells.CopyOption(value) }) }
+
+    fn Highlight(self) Option<String> { cells.Read(self.cell, fn(data findOptionsData) Option<String> { cells.CopyOption(data.highlight) }) }
+
+    fn SetHighlight(self, value Option<String>) void { self.cell.Edit(fn(&data findOptionsData) void capture(value) { data.highlight = cells.CopyOption(value) }) }
+
+    fn Font(self) Option<String> { cells.Read(self.cell, fn(data findOptionsData) Option<String> { cells.CopyOption(data.font) }) }
+
+    fn SetFont(self, value Option<String>) void { self.cell.Edit(fn(&data findOptionsData) void capture(value) { data.font = cells.CopyOption(value) }) }
+
+    fn IncludeNotes(self) bool { cells.Read(self.cell, fn(data findOptionsData) bool { data.includeNotes }) }
+
+    fn SetIncludeNotes(self, value bool) void { self.cell.Edit(fn(&data findOptionsData) void capture(value) { data.includeNotes = value }) }
+
+    fn IncludeHeaders(self) bool { cells.Read(self.cell, fn(data findOptionsData) bool { data.includeHeaders }) }
+
+    fn SetIncludeHeaders(self, value bool) void { self.cell.Edit(fn(&data findOptionsData) void capture(value) { data.includeHeaders = value }) }
+}
+
+fn NoFindOptions() FindOptions { FindOptions { cell = cells.NullCell<findOptionsData>() } }
+
+fn findOptionsFields() findOptionsData {
+
+    findOptionsData {
+        query = ""
+        matchCase = false
+        wholeWord = false
+        wildcards = false
+        regex = false
+        soundsLike = false
+        allForms = false
+        bold = Tri.Inherit
+        italic = Tri.Inherit
+        underline = Tri.Inherit
+        style = .None
+        highlight = .None
+        font = .None
+        includeNotes = true
+        includeHeaders = true
+    }
+}
+
+fn freshFindOptions() FindOptions {
+
+    FindOptions { cell = cells.NewCell(findOptionsFields()) }
+}
+
+fn NewFindOptions() FindOptions {
+    const made = freshFindOptions()
+    made
+}
+
+struct matchData {
+    para Paragraph
+    start i32
+    end i32
+    text String
+    groups cells.List<String>
+}
+
+struct Match implements cells.Handle<Match> {
+    cell cells.Cell<matchData>
+
+    fn Clone(self) Match { Match { cell = self.cell.Clone() } }
+
+    fn Same(self, other Match) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Para(self) Paragraph { cells.Read(self.cell, fn(data matchData) Paragraph { data.para.Clone() }) }
+
+    fn SetPara(self, value Paragraph) void { self.cell.Edit(fn(&data matchData) void capture(value) { data.para = value.Clone() }) }
+
+    fn Start(self) i32 { cells.Read(self.cell, fn(data matchData) i32 { data.start }) }
+
+    fn SetStart(self, value i32) void { self.cell.Edit(fn(&data matchData) void capture(value) { data.start = value }) }
+
+    fn End(self) i32 { cells.Read(self.cell, fn(data matchData) i32 { data.end }) }
+
+    fn SetEnd(self, value i32) void { self.cell.Edit(fn(&data matchData) void capture(value) { data.end = value }) }
+
+    fn Text(self) String { cells.Read(self.cell, fn(data matchData) String { strings.Copy(data.text) }) }
+
+    fn SetText(self, value String) void { self.cell.Edit(fn(&data matchData) void capture(value) { data.text = strings.Copy(value) }) }
+
+    fn Groups(self) cells.List<String> { cells.Read(self.cell, fn(data matchData) cells.List<String> { data.groups.Clone() }) }
+
+    fn SetGroups(self, value cells.List<String>) void { self.cell.Edit(fn(&data matchData) void capture(value) { data.groups = value.Clone() }) }
+}
+
+fn NoMatch() Match { Match { cell = cells.NullCell<matchData>() } }
+
+fn matchFields() matchData {
+
+    matchData {
+        para = NoParagraph()
+        start = 0
+        end = 0
+        text = ""
+        groups = cells.Texts()
+    }
+}
+
+fn freshMatch() Match {
+
+    Match { cell = cells.NewCell(matchFields()) }
+}
+
+fn NewMatch(para Paragraph, start i32, end i32, text String) Match {
+    const made = freshMatch()
+    made.SetPara(para.Clone())
+    made.SetStart(start)
+    made.SetEnd(end)
+    made.SetText(strings.Copy(text))
+    made
+}
+
+struct finderData {
+    made bool
+}
+
+struct Finder implements cells.Handle<Finder> {
+    cell cells.Cell<finderData>
+
+    fn Clone(self) Finder { Finder { cell = self.cell.Clone() } }
+
+    fn Same(self, other Finder) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoFinder() Finder { Finder { cell = cells.NullCell<finderData>() } }
+
+fn finderFields() finderData {
+
+    finderData {
+        made = true
+    }
+}
+
+fn freshFinder() Finder {
+
+    Finder { cell = cells.NewCell(finderFields()) }
+}
+
+fn NewFinder() Finder {
+    const made = freshFinder()
+    made
+}
+
+fn FinderSpecial(q String) String {
+    const sb = cells.NewWriter()
+    var i = 0
+    while i < cells.Length(q) {
+        if cells.ByteAt(q, i) == 94 && i + 1 < cells.Length(q) {
+            const c = cells.ByteAt(q, i + 1)
+            if c == 116 {
+                sb.AppendChar(9)
+                i += 2
+                continue
+            }
+            if c == 108 {
+                sb.AppendChar(0x2028)
+                i += 2
+                continue
+            }
+            if c == 109 {
+                sb.AppendChar(12)
+                i += 2
+                continue
+            }
+            if c == 110 {
+                sb.Append(values.ByteText(0x0B))
+                i += 2
+                continue
+            }
+            if c == 126 {
+                sb.AppendChar(0xA0)
+                i += 2
+                continue
+            }
+            if c == 45 {
+                sb.AppendChar(0xAD)
+                i += 2
+                continue
+            }
+            if c == 95 {
+                sb.AppendChar(0x2011)
+                i += 2
+                continue
+            }
+            if c == 43 {
+                sb.AppendChar(0x2014)
+                i += 2
+                continue
+            }
+            if c == 61 {
+                sb.AppendChar(0x2013)
+                i += 2
+                continue
+            }
+            if c == 94 {
+                sb.AppendChar(94)
+                i += 2
+                continue
+            }
+            if c == 115 {
+                sb.AppendChar(0xA0)
+                i += 2
+                continue
+            }
+        }
+        sb.Append(values.ByteText(cells.ByteAt(q, i)))
+        i += 1
+    }
+    return sb.Text()
+}
+
+fn FinderWildcardToRegex(q String) String {
+    const sb = cells.NewWriter()
+    var i = 0
+    while i < cells.Length(q) {
+        const c = cells.ByteAt(q, i)
+        if c == 63 {
+            sb.Append(".")
+        }
+        if c == 42 {
+            sb.Append(".*?")
+        }
+        if c == 64 {
+            sb.Append("+")
+        }
+        if c == 60 {
+            sb.Append("\\b(?=\\w)")
+        }
+        if c == 62 {
+            sb.Append("\\b(?<=\\w)")
+        }
+        if c == 91 {
+            while true {
+                const e = cells.IndexOfChar(q, 93, i)
+                if e < 0 {
+                    sb.Append("\\[")
+                    break
+                }
+                var inner = cells.Substring(q, i + 1, e - i - 1)
+                if strings.StartsWith(inner, "!") {
+                    inner = "^" + cells.Substring(inner, 1, -1)
+                }
+                sb.Append("[" + inner + "]")
+                i = e
+                break
+            }
+        }
+        if c == 123 {
+            while true {
+                const ce = cells.IndexOfChar(q, 125, i)
+                if ce < 0 {
+                    sb.Append("\\{")
+                    break
+                }
+                sb.Append(values.Replaced(cells.Substring(q, i, ce - i + 1), ";", ","))
+                i = ce
+                break
+            }
+        }
+        if c == 40 || c == 41 {
+            sb.Append(values.ByteText(c))
+        }
+        if c == 92 {
+            if i + 1 < cells.Length(q) {
+                sb.Append(platform.RegexEscape(cells.Substring(q, i + 1, 1)))
+                i += 1
+            }
+        }
+        if c != 63 && c != 42 && c != 64 && c != 60 && c != 62 && c != 91 && c != 123 && c != 40 && c != 41 && c != 92 {
+            sb.Append(platform.RegexEscape(cells.Substring(q, i, 1)))
+        }
+        i += 1
+    }
+    return sb.Text()
+}
+
+fn FinderBuild(o FindOptions) Result<platform.Regex, values.Fault> {
+    if o.Query() == "" return .Ok(platform.NoRegex())
+    var pattern Option<String> = .None
+    if o.Regex() {
+        pattern = .Some(o.Query())
+    } else {
+        if o.Wildcards() {
+            pattern = .Some(FinderWildcardToRegex(o.Query()))
+        } else {
+            pattern = .Some(platform.RegexEscape(FinderSpecial(o.Query())))
+        }
+    }
+    if o.WholeWord() && !o.Regex() {
+        pattern = .Some("\\b" + cells.OrEmpty(pattern) + "\\b")
+    }
+    var flags = 8192
+    if !o.MatchCase() && !(o.Wildcards() && !o.Regex()) {
+        flags = flags | 1
+    }
+    if o.Wildcards() && !o.MatchCase() {
+        flags = flags | 1
+    }
+    const got = platform.NewRegex(cells.OrEmpty(pattern), flags) else fault { return .Err(fault) }
+    return .Ok(got.Clone())
+}
+
+fn FinderScope(doc Document, o FindOptions) cells.List<Paragraph> {
+    const list = StoryParagraphs(doc.Body())
+    if o.IncludeHeaders() {
+        for hf in doc.HeaderFooters().Items() {
+            list.AddAll(StoryParagraphs(hf.Blocks()))
+        }
+    }
+    if o.IncludeNotes() {
+        for n in doc.Notes(.None).Items() {
+            list.AddAll(StoryParagraphs(n.Blocks()))
+        }
+    }
+    return list
+}
+
+fn FinderFormatOk(doc Document, p Paragraph, start i32, end i32, o FindOptions) bool {
+    if !o.Style().IsNone() && !cells.IsText(o.Style(), p.Style()) {
+        var charStyle = false
+        const it0 = p.InlineAt(start)
+        if !it0.IsNull() && cells.SameOption(it0.Props().Style(), o.Style()) {
+            charStyle = true
+        }
+        if !charStyle return false
+    }
+    if o.Bold() == Tri.Inherit && o.Italic() == Tri.Inherit && o.Underline() == Tri.Inherit && o.Highlight().IsNone() && o.Font().IsNone() return true
+    var off = 0
+    for it in p.Inlines().Items() {
+        const len = it.Length()
+        if len > 0 && off + len > start && off < end {
+            const c = doc.Styles().ResolveChar(p, it.Props())
+            if o.Bold() != Tri.Inherit && c.Bold().On() != o.Bold().On() return false
+            if o.Italic() != Tri.Inherit && c.Italic().On() != o.Italic().On() return false
+            if o.Underline() != Tri.Inherit && (c.Underline() != Underline.None && c.Underline() != Underline.Inherit) != o.Underline().On() return false
+            if !o.Highlight().IsNone() && !cells.SameOption(c.Highlight(), o.Highlight()) return false
+            if !o.Font().IsNone() && !cells.SameOption(c.Font(), o.Font()) return false
+        }
+        off += len
+    }
+    return true
+}
+
+fn FinderFindAll(doc Document, o FindOptions) Result<cells.List<Match>, values.Fault> {
+    const result = cells.Handles<Match>()
+    if o.Query() == "" && o.Style().IsNone() && o.Bold() == Tri.Inherit && o.Italic() == Tri.Inherit return .Ok(result)
+    var chosen platform.Regex = platform.NoRegex()
+    if o.Query() != "" {
+        const got = FinderBuild(o) else fault { return .Err(fault) }
+        chosen = got.Clone()
+    } else {
+        chosen = platform.NoRegex()
+    }
+    const re = chosen.Clone()
+    for p in FinderScope(doc, o).Items() {
+        const t = p.Text()
+        if re.IsNull() {
+            if cells.Length(t) > 0 && FinderFormatOk(doc, p, 0, p.Length(), o) {
+                result.Add(NewMatch(p, 0, p.Length(), t))
+            }
+            continue
+        }
+        var mi = platform.NoMatchInfo()
+        const found = re.Match(t)
+        mi = found.Clone()
+        if !found.Matches() continue
+        while mi.Matches() {
+            var bs = 0
+            var be = 0
+            discard mi.FetchPos(0, &bs, &be)
+            if be > bs {
+                const s = cells.CharCount(cells.Substring(t, 0, bs))
+                const e = s + cells.CharCount(cells.Substring(t, bs, be - bs))
+                if FinderFormatOk(doc, p, s, e, o) {
+                    const m = NewMatch(p, s, e, cells.OrEmpty(mi.Fetch(0)))
+                    m.SetGroups(mi.FetchAll())
+                    result.Add(m.Clone())
+                }
+            }
+            var failure Option<values.Fault> = .None
+            var failureBreak = false
+            while true {
+                if !mi.Next() {
+                    failureBreak = true
+                    break
+                }
+                break
+            }
+            if failureBreak {
+                break
+            }
+            match failure {
+                Some(raised): {
+                    if raised.Matches("GLib.RegexError") {
+                        const e = raised.Clone()
+                        break
+                    } else {
+                        return .Err(raised.Clone())
+                    }
+                }
+                None: {}
+            }
+        }
+    }
+    return .Ok(result)
+}
+
+fn FinderExpandReplacement(rep String, m Match, wildcards bool) String {
+    var r = FinderSpecial(rep)
+    if strings.Contains(r, "^&") {
+        r = values.Replaced(r, "^&", m.Text())
+    }
+    if wildcards || strings.Contains(r, "\\") {
+        const sb = cells.NewWriter()
+        var i = 0
+        while i < cells.Length(r) {
+            if cells.ByteAt(r, i) == 92 && i + 1 < cells.Length(r) && cells.IsDigit(values.UintOfI8(values.SmallOfU8(cells.ByteAt(r, i + 1)))) {
+                const g = i32.From(values.SmallOfU8(cells.ByteAt(r, i + 1))) - 48
+                if g < m.Groups().Size() {
+                    sb.Append(m.Groups().At(g))
+                }
+                i += 2
+                continue
+            }
+            if cells.ByteAt(r, i) == 36 && i + 1 < cells.Length(r) && cells.IsDigit(values.UintOfI8(values.SmallOfU8(cells.ByteAt(r, i + 1)))) {
+                const g = i32.From(values.SmallOfU8(cells.ByteAt(r, i + 1))) - 48
+                if g < m.Groups().Size() {
+                    sb.Append(m.Groups().At(g))
+                }
+                i += 2
+                continue
+            }
+            sb.Append(values.ByteText(cells.ByteAt(r, i)))
+            i += 1
+        }
+        r = sb.Text()
+    }
+    return r
+}
+
+fn FinderReplaceAll(ed Editor, o FindOptions, replacement String, fmt CharMutator) Result<i32, values.Fault> {
+    const got = FinderFindAll(ed.Doc(), o) else fault { return .Err(fault) }
+    const matches = got.Clone()
+    if matches.Size() == 0 return .Ok(0)
+    ed.Checkpoint(i18n.TrIn("singularity-write", "Replace All"), false)
+    for i in range(matches.Size() - 1, 0 - 1, -1) {
+        const m = matches.At(i)
+        const rep = FinderExpandReplacement(replacement, m, o.Wildcards() || o.Regex())
+        FinderReplaceOneRaw(ed, m, rep, fmt)
+    }
+    ed.EmitChanged()
+    return .Ok(matches.Size())
+}
+
+fn FinderReplaceOneRaw(ed Editor, m Match, rep String, fmt CharMutator) void {
+    const props = m.Para().PropsAt(m.Start() + 1)
+    ed.Select(NewPos(m.Para(), m.Start()), NewPos(m.Para(), m.End()))
+    var text = strings.Copy(rep)
+    const paraBreak = strings.Contains(text, "^p")
+    if paraBreak {
+        text = values.Replaced(text, "^p", "\n")
+    }
+    ed.DeleteSelection()
+    if text != "" {
+        const cp = props.Copy()
+        if !fmt.IsNull() {
+            fmt.Call(cp)
+        }
+        ed.InsertText(text, cp)
+    }
+}

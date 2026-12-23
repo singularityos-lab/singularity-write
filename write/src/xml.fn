@@ -1,0 +1,420 @@
+package write
+
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.values
+import sinty.xmldoc
+import std.format
+import std.text as strings
+
+struct xData {
+    made bool
+}
+
+struct X implements cells.Handle<X> {
+    cell cells.Cell<xData>
+
+    fn Clone(self) X { X { cell = self.cell.Clone() } }
+
+    fn Same(self, other X) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoX() X { X { cell = cells.NullCell<xData>() } }
+
+fn xFields() xData {
+
+    xData {
+        made = true
+    }
+}
+
+fn freshX() X {
+
+    X { cell = cells.NewCell(xFields()) }
+}
+
+fn NewX() X {
+    const made = freshX()
+    made
+}
+
+fn XParse(text String) Result<xmldoc.Document, values.Fault> {
+    const doc = xmldoc.Parse(text, xmldoc.NoNet() | xmldoc.Huge())
+    if doc.IsNull() || doc.Root().IsNull() {
+        if !doc.IsNull() {
+        }
+        return .Err(values.NewFault("Write.FormatError.INVALID", i18n.TrIn("singularity-write", "The document contains malformed XML.")))
+    }
+    return .Ok(doc)
+}
+
+fn XIs(n xmldoc.Node, name String) bool {
+    return !n.IsNull() && n.Kind() == xmldoc.ElementNode() && n.Name() == name
+}
+
+fn XPrefix(n xmldoc.Node) String {
+    return cells.OrEmpty(n.Ns().Prefix() if !n.IsNull() && !n.Ns().IsNull() && !n.Ns().Prefix().IsNone() else .Some(""))
+}
+
+fn XNs(n xmldoc.Node) String {
+    return cells.OrEmpty(n.Ns().Href() if !n.IsNull() && !n.Ns().IsNull() && !n.Ns().Href().IsNone() else .Some(""))
+}
+
+fn XChild(n xmldoc.Node, name String) xmldoc.Node {
+    if n.IsNull() return xmldoc.NoNode()
+    var c = n.Children()
+    while !c.IsNull() {
+        if c.Kind() == xmldoc.ElementNode() && c.Name() == name return c
+        c = c.Next()
+    }
+    return xmldoc.NoNode()
+}
+
+fn XPath(n xmldoc.Node, p String) xmldoc.Node {
+    var cur = n
+    for part in cells.Split(p, "/", 0).Items() {
+        cur = XChild(cur, part)
+        if cur.IsNull() return xmldoc.NoNode()
+    }
+    return cur
+}
+
+fn XKids(n xmldoc.Node, name Option<String>) cells.List<xmldoc.Node> {
+    const list = cells.NewList<xmldoc.Node>(fn(value xmldoc.Node) xmldoc.Node { value }, fn(left xmldoc.Node, right xmldoc.Node) bool { false })
+    if n.IsNull() return list
+    var c = n.Children()
+    while !c.IsNull() {
+        if c.Kind() != xmldoc.ElementNode() {
+            c = c.Next()
+            continue
+        }
+        if name.IsNone() || cells.IsText(name, c.Name()) {
+            list.Add(c)
+        }
+        c = c.Next()
+    }
+    return list
+}
+
+fn XDescendants(n xmldoc.Node, name String, into cells.List<xmldoc.Node>) void {
+    if n.IsNull() return
+    var c = n.Children()
+    while !c.IsNull() {
+        if c.Kind() != xmldoc.ElementNode() {
+            c = c.Next()
+            continue
+        }
+        if c.Name() == name {
+            into.Add(c)
+        }
+        XDescendants(c, name, into)
+        c = c.Next()
+    }
+}
+
+fn XFindDesc(n xmldoc.Node, name String) xmldoc.Node {
+    if n.IsNull() return xmldoc.NoNode()
+    var c = n.Children()
+    while !c.IsNull() {
+        if c.Kind() != xmldoc.ElementNode() {
+            c = c.Next()
+            continue
+        }
+        if c.Name() == name return c
+        const r = XFindDesc(c, name)
+        if !r.IsNull() return r
+        c = c.Next()
+    }
+    return xmldoc.NoNode()
+}
+
+fn XAttr(n xmldoc.Node, name String) Option<String> {
+    if n.IsNull() return .None
+    var a = n.Properties()
+    while !a.IsNull() {
+        if a.Name() == name {
+            return a.Children().Text() if !a.Children().IsNull() else .Some("")
+        }
+        a = a.Next()
+    }
+    return .None
+}
+
+fn XAttrP(n xmldoc.Node, pfx String, name String) Option<String> {
+    if n.IsNull() return .None
+    var a = n.Properties()
+    while !a.IsNull() {
+        if a.Name() != name {
+            a = a.Next()
+            continue
+        }
+        const ap = cells.OrEmpty(a.Ns().Prefix() if !a.Ns().IsNull() && !a.Ns().Prefix().IsNone() else .Some(""))
+        if ap == pfx {
+            return a.Children().Text() if !a.Children().IsNull() else .Some("")
+        }
+        a = a.Next()
+    }
+    return .None
+}
+
+fn XVal(n xmldoc.Node, name String) String {
+    return cells.Or(XAttr(n, name), "")
+}
+
+fn XIval(n xmldoc.Node, name String, fallback i32) i32 {
+    const v = XAttr(n, name)
+    if v.IsNone() return fallback
+    var r i64 = 0
+    if values.TryLong(cells.Strip(cells.OrEmpty(v)), &r) return values.IntOfI64(r)
+    var d = 0.0
+    if values.TryReal(cells.Strip(cells.OrEmpty(v)), &d) return values.IntOfF64(d)
+    return fallback
+}
+
+fn XDval(n xmldoc.Node, name String, fallback f64) f64 {
+    const v = XAttr(n, name)
+    if v.IsNone() return fallback
+    var r = 0.0
+    if values.TryReal(cells.Strip(cells.OrEmpty(v)), &r) return r
+    return fallback
+}
+
+fn XOn(n xmldoc.Node) bool {
+    if n.IsNull() return false
+    const v = XAttr(n, "val")
+    return v.IsNone() || cells.IsText(v, "1") || cells.IsText(v, "true") || cells.IsText(v, "on")
+}
+
+fn XText(n xmldoc.Node) String {
+    if n.IsNull() return ""
+    const c = n.Content()
+    const found = strings.Copy(c)
+    return strings.Copy(found) if !false else ""
+}
+
+fn XDump(doc xmldoc.Document, n xmldoc.Node) String {
+    const buf = cells.NewWriter()
+    buf.Append(n.Dump(0, 0 != 0))
+    return buf.Text()
+}
+
+fn XLengthPt(s Option<String>, fallback f64) f64 {
+    if s.IsNone() return fallback
+    const v = cells.Strip(cells.OrEmpty(s))
+    if v == "" return fallback
+    var factor = 1.0
+    var num = strings.Copy(v)
+    if strings.EndsWith(v, "pt") {
+        num = cells.Substring(v, 0, cells.Length(v) - 2)
+    } else {
+        if strings.EndsWith(v, "in") {
+            num = cells.Substring(v, 0, cells.Length(v) - 2)
+            factor = 72.0
+        } else {
+            if strings.EndsWith(v, "cm") {
+                num = cells.Substring(v, 0, cells.Length(v) - 2)
+                factor = 28.3464567
+            } else {
+                if strings.EndsWith(v, "mm") {
+                    num = cells.Substring(v, 0, cells.Length(v) - 2)
+                    factor = 2.83464567
+                } else {
+                    if strings.EndsWith(v, "pc") {
+                        num = cells.Substring(v, 0, cells.Length(v) - 2)
+                        factor = 12.0
+                    } else {
+                        if strings.EndsWith(v, "px") {
+                            num = cells.Substring(v, 0, cells.Length(v) - 2)
+                            factor = 0.75
+                        }
+                    }
+                }
+            }
+        }
+    }
+    var d = 0.0
+    if !values.TryReal(num, &d) return fallback
+    return d * factor
+}
+
+fn XEsc(s String) String {
+    const b = cells.NewWriter()
+    var c u32 = 0
+    var i = 0
+    while cells.NextChar(s, &i, &c) {
+        if c == 38 {
+            b.Append("&amp;")
+        }
+        if c == 60 {
+            b.Append("&lt;")
+        }
+        if c == 62 {
+            b.Append("&gt;")
+        }
+        if c == 34 {
+            b.Append("&quot;")
+        }
+        if c != 38 && c != 60 && c != 62 && c != 34 {
+            while true {
+                if c < 0x20 && c != 9 && c != 10 && c != 13 break
+                if c == 0xFFFE || c == 0xFFFF break
+                b.AppendChar(c)
+                break
+            }
+        }
+    }
+    return b.Text()
+}
+
+fn XNum(v f64) String {
+    if v == numeric.Floor(v) && numeric.Abs(v) < 1e15 return values.Fixed(v, 0)
+    var s = FieldsFixed(v, 4)
+    while strings.EndsWith(s, "0") {
+        s = cells.Substring(s, 0, cells.Length(s) - 1)
+    }
+    if strings.EndsWith(s, ".") {
+        s = cells.Substring(s, 0, cells.Length(s) - 1)
+    }
+    return s
+}
+
+struct xmlOutData {
+    sb cells.Writer
+    stack cells.List<String>
+    openTag bool
+}
+
+struct XmlOut implements cells.Handle<XmlOut> {
+    cell cells.Cell<xmlOutData>
+
+    fn Clone(self) XmlOut { XmlOut { cell = self.cell.Clone() } }
+
+    fn Same(self, other XmlOut) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Sb(self) cells.Writer { cells.Read(self.cell, fn(data xmlOutData) cells.Writer { data.sb.Clone() }) }
+
+    fn SetSb(self, value cells.Writer) void { self.cell.Edit(fn(&data xmlOutData) void capture(value) { data.sb = value.Clone() }) }
+
+    fn Stack(self) cells.List<String> { cells.Read(self.cell, fn(data xmlOutData) cells.List<String> { data.stack.Clone() }) }
+
+    fn SetStack(self, value cells.List<String>) void { self.cell.Edit(fn(&data xmlOutData) void capture(value) { data.stack = value.Clone() }) }
+
+    fn OpenTag(self) bool { cells.Read(self.cell, fn(data xmlOutData) bool { data.openTag }) }
+
+    fn SetOpenTag(self, value bool) void { self.cell.Edit(fn(&data xmlOutData) void capture(value) { data.openTag = value }) }
+
+    fn CloseOpen(self) void {
+        if self.OpenTag() {
+            self.Sb().Append(">")
+            self.SetOpenTag(false)
+        }
+    }
+
+    fn Start(self, tag String) XmlOut {
+        self.CloseOpen()
+        self.Sb().Append("<")
+        self.Sb().Append(tag)
+        self.Stack().Add(strings.Copy(tag))
+        self.SetOpenTag(true)
+        return self.Clone()
+    }
+
+    fn A(self, name String, val String) XmlOut {
+        self.Sb().Append(" ")
+        self.Sb().Append(name)
+        self.Sb().Append("=\"")
+        self.Sb().Append(XEsc(val))
+        self.Sb().Append("\"")
+        return self.Clone()
+    }
+
+    fn Ai(self, name String, val i64) XmlOut {
+        return self.A(name, format.I64(val))
+    }
+
+    fn Ad(self, name String, val f64) XmlOut {
+        return self.A(name, XNum(val))
+    }
+
+    fn Text(self, t String) XmlOut {
+        self.CloseOpen()
+        self.Sb().Append(XEsc(t))
+        return self.Clone()
+    }
+
+    fn Raw(self, t String) XmlOut {
+        self.CloseOpen()
+        self.Sb().Append(t)
+        return self.Clone()
+    }
+
+    fn End(self) XmlOut {
+        const tag = self.Stack().RemoveAt(self.Stack().Size() - 1)
+        if self.OpenTag() {
+            self.Sb().Append("/>")
+            self.SetOpenTag(false)
+        } else {
+            self.Sb().Append("</")
+            self.Sb().Append(tag)
+            self.Sb().Append(">")
+        }
+        return self.Clone()
+    }
+
+    fn Empty(self, tag String) XmlOut {
+        discard self.Start(tag)
+        return self.End()
+    }
+
+    fn Val(self, tag String, v String) XmlOut {
+        discard self.Start(tag)
+        discard self.A("w:val", v)
+        return self.End()
+    }
+
+    fn Elem(self, tag String, content String) XmlOut {
+        discard self.Start(tag)
+        discard self.Text(content)
+        return self.End()
+    }
+
+    fn Str(self) String {
+        while self.Stack().Size() > 0 {
+            discard self.End()
+        }
+        return self.Sb().Text()
+    }
+}
+
+fn NoXmlOut() XmlOut { XmlOut { cell = cells.NullCell<xmlOutData>() } }
+
+fn xmlOutFields() xmlOutData {
+
+    xmlOutData {
+        sb = cells.NewWriter()
+        stack = cells.Texts()
+        openTag = false
+    }
+}
+
+fn freshXmlOut() XmlOut {
+
+    XmlOut { cell = cells.NewCell(xmlOutFields()) }
+}
+
+fn NewXmlOut(declaration bool) XmlOut {
+    const made = freshXmlOut()
+    if declaration {
+        made.Sb().Append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
+    }
+    made
+}

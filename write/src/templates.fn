@@ -1,0 +1,444 @@
+package write
+
+import sinty.cells
+import sinty.i18n
+import sinty.platform
+import sinty.values
+import sit.gio
+import sit.glib
+import std.text as strings
+
+extern c fn templatePart(at i32) *const u8 as write_template
+
+
+enum WriteTemplateKind {
+    Builtin
+    User
+    Folder
+}
+
+methods WriteTemplateKind {
+    fn Value(self) i32 {
+        match self {
+            Builtin: 0
+            User: 1
+            Folder: 2
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn WriteTemplateKindOf(value i32) WriteTemplateKind {
+    if value == 1 return WriteTemplateKind.User
+    if value == 2 return WriteTemplateKind.Folder
+    WriteTemplateKind.Builtin
+}
+
+struct writeTemplateData {
+    id String
+    name String
+    description String
+    iconName String
+    kind WriteTemplateKind
+    file platform.File
+}
+
+struct WriteTemplate implements cells.Handle<WriteTemplate> {
+    cell cells.Cell<writeTemplateData>
+
+    fn Clone(self) WriteTemplate { WriteTemplate { cell = self.cell.Clone() } }
+
+    fn Same(self, other WriteTemplate) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn IdValue(self) String { cells.Read(self.cell, fn(data writeTemplateData) String { strings.Copy(data.id) }) }
+
+    fn SetIdValue(self, value String) void { self.cell.Edit(fn(&data writeTemplateData) void capture(value) { data.id = strings.Copy(value) }) }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data writeTemplateData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data writeTemplateData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Description(self) String { cells.Read(self.cell, fn(data writeTemplateData) String { strings.Copy(data.description) }) }
+
+    fn SetDescription(self, value String) void { self.cell.Edit(fn(&data writeTemplateData) void capture(value) { data.description = strings.Copy(value) }) }
+
+    fn IconName(self) String { cells.Read(self.cell, fn(data writeTemplateData) String { strings.Copy(data.iconName) }) }
+
+    fn SetIconName(self, value String) void { self.cell.Edit(fn(&data writeTemplateData) void capture(value) { data.iconName = strings.Copy(value) }) }
+
+    fn Kind(self) WriteTemplateKind { cells.Read(self.cell, fn(data writeTemplateData) WriteTemplateKind { data.kind }) }
+
+    fn SetKind(self, value WriteTemplateKind) void { self.cell.Edit(fn(&data writeTemplateData) void capture(value) { data.kind = value }) }
+
+    fn File(self) platform.File { cells.Read(self.cell, fn(data writeTemplateData) platform.File { data.file.Clone() }) }
+
+    fn SetFile(self, value platform.File) void { self.cell.Edit(fn(&data writeTemplateData) void capture(value) { data.file = value.Clone() }) }
+
+    fn Removable(self) bool {
+        return self.Kind() != WriteTemplateKind.Builtin
+    }
+
+    fn LoadBody(self) String {
+        if self.Kind() == WriteTemplateKind.Builtin {
+            return builtinTemplate(self.TemplateId())
+        }
+        if self.File().IsNull() return ""
+        var failure Option<values.Fault> = .None
+        while true {
+            var data = values.NoOctets()
+            const got = self.File().LoadContents() else fault {
+                failure = .Some(fault)
+                break
+            }
+            data = got
+            const text = data.Text()
+            return strings.Copy(text) if values.IsUtf8(text) else ""
+        }
+        match failure {
+            Some(e): {
+                return ""
+            }
+            None: {}
+        }
+        panic("not reached")
+    }
+}
+
+fn NoWriteTemplate() WriteTemplate { WriteTemplate { cell = cells.NullCell<writeTemplateData>() } }
+
+fn writeTemplateFields() writeTemplateData {
+
+    writeTemplateData {
+        id = ""
+        name = ""
+        description = ""
+        iconName = ""
+        kind = WriteTemplateKind.Builtin
+        file = platform.NoFile()
+    }
+}
+
+fn freshWriteTemplate() WriteTemplate {
+
+    WriteTemplate { cell = cells.NewCell(writeTemplateFields()) }
+}
+
+fn NewWriteTemplate(id String, name String, description String, iconName String, kind WriteTemplateKind, file platform.File) WriteTemplate {
+    const made = freshWriteTemplate()
+    made.SetIdValue(strings.Copy(id))
+    made.SetKind(kind)
+    made.SetName(strings.Copy(name))
+    made.SetDescription(strings.Copy(description))
+    made.SetIconName(strings.Copy(iconName))
+    made.SetFile(file.Clone())
+    made
+}
+
+struct writeTemplatesData {
+    changedEvent cells.Signal<bool>
+}
+
+struct WriteTemplates implements cells.Handle<WriteTemplates> {
+    cell cells.Cell<writeTemplatesData>
+
+    fn Clone(self) WriteTemplates { WriteTemplates { cell = self.cell.Clone() } }
+
+    fn Same(self, other WriteTemplates) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn OnChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data writeTemplatesData) cells.Signal<bool> { data.changedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitChanged(self) void { cells.Read(self.cell, fn(data writeTemplatesData) cells.Signal<bool> { data.changedEvent.Clone() }).Emit(true) }
+
+    fn ForgetChanged(self, id u64) void { cells.Read(self.cell, fn(data writeTemplatesData) cells.Signal<bool> { data.changedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data writeTemplatesData) cells.Signal<bool> { data.changedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn UserTemplates(self) cells.List<WriteTemplate> {
+        return WriteTemplatesDiscover(.Some(WriteTemplatesUserDir()), WriteTemplatesFolderDir())
+    }
+
+    fn All(self) cells.List<WriteTemplate> {
+        const l = WriteTemplatesBuiltin()
+        l.AddAll(self.UserTemplates())
+        return l
+    }
+
+    fn Find(self, id String) WriteTemplate {
+        for t in self.All().Items() {
+            if t.IdValue() == id return t.Clone()
+        }
+        return NoWriteTemplate()
+    }
+
+    fn Instantiate(self, t WriteTemplate, at platform.DateTime) String {
+        const title = i18n.TrIn("singularity-write", "Untitled") if t.IdValue() == WriteTemplatesBlank() else t.Name()
+        const found = at.Clone()
+        return WriteTemplatesExpand(t.LoadBody(), title, WriteTemplatesCurrentUser(), found.Clone() if !found.IsNull() else platform.DateTimeNowLocal())
+    }
+
+    fn PreviewText(self, t WriteTemplate) String {
+        const now = platform.DateTimeNowLocal()
+        return self.Instantiate(t, platform.DateTimeLocal(now.GetYear(), now.GetMonth(), now.GetDayOfMonth(), 9, 0, 0.0))
+    }
+
+    fn FileForName(self, name String) platform.File {
+        return platform.FileForPath(values.JoinPath([WriteTemplatesUserDir(), WriteTemplatesSafeName(name) + ".md"]))
+    }
+
+    fn Save(self, name String, body String) Result<platform.File, values.Fault> {
+        const n = WriteTemplatesSafeName(name)
+        if n == "" {
+            return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", i18n.TrIn("singularity-write", "The template needs a name")))
+        }
+        discard values.MakeDirectories(WriteTemplatesUserDir())
+        const f = self.FileForName(n)
+        const done = values.WriteFile(cells.OrEmpty(f.GetPath()), values.OctetsOfText(body)) else fault { return .Err(fault) }
+        discard done
+        self.EmitChanged()
+        return .Ok(f)
+    }
+
+    fn Rename(self, t WriteTemplate, newName String) Result<bool, values.Fault> {
+        if t.File().IsNull() || t.Kind() == WriteTemplateKind.Builtin return .Ok(true)
+        const n = WriteTemplatesSafeName(newName)
+        if n == "" {
+            return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", i18n.TrIn("singularity-write", "The template needs a name")))
+        }
+        const ext = ".markdown" if strings.EndsWith(values.Down(cells.OrEmpty(t.File().GetBasename())), ".markdown") else ".md"
+        const target = t.File().GetParent().GetChild(n + ext)
+        if target.Equal(t.File()) return .Ok(true)
+        if target.QueryExists() {
+            return .Err(values.NewFault("GLib.IOError.EXISTS", i18n.TrIn("singularity-write", "A template with this name already exists")))
+        }
+        const got = platform.MoveFile(t.File(), target, 0) else fault { return .Err(fault) }
+        self.EmitChanged()
+        .Ok(true)
+    }
+
+    fn Remove(self, t WriteTemplate) Result<bool, values.Fault> {
+        if t.File().IsNull() || t.Kind() == WriteTemplateKind.Builtin return .Ok(true)
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = platform.TrashFile(t.File()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            break
+        }
+        match failure {
+            Some(raised): {
+                if raised.Matches("GLib.IOError.NOT_SUPPORTED") {
+                    const e = raised.Clone()
+                    const got = t.File().Delete() else fault { return .Err(fault) }
+                } else {
+                    return .Err(raised.Clone())
+                }
+            }
+            None: {}
+        }
+        self.EmitChanged()
+        .Ok(true)
+    }
+}
+
+fn NoWriteTemplates() WriteTemplates { WriteTemplates { cell = cells.NullCell<writeTemplatesData>() } }
+
+fn writeTemplatesFields() writeTemplatesData {
+
+    writeTemplatesData {
+        changedEvent = cells.NewSignal<bool>()
+    }
+}
+
+fn freshWriteTemplates() WriteTemplates {
+
+    WriteTemplates { cell = cells.NewCell(writeTemplatesFields()) }
+}
+
+fn NewWriteTemplates() WriteTemplates {
+    const made = freshWriteTemplates()
+    made
+}
+
+fn WriteTemplatesResourcePrefix() String { "/dev/sinty/write/templates/" }
+
+fn WriteTemplatesBlank() String { "blank" }
+
+@threadlocal
+var writeTemplatesInstanceKept WriteTemplates = NoWriteTemplates()
+
+fn WriteTemplatesInstance() WriteTemplates { writeTemplatesInstanceKept.With(fn(value WriteTemplates) WriteTemplates { value.Clone() }) }
+
+fn SetWriteTemplatesInstance(fresh WriteTemplates) void {
+    writeTemplatesInstanceKept.Edit(fn(&value WriteTemplates) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn WriteTemplatesGetDefault() WriteTemplates {
+    if WriteTemplatesInstance().IsNull() {
+        SetWriteTemplatesInstance(NewWriteTemplates())
+    }
+    return WriteTemplatesInstance()
+}
+
+fn WriteTemplatesBuiltin() cells.List<WriteTemplate> {
+    const l = cells.Handles<WriteTemplate>()
+    l.Add(NewWriteTemplate(WriteTemplatesBlank(), i18n.TrIn("singularity-write", "Blank"), i18n.TrIn("singularity-write", "An empty document"), "text-x-generic", WriteTemplateKind.Builtin, platform.NoFile()))
+    l.Add(NewWriteTemplate("meeting-notes", i18n.TrIn("singularity-write", "Meeting Notes"), i18n.TrIn("singularity-write", "Agenda, attendees and action items"), "x-office-document", WriteTemplateKind.Builtin, platform.NoFile()))
+    l.Add(NewWriteTemplate("project-brief", i18n.TrIn("singularity-write", "Project Brief"), i18n.TrIn("singularity-write", "Goals, scope, milestones and risks"), "x-office-document", WriteTemplateKind.Builtin, platform.NoFile()))
+    l.Add(NewWriteTemplate("readme", i18n.TrIn("singularity-write", "README"), i18n.TrIn("singularity-write", "Introduce a project, install and use it"), "text-x-generic", WriteTemplateKind.Builtin, platform.NoFile()))
+    l.Add(NewWriteTemplate("blog-post", i18n.TrIn("singularity-write", "Blog Post"), i18n.TrIn("singularity-write", "A post with front matter for your blog"), "text-x-generic", WriteTemplateKind.Builtin, platform.NoFile()))
+    l.Add(NewWriteTemplate("letter", i18n.TrIn("singularity-write", "Letter"), i18n.TrIn("singularity-write", "A formal letter with a subject"), "x-office-document", WriteTemplateKind.Builtin, platform.NoFile()))
+    l.Add(NewWriteTemplate("report", i18n.TrIn("singularity-write", "Report"), i18n.TrIn("singularity-write", "Contents, findings in a table and footnotes"), "x-office-document", WriteTemplateKind.Builtin, platform.NoFile()))
+    l.Add(NewWriteTemplate("resume", i18n.TrIn("singularity-write", "Resume"), i18n.TrIn("singularity-write", "Profile, experience, education and skills"), "x-office-document", WriteTemplateKind.Builtin, platform.NoFile()))
+    l.Add(NewWriteTemplate("journal-entry", i18n.TrIn("singularity-write", "Journal Entry"), i18n.TrIn("singularity-write", "Today's date, good things and reflections"), "text-x-generic", WriteTemplateKind.Builtin, platform.NoFile()))
+    l.Add(NewWriteTemplate("weekly-planner", i18n.TrIn("singularity-write", "Weekly Planner"), i18n.TrIn("singularity-write", "Priorities and a task list for every day"), "x-office-document", WriteTemplateKind.Builtin, platform.NoFile()))
+    l.Add(NewWriteTemplate("recipe", i18n.TrIn("singularity-write", "Recipe"), i18n.TrIn("singularity-write", "Servings, ingredients and method"), "text-x-generic", WriteTemplateKind.Builtin, platform.NoFile()))
+    l.Add(NewWriteTemplate("lecture-notes", i18n.TrIn("singularity-write", "Lecture Notes"), i18n.TrIn("singularity-write", "Key questions, notes and a summary"), "x-office-document", WriteTemplateKind.Builtin, platform.NoFile()))
+    return l
+}
+
+fn WriteTemplatesUserDir() String {
+    return values.JoinPath([values.UserDataDirectory(), "singularity-write", "templates"])
+}
+
+fn WriteTemplatesFolderDir() Option<String> {
+    const dir = gio.GetUserSpecialDir(gio.UserDirectory.Templates)
+    if dir.IsNone() return .None
+    const home = values.HomeDirectory()
+    if cells.IsText(dir, home) || strings.EndsWith(cells.OrEmpty(dir), "/") && cells.Substring(cells.OrEmpty(dir), 0, cells.Length(cells.OrEmpty(dir)) - 1) == home return .None
+    return dir
+}
+
+fn WriteTemplatesIsMarkdownName(name String) bool {
+    const n = values.Down(name)
+    return strings.EndsWith(n, ".md") || strings.EndsWith(n, ".markdown")
+}
+
+fn WriteTemplatesDisplayName(basename String) String {
+    var n = strings.Copy(basename)
+    if strings.EndsWith(values.Down(n), ".markdown") {
+        n = cells.Substring(n, 0, cells.Length(n) - 9)
+    } else {
+        if strings.EndsWith(values.Down(n), ".md") {
+            n = cells.Substring(n, 0, cells.Length(n) - 3)
+        }
+    }
+    return n
+}
+
+fn WriteTemplatesDiscover(userPath Option<String>, folderPath Option<String>) cells.List<WriteTemplate> {
+    const l = cells.Handles<WriteTemplate>()
+    if !userPath.IsNone() {
+        WriteTemplatesScan(l, cells.OrEmpty(userPath), WriteTemplateKind.User)
+    }
+    if !folderPath.IsNone() && !cells.SameOption(folderPath, userPath) {
+        WriteTemplatesScan(l, cells.OrEmpty(folderPath), WriteTemplateKind.Folder)
+    }
+    l.Sort(fn(a WriteTemplate, b WriteTemplate) i32 {
+        if a.Kind() != b.Kind() return a.Kind().Value() - b.Kind().Value()
+        return values.Collate(platform.CaseFold(a.Name()), platform.CaseFold(b.Name()))
+    })
+    return l
+}
+
+fn WriteTemplatesScan(l cells.List<WriteTemplate>, path String, kind WriteTemplateKind) void {
+    const dir = platform.FileForPath(path)
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = platform.EnumerateChildren(dir, true) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const en = got.Clone()
+        var info = platform.NoFileInfo()
+        while true {
+            info = en.NextFile()
+            if !(!info.IsNull()) break
+            if info.GetFileType() != platform.FileKind.Regular || info.GetIsHidden() continue
+            const name = info.GetName()
+            if !WriteTemplatesIsMarkdownName(name) continue
+            const f = dir.GetChild(name)
+            const desc = i18n.TrIn("singularity-write", "Your saved template") if kind == WriteTemplateKind.User else i18n.TrIn("singularity-write", "From your Templates folder")
+            l.Add(NewWriteTemplate(("user:" if kind == WriteTemplateKind.User else "folder:") + cells.OrEmpty(f.GetPath()), WriteTemplatesDisplayName(name), desc, "text-x-generic-template", kind, f))
+        }
+        break
+    }
+}
+
+fn WriteTemplatesExpand(text String, title String, user String, now platform.DateTime) String {
+    if !cells.Contains(text, "{{") return strings.Copy(text)
+    const sb = cells.NewWriter()
+    var i = 0
+    while i < cells.Length(text) {
+        const open = cells.IndexOf(text, "{{", i)
+        if open < 0 {
+            sb.Append(cells.Substring(text, i, -1))
+            break
+        }
+        const close = cells.IndexOf(text, "}}", open + 2)
+        if close < 0 {
+            sb.Append(cells.Substring(text, i, -1))
+            break
+        }
+        sb.Append(cells.Substring(text, i, open - i))
+        const key = values.Down(cells.Strip(cells.Substring(text, open + 2, close - open - 2)))
+        const valueValue = WriteTemplatesPlaceholder(key, title, user, now)
+        sb.Append(cells.Or(valueValue, cells.Substring(text, open, close + 2 - open)))
+        i = close + 2
+    }
+    return sb.Text()
+}
+
+fn WriteTemplatesPlaceholder(key String, title String, user String, now platform.DateTime) Option<String> {
+    if key == "date" return .Some(now.Format("%-d %B %Y"))
+    if key == "time" return .Some(now.Format("%H:%M"))
+    if key == "weekday" return .Some(now.Format("%A"))
+    if key == "isodate" return .Some(now.Format("%Y-%m-%d"))
+    if key == "year" return .Some(now.Format("%Y"))
+    if key == "user" return .Some(strings.Copy(user))
+    if key == "title" return .Some(strings.Copy(title))
+    return .None
+}
+
+fn WriteTemplatesCurrentUser() String {
+    const real = values.RealName()
+    if !false && real != "" && real != "Unknown" return real
+    return values.UserName()
+}
+
+fn WriteTemplatesSafeName(name String) String {
+    var n = values.Replaced(values.Replaced(cells.Strip(name), "/", "-"), "\\", "-")
+    while strings.StartsWith(n, ".") {
+        n = cells.Substring(n, 1, -1)
+    }
+    return cells.Strip(n)
+}
+
+fn templateText(at i32) String {
+    // SAFETY: the parts are static NUL-terminated strings.
+    unsafe {
+        return glib.TextFromPointer(templatePart(at))
+    }
+}
+
+/// Returns the text of a template the program carries, or an empty text.
+fn builtinTemplate(id String) String {
+    var at = 0
+    while true {
+        const name = templateText(at)
+        if name == "" return ""
+        if name == id return templateText(at + 1)
+        at += 2
+    }
+    return ""
+}

@@ -1,0 +1,3534 @@
+package write
+
+import sinty.cells
+import sinty.drawing
+import sinty.numeric
+import sinty.typeset
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+enum Region {
+    Body
+    Header
+    Footer
+    Notes
+    Frame
+}
+
+methods Region {
+    fn Value(self) i32 {
+        match self {
+            Body: 0
+            Header: 1
+            Footer: 2
+            Notes: 3
+            Frame: 4
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn RegionOf(value i32) Region {
+    if value == 1 return Region.Header
+    if value == 2 return Region.Footer
+    if value == 3 return Region.Notes
+    if value == 4 return Region.Frame
+    Region.Body
+}
+
+enum DecoKind {
+    Fill
+    Stroke
+    Line
+    Leader
+    Separator
+}
+
+methods DecoKind {
+    fn Value(self) i32 {
+        match self {
+            Fill: 0
+            Stroke: 1
+            Line: 2
+            Leader: 3
+            Separator: 4
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn DecoKindOf(value i32) DecoKind {
+    if value == 1 return DecoKind.Stroke
+    if value == 2 return DecoKind.Line
+    if value == 3 return DecoKind.Leader
+    if value == 4 return DecoKind.Separator
+    DecoKind.Fill
+}
+
+struct lineInfoData {
+    layout typeset.Paragraph
+    lineNo i32
+    byteBase i32
+    x f64
+    top f64
+    height f64
+    baseline f64
+    startByte i32
+    endByte i32
+    pageBreak bool
+    columnBreak bool
+}
+
+struct LineInfo implements cells.Handle<LineInfo> {
+    cell cells.Cell<lineInfoData>
+
+    fn Clone(self) LineInfo { LineInfo { cell = self.cell.Clone() } }
+
+    fn Same(self, other LineInfo) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Layout(self) typeset.Paragraph { cells.Read(self.cell, fn(data lineInfoData) typeset.Paragraph { data.layout.Clone() }) }
+
+    fn SetLayout(self, value typeset.Paragraph) void { self.cell.Edit(fn(&data lineInfoData) void capture(value) { data.layout = value.Clone() }) }
+
+    fn LineNo(self) i32 { cells.Read(self.cell, fn(data lineInfoData) i32 { data.lineNo }) }
+
+    fn SetLineNo(self, value i32) void { self.cell.Edit(fn(&data lineInfoData) void capture(value) { data.lineNo = value }) }
+
+    fn ByteBase(self) i32 { cells.Read(self.cell, fn(data lineInfoData) i32 { data.byteBase }) }
+
+    fn SetByteBase(self, value i32) void { self.cell.Edit(fn(&data lineInfoData) void capture(value) { data.byteBase = value }) }
+
+    fn X(self) f64 { cells.Read(self.cell, fn(data lineInfoData) f64 { data.x }) }
+
+    fn SetX(self, value f64) void { self.cell.Edit(fn(&data lineInfoData) void capture(value) { data.x = value }) }
+
+    fn Top(self) f64 { cells.Read(self.cell, fn(data lineInfoData) f64 { data.top }) }
+
+    fn SetTop(self, value f64) void { self.cell.Edit(fn(&data lineInfoData) void capture(value) { data.top = value }) }
+
+    fn Height(self) f64 { cells.Read(self.cell, fn(data lineInfoData) f64 { data.height }) }
+
+    fn SetHeight(self, value f64) void { self.cell.Edit(fn(&data lineInfoData) void capture(value) { data.height = value }) }
+
+    fn Baseline(self) f64 { cells.Read(self.cell, fn(data lineInfoData) f64 { data.baseline }) }
+
+    fn SetBaseline(self, value f64) void { self.cell.Edit(fn(&data lineInfoData) void capture(value) { data.baseline = value }) }
+
+    fn StartByte(self) i32 { cells.Read(self.cell, fn(data lineInfoData) i32 { data.startByte }) }
+
+    fn SetStartByte(self, value i32) void { self.cell.Edit(fn(&data lineInfoData) void capture(value) { data.startByte = value }) }
+
+    fn EndByte(self) i32 { cells.Read(self.cell, fn(data lineInfoData) i32 { data.endByte }) }
+
+    fn SetEndByte(self, value i32) void { self.cell.Edit(fn(&data lineInfoData) void capture(value) { data.endByte = value }) }
+
+    fn PageBreak(self) bool { cells.Read(self.cell, fn(data lineInfoData) bool { data.pageBreak }) }
+
+    fn SetPageBreak(self, value bool) void { self.cell.Edit(fn(&data lineInfoData) void capture(value) { data.pageBreak = value }) }
+
+    fn ColumnBreak(self) bool { cells.Read(self.cell, fn(data lineInfoData) bool { data.columnBreak }) }
+
+    fn SetColumnBreak(self, value bool) void { self.cell.Edit(fn(&data lineInfoData) void capture(value) { data.columnBreak = value }) }
+}
+
+fn NoLineInfo() LineInfo { LineInfo { cell = cells.NullCell<lineInfoData>() } }
+
+fn lineInfoFields() lineInfoData {
+
+    lineInfoData {
+        layout = typeset.NoParagraph()
+        lineNo = 0
+        byteBase = 0
+        x = 0.0
+        top = 0.0
+        height = 0.0
+        baseline = 0.0
+        startByte = 0
+        endByte = 0
+        pageBreak = false
+        columnBreak = false
+    }
+}
+
+fn freshLineInfo() LineInfo {
+
+    LineInfo { cell = cells.NewCell(lineInfoFields()) }
+}
+
+fn NewLineInfo() LineInfo {
+    const made = freshLineInfo()
+    made
+}
+
+struct paraLayoutData {
+    para Paragraph
+    text ParaText
+    pp ParaProps
+    lines cells.List<LineInfo>
+    width f64
+    spaceBefore f64
+    spaceAfter f64
+    origin f64
+    indLeft f64
+    indRight f64
+    label Option<String>
+    labelLayout typeset.Paragraph
+    labelX f64
+    live bool
+    dropcapW f64
+    dropcapH f64
+    dropcap typeset.Paragraph
+}
+
+struct ParaLayout implements cells.Handle<ParaLayout> {
+    cell cells.Cell<paraLayoutData>
+
+    fn Clone(self) ParaLayout { ParaLayout { cell = self.cell.Clone() } }
+
+    fn Same(self, other ParaLayout) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Para(self) Paragraph { cells.Read(self.cell, fn(data paraLayoutData) Paragraph { data.para.Clone() }) }
+
+    fn SetPara(self, value Paragraph) void { self.cell.Edit(fn(&data paraLayoutData) void capture(value) { data.para = value.Clone() }) }
+
+    fn Text(self) ParaText { cells.Read(self.cell, fn(data paraLayoutData) ParaText { data.text.Clone() }) }
+
+    fn SetText(self, value ParaText) void { self.cell.Edit(fn(&data paraLayoutData) void capture(value) { data.text = value.Clone() }) }
+
+    fn Pp(self) ParaProps { cells.Read(self.cell, fn(data paraLayoutData) ParaProps { data.pp.Clone() }) }
+
+    fn SetPp(self, value ParaProps) void { self.cell.Edit(fn(&data paraLayoutData) void capture(value) { data.pp = value.Clone() }) }
+
+    fn Lines(self) cells.List<LineInfo> { cells.Read(self.cell, fn(data paraLayoutData) cells.List<LineInfo> { data.lines.Clone() }) }
+
+    fn SetLines(self, value cells.List<LineInfo>) void { self.cell.Edit(fn(&data paraLayoutData) void capture(value) { data.lines = value.Clone() }) }
+
+    fn Width(self) f64 { cells.Read(self.cell, fn(data paraLayoutData) f64 { data.width }) }
+
+    fn SetWidth(self, value f64) void { self.cell.Edit(fn(&data paraLayoutData) void capture(value) { data.width = value }) }
+
+    fn SpaceBefore(self) f64 { cells.Read(self.cell, fn(data paraLayoutData) f64 { data.spaceBefore }) }
+
+    fn SetSpaceBefore(self, value f64) void { self.cell.Edit(fn(&data paraLayoutData) void capture(value) { data.spaceBefore = value }) }
+
+    fn SpaceAfter(self) f64 { cells.Read(self.cell, fn(data paraLayoutData) f64 { data.spaceAfter }) }
+
+    fn SetSpaceAfter(self, value f64) void { self.cell.Edit(fn(&data paraLayoutData) void capture(value) { data.spaceAfter = value }) }
+
+    fn Origin(self) f64 { cells.Read(self.cell, fn(data paraLayoutData) f64 { data.origin }) }
+
+    fn SetOrigin(self, value f64) void { self.cell.Edit(fn(&data paraLayoutData) void capture(value) { data.origin = value }) }
+
+    fn IndLeft(self) f64 { cells.Read(self.cell, fn(data paraLayoutData) f64 { data.indLeft }) }
+
+    fn SetIndLeft(self, value f64) void { self.cell.Edit(fn(&data paraLayoutData) void capture(value) { data.indLeft = value }) }
+
+    fn IndRight(self) f64 { cells.Read(self.cell, fn(data paraLayoutData) f64 { data.indRight }) }
+
+    fn SetIndRight(self, value f64) void { self.cell.Edit(fn(&data paraLayoutData) void capture(value) { data.indRight = value }) }
+
+    fn Label(self) Option<String> { cells.Read(self.cell, fn(data paraLayoutData) Option<String> { cells.CopyOption(data.label) }) }
+
+    fn SetLabel(self, value Option<String>) void { self.cell.Edit(fn(&data paraLayoutData) void capture(value) { data.label = cells.CopyOption(value) }) }
+
+    fn LabelLayout(self) typeset.Paragraph { cells.Read(self.cell, fn(data paraLayoutData) typeset.Paragraph { data.labelLayout.Clone() }) }
+
+    fn SetLabelLayout(self, value typeset.Paragraph) void { self.cell.Edit(fn(&data paraLayoutData) void capture(value) { data.labelLayout = value.Clone() }) }
+
+    fn LabelX(self) f64 { cells.Read(self.cell, fn(data paraLayoutData) f64 { data.labelX }) }
+
+    fn SetLabelX(self, value f64) void { self.cell.Edit(fn(&data paraLayoutData) void capture(value) { data.labelX = value }) }
+
+    fn Live(self) bool { cells.Read(self.cell, fn(data paraLayoutData) bool { data.live }) }
+
+    fn SetLive(self, value bool) void { self.cell.Edit(fn(&data paraLayoutData) void capture(value) { data.live = value }) }
+
+    fn DropcapW(self) f64 { cells.Read(self.cell, fn(data paraLayoutData) f64 { data.dropcapW }) }
+
+    fn SetDropcapW(self, value f64) void { self.cell.Edit(fn(&data paraLayoutData) void capture(value) { data.dropcapW = value }) }
+
+    fn DropcapH(self) f64 { cells.Read(self.cell, fn(data paraLayoutData) f64 { data.dropcapH }) }
+
+    fn SetDropcapH(self, value f64) void { self.cell.Edit(fn(&data paraLayoutData) void capture(value) { data.dropcapH = value }) }
+
+    fn Dropcap(self) typeset.Paragraph { cells.Read(self.cell, fn(data paraLayoutData) typeset.Paragraph { data.dropcap.Clone() }) }
+
+    fn SetDropcap(self, value typeset.Paragraph) void { self.cell.Edit(fn(&data paraLayoutData) void capture(value) { data.dropcap = value.Clone() }) }
+
+    fn ContentHeight(self) f64 {
+        var h = 0.0
+        for l in self.Lines().Items() {
+            h = numeric.Max(h, l.Top() + l.Height())
+        }
+        return h
+    }
+}
+
+fn NoParaLayout() ParaLayout { ParaLayout { cell = cells.NullCell<paraLayoutData>() } }
+
+fn paraLayoutFields() paraLayoutData {
+
+    paraLayoutData {
+        para = NoParagraph()
+        text = NoParaText()
+        pp = NoParaProps()
+        lines = cells.Handles<LineInfo>()
+        width = 0.0
+        spaceBefore = 0.0
+        spaceAfter = 0.0
+        origin = 0.0
+        indLeft = 0.0
+        indRight = 0.0
+        label = .None
+        labelLayout = typeset.NoParagraph()
+        labelX = 0.0
+        live = false
+        dropcapW = 0.0
+        dropcapH = 0.0
+        dropcap = typeset.NoParagraph()
+    }
+}
+
+fn freshParaLayout() ParaLayout {
+
+    ParaLayout { cell = cells.NewCell(paraLayoutFields()) }
+}
+
+fn NewParaLayout() ParaLayout {
+    const made = freshParaLayout()
+    made
+}
+
+struct lineBoxData {
+    pl ParaLayout
+    info LineInfo
+    x f64
+    top f64
+    baseline f64
+    height f64
+    region Region
+    page i32
+    clipX0 f64
+    clipX1 f64
+    first bool
+    last bool
+}
+
+struct LineBox implements cells.Handle<LineBox> {
+    cell cells.Cell<lineBoxData>
+
+    fn Clone(self) LineBox { LineBox { cell = self.cell.Clone() } }
+
+    fn Same(self, other LineBox) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Pl(self) ParaLayout { cells.Read(self.cell, fn(data lineBoxData) ParaLayout { data.pl.Clone() }) }
+
+    fn SetPl(self, value ParaLayout) void { self.cell.Edit(fn(&data lineBoxData) void capture(value) { data.pl = value.Clone() }) }
+
+    fn Info(self) LineInfo { cells.Read(self.cell, fn(data lineBoxData) LineInfo { data.info.Clone() }) }
+
+    fn SetInfo(self, value LineInfo) void { self.cell.Edit(fn(&data lineBoxData) void capture(value) { data.info = value.Clone() }) }
+
+    fn X(self) f64 { cells.Read(self.cell, fn(data lineBoxData) f64 { data.x }) }
+
+    fn SetX(self, value f64) void { self.cell.Edit(fn(&data lineBoxData) void capture(value) { data.x = value }) }
+
+    fn Top(self) f64 { cells.Read(self.cell, fn(data lineBoxData) f64 { data.top }) }
+
+    fn SetTop(self, value f64) void { self.cell.Edit(fn(&data lineBoxData) void capture(value) { data.top = value }) }
+
+    fn Baseline(self) f64 { cells.Read(self.cell, fn(data lineBoxData) f64 { data.baseline }) }
+
+    fn SetBaseline(self, value f64) void { self.cell.Edit(fn(&data lineBoxData) void capture(value) { data.baseline = value }) }
+
+    fn Height(self) f64 { cells.Read(self.cell, fn(data lineBoxData) f64 { data.height }) }
+
+    fn SetHeight(self, value f64) void { self.cell.Edit(fn(&data lineBoxData) void capture(value) { data.height = value }) }
+
+    fn Region(self) Region { cells.Read(self.cell, fn(data lineBoxData) Region { data.region }) }
+
+    fn SetRegion(self, value Region) void { self.cell.Edit(fn(&data lineBoxData) void capture(value) { data.region = value }) }
+
+    fn Page(self) i32 { cells.Read(self.cell, fn(data lineBoxData) i32 { data.page }) }
+
+    fn SetPage(self, value i32) void { self.cell.Edit(fn(&data lineBoxData) void capture(value) { data.page = value }) }
+
+    fn ClipX0(self) f64 { cells.Read(self.cell, fn(data lineBoxData) f64 { data.clipX0 }) }
+
+    fn SetClipX0(self, value f64) void { self.cell.Edit(fn(&data lineBoxData) void capture(value) { data.clipX0 = value }) }
+
+    fn ClipX1(self) f64 { cells.Read(self.cell, fn(data lineBoxData) f64 { data.clipX1 }) }
+
+    fn SetClipX1(self, value f64) void { self.cell.Edit(fn(&data lineBoxData) void capture(value) { data.clipX1 = value }) }
+
+    fn First(self) bool { cells.Read(self.cell, fn(data lineBoxData) bool { data.first }) }
+
+    fn SetFirst(self, value bool) void { self.cell.Edit(fn(&data lineBoxData) void capture(value) { data.first = value }) }
+
+    fn Last(self) bool { cells.Read(self.cell, fn(data lineBoxData) bool { data.last }) }
+
+    fn SetLast(self, value bool) void { self.cell.Edit(fn(&data lineBoxData) void capture(value) { data.last = value }) }
+
+    fn Para(self) Paragraph {
+        return self.Pl().Para()
+    }
+
+    fn Line(self) typeset.ParagraphLine {
+        return self.Info().Layout().Line(self.Info().LineNo())
+    }
+
+    fn CaretX(self, paraByte i32) f64 {
+        const l = self.Line()
+        if l.IsNull() return self.X() + self.Info().X()
+        const idx = numeric.ClampInt(paraByte - self.Info().ByteBase(), l.StartIndex(), l.StartIndex() + l.Length())
+        var xp = 0
+        xp = l.IndexToX(idx, false)
+        return self.X() + self.Info().X() + f64.From(xp) / f64.From(1024)
+    }
+
+    fn Hit(self, px f64) i32 {
+        const l = self.Line()
+        if l.IsNull() return self.Info().StartByte()
+        var idx = 0
+        var trailing = 0
+        const under = l.XToIndex(values.IntOfF64((px - self.X() - self.Info().X()) * f64.From(1024)))
+        idx = under.Index
+        trailing = under.Trailing
+        var b = idx + self.Info().ByteBase()
+        if trailing > 0 {
+            const t = self.Pl().Text().Text()
+            if b < cells.Length(t) {
+                var c u32 = 0
+                var i = b
+                discard cells.NextChar(t, &i, &c)
+                b = i
+            }
+        }
+        return numeric.ClampInt(b, self.Info().StartByte(), self.Info().EndByte())
+    }
+
+    fn ContainsByte(self, b i32) bool {
+        return b >= self.Info().StartByte() && (b < self.Info().EndByte() || self.Last() && b == self.Info().EndByte() || b == self.Info().EndByte() && self.Info().EndByte() == self.Info().StartByte())
+    }
+}
+
+fn NoLineBox() LineBox { LineBox { cell = cells.NullCell<lineBoxData>() } }
+
+fn lineBoxFields() lineBoxData {
+
+    lineBoxData {
+        pl = NoParaLayout()
+        info = NoLineInfo()
+        x = 0.0
+        top = 0.0
+        baseline = 0.0
+        height = 0.0
+        region = Region.Body
+        page = 0
+        clipX0 = 0.0
+        clipX1 = 0.0
+        first = false
+        last = false
+    }
+}
+
+fn freshLineBox() LineBox {
+
+    LineBox { cell = cells.NewCell(lineBoxFields()) }
+}
+
+fn NewLineBox() LineBox {
+    const made = freshLineBox()
+    made
+}
+
+struct decoData {
+    kind DecoKind
+    x f64
+    y f64
+    w f64
+    h f64
+    color String
+    width f64
+    style String
+    behind bool
+    text String
+    data ParaLayout
+}
+
+struct Deco implements cells.Handle<Deco> {
+    cell cells.Cell<decoData>
+
+    fn Clone(self) Deco { Deco { cell = self.cell.Clone() } }
+
+    fn Same(self, other Deco) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Kind(self) DecoKind { cells.Read(self.cell, fn(data decoData) DecoKind { data.kind }) }
+
+    fn SetKind(self, value DecoKind) void { self.cell.Edit(fn(&data decoData) void capture(value) { data.kind = value }) }
+
+    fn X(self) f64 { cells.Read(self.cell, fn(data decoData) f64 { data.x }) }
+
+    fn SetX(self, value f64) void { self.cell.Edit(fn(&data decoData) void capture(value) { data.x = value }) }
+
+    fn Y(self) f64 { cells.Read(self.cell, fn(data decoData) f64 { data.y }) }
+
+    fn SetY(self, value f64) void { self.cell.Edit(fn(&data decoData) void capture(value) { data.y = value }) }
+
+    fn W(self) f64 { cells.Read(self.cell, fn(data decoData) f64 { data.w }) }
+
+    fn SetW(self, value f64) void { self.cell.Edit(fn(&data decoData) void capture(value) { data.w = value }) }
+
+    fn H(self) f64 { cells.Read(self.cell, fn(data decoData) f64 { data.h }) }
+
+    fn SetH(self, value f64) void { self.cell.Edit(fn(&data decoData) void capture(value) { data.h = value }) }
+
+    fn Color(self) String { cells.Read(self.cell, fn(data decoData) String { strings.Copy(data.color) }) }
+
+    fn SetColor(self, value String) void { self.cell.Edit(fn(&data decoData) void capture(value) { data.color = strings.Copy(value) }) }
+
+    fn Width(self) f64 { cells.Read(self.cell, fn(data decoData) f64 { data.width }) }
+
+    fn SetWidth(self, value f64) void { self.cell.Edit(fn(&data decoData) void capture(value) { data.width = value }) }
+
+    fn Style(self) String { cells.Read(self.cell, fn(data decoData) String { strings.Copy(data.style) }) }
+
+    fn SetStyle(self, value String) void { self.cell.Edit(fn(&data decoData) void capture(value) { data.style = strings.Copy(value) }) }
+
+    fn Behind(self) bool { cells.Read(self.cell, fn(data decoData) bool { data.behind }) }
+
+    fn SetBehind(self, value bool) void { self.cell.Edit(fn(&data decoData) void capture(value) { data.behind = value }) }
+
+    fn Text(self) String { cells.Read(self.cell, fn(data decoData) String { strings.Copy(data.text) }) }
+
+    fn SetText(self, value String) void { self.cell.Edit(fn(&data decoData) void capture(value) { data.text = strings.Copy(value) }) }
+
+    fn Data(self) ParaLayout { cells.Read(self.cell, fn(data decoData) ParaLayout { data.data.Clone() }) }
+
+    fn SetData(self, value ParaLayout) void { self.cell.Edit(fn(&data decoData) void capture(value) { data.data = value.Clone() }) }
+}
+
+fn NoDeco() Deco { Deco { cell = cells.NullCell<decoData>() } }
+
+fn decoFields() decoData {
+
+    decoData {
+        kind = DecoKind.Fill
+        x = 0.0
+        y = 0.0
+        w = 0.0
+        h = 0.0
+        color = "#000000"
+        width = 0.5
+        style = "single"
+        behind = true
+        text = ""
+        data = NoParaLayout()
+    }
+}
+
+fn freshDeco() Deco {
+
+    Deco { cell = cells.NewCell(decoFields()) }
+}
+
+fn NewDeco(kind DecoKind, x f64, y f64, w f64, h f64) Deco {
+    const made = freshDeco()
+    made.SetKind(kind)
+    made.SetX(x)
+    made.SetY(y)
+    made.SetW(w)
+    made.SetH(h)
+    made
+}
+
+struct objBoxData {
+    item Inline
+    para Paragraph
+    x f64
+    y f64
+    w f64
+    h f64
+    region Region
+    floating bool
+    inner Frame
+}
+
+struct ObjBox implements cells.Handle<ObjBox> {
+    cell cells.Cell<objBoxData>
+
+    fn Clone(self) ObjBox { ObjBox { cell = self.cell.Clone() } }
+
+    fn Same(self, other ObjBox) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Item(self) Inline { cells.Read(self.cell, fn(data objBoxData) Inline { data.item.Clone() }) }
+
+    fn SetItem(self, value Inline) void { self.cell.Edit(fn(&data objBoxData) void capture(value) { data.item = value.Clone() }) }
+
+    fn Para(self) Paragraph { cells.Read(self.cell, fn(data objBoxData) Paragraph { data.para.Clone() }) }
+
+    fn SetPara(self, value Paragraph) void { self.cell.Edit(fn(&data objBoxData) void capture(value) { data.para = value.Clone() }) }
+
+    fn X(self) f64 { cells.Read(self.cell, fn(data objBoxData) f64 { data.x }) }
+
+    fn SetX(self, value f64) void { self.cell.Edit(fn(&data objBoxData) void capture(value) { data.x = value }) }
+
+    fn Y(self) f64 { cells.Read(self.cell, fn(data objBoxData) f64 { data.y }) }
+
+    fn SetY(self, value f64) void { self.cell.Edit(fn(&data objBoxData) void capture(value) { data.y = value }) }
+
+    fn W(self) f64 { cells.Read(self.cell, fn(data objBoxData) f64 { data.w }) }
+
+    fn SetW(self, value f64) void { self.cell.Edit(fn(&data objBoxData) void capture(value) { data.w = value }) }
+
+    fn H(self) f64 { cells.Read(self.cell, fn(data objBoxData) f64 { data.h }) }
+
+    fn SetH(self, value f64) void { self.cell.Edit(fn(&data objBoxData) void capture(value) { data.h = value }) }
+
+    fn Region(self) Region { cells.Read(self.cell, fn(data objBoxData) Region { data.region }) }
+
+    fn SetRegion(self, value Region) void { self.cell.Edit(fn(&data objBoxData) void capture(value) { data.region = value }) }
+
+    fn Floating(self) bool { cells.Read(self.cell, fn(data objBoxData) bool { data.floating }) }
+
+    fn SetFloating(self, value bool) void { self.cell.Edit(fn(&data objBoxData) void capture(value) { data.floating = value }) }
+
+    fn Inner(self) Frame { cells.Read(self.cell, fn(data objBoxData) Frame { data.inner.Clone() }) }
+
+    fn SetInner(self, value Frame) void { self.cell.Edit(fn(&data objBoxData) void capture(value) { data.inner = value.Clone() }) }
+}
+
+fn NoObjBox() ObjBox { ObjBox { cell = cells.NullCell<objBoxData>() } }
+
+fn objBoxFields() objBoxData {
+
+    objBoxData {
+        item = NoInline()
+        para = NoParagraph()
+        x = 0.0
+        y = 0.0
+        w = 0.0
+        h = 0.0
+        region = Region.Body
+        floating = false
+        inner = NoFrame()
+    }
+}
+
+fn freshObjBox() ObjBox {
+
+    ObjBox { cell = cells.NewCell(objBoxFields()) }
+}
+
+fn NewObjBox(item Inline, para Paragraph, x f64, y f64, w f64, h f64) ObjBox {
+    const made = freshObjBox()
+    made.SetItem(item.Clone())
+    made.SetPara(para.Clone())
+    made.SetX(x)
+    made.SetY(y)
+    made.SetW(w)
+    made.SetH(h)
+    made
+}
+
+struct frameData {
+    lines cells.List<LineBox>
+    decos cells.List<Deco>
+    objects cells.List<ObjBox>
+    height f64
+}
+
+struct Frame implements cells.Handle<Frame> {
+    cell cells.Cell<frameData>
+
+    fn Clone(self) Frame { Frame { cell = self.cell.Clone() } }
+
+    fn Same(self, other Frame) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Lines(self) cells.List<LineBox> { cells.Read(self.cell, fn(data frameData) cells.List<LineBox> { data.lines.Clone() }) }
+
+    fn SetLines(self, value cells.List<LineBox>) void { self.cell.Edit(fn(&data frameData) void capture(value) { data.lines = value.Clone() }) }
+
+    fn Decos(self) cells.List<Deco> { cells.Read(self.cell, fn(data frameData) cells.List<Deco> { data.decos.Clone() }) }
+
+    fn SetDecos(self, value cells.List<Deco>) void { self.cell.Edit(fn(&data frameData) void capture(value) { data.decos = value.Clone() }) }
+
+    fn Objects(self) cells.List<ObjBox> { cells.Read(self.cell, fn(data frameData) cells.List<ObjBox> { data.objects.Clone() }) }
+
+    fn SetObjects(self, value cells.List<ObjBox>) void { self.cell.Edit(fn(&data frameData) void capture(value) { data.objects = value.Clone() }) }
+
+    fn Height(self) f64 { cells.Read(self.cell, fn(data frameData) f64 { data.height }) }
+
+    fn SetHeight(self, value f64) void { self.cell.Edit(fn(&data frameData) void capture(value) { data.height = value }) }
+
+    fn Translate(self, dx f64, dy f64) void {
+        for l in self.Lines().Items() {
+            l.SetX(l.X() + dx)
+            l.SetTop(l.Top() + dy)
+            l.SetBaseline(l.Baseline() + dy)
+            l.SetClipX0(l.ClipX0() + dx)
+            l.SetClipX1(l.ClipX1() + dx)
+        }
+        for d in self.Decos().Items() {
+            d.SetX(d.X() + dx)
+            d.SetY(d.Y() + dy)
+        }
+        for o in self.Objects().Items() {
+            o.SetX(o.X() + dx)
+            o.SetY(o.Y() + dy)
+            if !o.Inner().IsNull() {
+                o.Inner().Translate(dx, dy)
+            }
+        }
+    }
+}
+
+fn NoFrame() Frame { Frame { cell = cells.NullCell<frameData>() } }
+
+fn frameFields() frameData {
+
+    frameData {
+        lines = cells.Handles<LineBox>()
+        decos = cells.Handles<Deco>()
+        objects = cells.Handles<ObjBox>()
+        height = 0.0
+    }
+}
+
+fn freshFrame() Frame {
+
+    Frame { cell = cells.NewCell(frameFields()) }
+}
+
+fn NewFrame() Frame {
+    const made = freshFrame()
+    made
+}
+
+struct commentAnchorData {
+    id String
+    x f64
+    y f64
+    yEnd f64
+    xEnd f64
+}
+
+struct CommentAnchor implements cells.Handle<CommentAnchor> {
+    cell cells.Cell<commentAnchorData>
+
+    fn Clone(self) CommentAnchor { CommentAnchor { cell = self.cell.Clone() } }
+
+    fn Same(self, other CommentAnchor) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn IdValue(self) String { cells.Read(self.cell, fn(data commentAnchorData) String { strings.Copy(data.id) }) }
+
+    fn SetIdValue(self, value String) void { self.cell.Edit(fn(&data commentAnchorData) void capture(value) { data.id = strings.Copy(value) }) }
+
+    fn X(self) f64 { cells.Read(self.cell, fn(data commentAnchorData) f64 { data.x }) }
+
+    fn SetX(self, value f64) void { self.cell.Edit(fn(&data commentAnchorData) void capture(value) { data.x = value }) }
+
+    fn Y(self) f64 { cells.Read(self.cell, fn(data commentAnchorData) f64 { data.y }) }
+
+    fn SetY(self, value f64) void { self.cell.Edit(fn(&data commentAnchorData) void capture(value) { data.y = value }) }
+
+    fn YEnd(self) f64 { cells.Read(self.cell, fn(data commentAnchorData) f64 { data.yEnd }) }
+
+    fn SetYEnd(self, value f64) void { self.cell.Edit(fn(&data commentAnchorData) void capture(value) { data.yEnd = value }) }
+
+    fn XEnd(self) f64 { cells.Read(self.cell, fn(data commentAnchorData) f64 { data.xEnd }) }
+
+    fn SetXEnd(self, value f64) void { self.cell.Edit(fn(&data commentAnchorData) void capture(value) { data.xEnd = value }) }
+}
+
+fn NoCommentAnchor() CommentAnchor { CommentAnchor { cell = cells.NullCell<commentAnchorData>() } }
+
+fn commentAnchorFields() commentAnchorData {
+
+    commentAnchorData {
+        id = ""
+        x = 0.0
+        y = 0.0
+        yEnd = 0.0
+        xEnd = 0.0
+    }
+}
+
+fn freshCommentAnchor() CommentAnchor {
+
+    CommentAnchor { cell = cells.NewCell(commentAnchorFields()) }
+}
+
+fn NewCommentAnchor() CommentAnchor {
+    const made = freshCommentAnchor()
+    made
+}
+
+struct pageBoxData {
+    index i32
+    width f64
+    height f64
+    section Section
+    sectionIndex i32
+    number i32
+    numberText String
+    firstOfSection bool
+    bodyTop f64
+    bodyBottom f64
+    bodyLeft f64
+    bodyRight f64
+    lines cells.List<LineBox>
+    decos cells.List<Deco>
+    objects cells.List<ObjBox>
+    comments cells.List<CommentAnchor>
+    notes cells.List<NoteRef>
+    header HeaderFooter
+    footer HeaderFooter
+    headerBottom f64
+    footerTop f64
+}
+
+struct PageBox implements cells.Handle<PageBox> {
+    cell cells.Cell<pageBoxData>
+
+    fn Clone(self) PageBox { PageBox { cell = self.cell.Clone() } }
+
+    fn Same(self, other PageBox) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Index(self) i32 { cells.Read(self.cell, fn(data pageBoxData) i32 { data.index }) }
+
+    fn SetIndex(self, value i32) void { self.cell.Edit(fn(&data pageBoxData) void capture(value) { data.index = value }) }
+
+    fn Width(self) f64 { cells.Read(self.cell, fn(data pageBoxData) f64 { data.width }) }
+
+    fn SetWidth(self, value f64) void { self.cell.Edit(fn(&data pageBoxData) void capture(value) { data.width = value }) }
+
+    fn Height(self) f64 { cells.Read(self.cell, fn(data pageBoxData) f64 { data.height }) }
+
+    fn SetHeight(self, value f64) void { self.cell.Edit(fn(&data pageBoxData) void capture(value) { data.height = value }) }
+
+    fn Section(self) Section { cells.Read(self.cell, fn(data pageBoxData) Section { data.section.Clone() }) }
+
+    fn SetSection(self, value Section) void { self.cell.Edit(fn(&data pageBoxData) void capture(value) { data.section = value.Clone() }) }
+
+    fn SectionIndex(self) i32 { cells.Read(self.cell, fn(data pageBoxData) i32 { data.sectionIndex }) }
+
+    fn SetSectionIndex(self, value i32) void { self.cell.Edit(fn(&data pageBoxData) void capture(value) { data.sectionIndex = value }) }
+
+    fn Number(self) i32 { cells.Read(self.cell, fn(data pageBoxData) i32 { data.number }) }
+
+    fn SetNumber(self, value i32) void { self.cell.Edit(fn(&data pageBoxData) void capture(value) { data.number = value }) }
+
+    fn NumberText(self) String { cells.Read(self.cell, fn(data pageBoxData) String { strings.Copy(data.numberText) }) }
+
+    fn SetNumberText(self, value String) void { self.cell.Edit(fn(&data pageBoxData) void capture(value) { data.numberText = strings.Copy(value) }) }
+
+    fn FirstOfSection(self) bool { cells.Read(self.cell, fn(data pageBoxData) bool { data.firstOfSection }) }
+
+    fn SetFirstOfSection(self, value bool) void { self.cell.Edit(fn(&data pageBoxData) void capture(value) { data.firstOfSection = value }) }
+
+    fn BodyTop(self) f64 { cells.Read(self.cell, fn(data pageBoxData) f64 { data.bodyTop }) }
+
+    fn SetBodyTop(self, value f64) void { self.cell.Edit(fn(&data pageBoxData) void capture(value) { data.bodyTop = value }) }
+
+    fn BodyBottom(self) f64 { cells.Read(self.cell, fn(data pageBoxData) f64 { data.bodyBottom }) }
+
+    fn SetBodyBottom(self, value f64) void { self.cell.Edit(fn(&data pageBoxData) void capture(value) { data.bodyBottom = value }) }
+
+    fn BodyLeft(self) f64 { cells.Read(self.cell, fn(data pageBoxData) f64 { data.bodyLeft }) }
+
+    fn SetBodyLeft(self, value f64) void { self.cell.Edit(fn(&data pageBoxData) void capture(value) { data.bodyLeft = value }) }
+
+    fn BodyRight(self) f64 { cells.Read(self.cell, fn(data pageBoxData) f64 { data.bodyRight }) }
+
+    fn SetBodyRight(self, value f64) void { self.cell.Edit(fn(&data pageBoxData) void capture(value) { data.bodyRight = value }) }
+
+    fn Lines(self) cells.List<LineBox> { cells.Read(self.cell, fn(data pageBoxData) cells.List<LineBox> { data.lines.Clone() }) }
+
+    fn SetLines(self, value cells.List<LineBox>) void { self.cell.Edit(fn(&data pageBoxData) void capture(value) { data.lines = value.Clone() }) }
+
+    fn Decos(self) cells.List<Deco> { cells.Read(self.cell, fn(data pageBoxData) cells.List<Deco> { data.decos.Clone() }) }
+
+    fn SetDecos(self, value cells.List<Deco>) void { self.cell.Edit(fn(&data pageBoxData) void capture(value) { data.decos = value.Clone() }) }
+
+    fn Objects(self) cells.List<ObjBox> { cells.Read(self.cell, fn(data pageBoxData) cells.List<ObjBox> { data.objects.Clone() }) }
+
+    fn SetObjects(self, value cells.List<ObjBox>) void { self.cell.Edit(fn(&data pageBoxData) void capture(value) { data.objects = value.Clone() }) }
+
+    fn Comments(self) cells.List<CommentAnchor> { cells.Read(self.cell, fn(data pageBoxData) cells.List<CommentAnchor> { data.comments.Clone() }) }
+
+    fn SetComments(self, value cells.List<CommentAnchor>) void { self.cell.Edit(fn(&data pageBoxData) void capture(value) { data.comments = value.Clone() }) }
+
+    fn Notes(self) cells.List<NoteRef> { cells.Read(self.cell, fn(data pageBoxData) cells.List<NoteRef> { data.notes.Clone() }) }
+
+    fn SetNotes(self, value cells.List<NoteRef>) void { self.cell.Edit(fn(&data pageBoxData) void capture(value) { data.notes = value.Clone() }) }
+
+    fn Header(self) HeaderFooter { cells.Read(self.cell, fn(data pageBoxData) HeaderFooter { data.header.Clone() }) }
+
+    fn SetHeader(self, value HeaderFooter) void { self.cell.Edit(fn(&data pageBoxData) void capture(value) { data.header = value.Clone() }) }
+
+    fn Footer(self) HeaderFooter { cells.Read(self.cell, fn(data pageBoxData) HeaderFooter { data.footer.Clone() }) }
+
+    fn SetFooter(self, value HeaderFooter) void { self.cell.Edit(fn(&data pageBoxData) void capture(value) { data.footer = value.Clone() }) }
+
+    fn HeaderBottom(self) f64 { cells.Read(self.cell, fn(data pageBoxData) f64 { data.headerBottom }) }
+
+    fn SetHeaderBottom(self, value f64) void { self.cell.Edit(fn(&data pageBoxData) void capture(value) { data.headerBottom = value }) }
+
+    fn FooterTop(self) f64 { cells.Read(self.cell, fn(data pageBoxData) f64 { data.footerTop }) }
+
+    fn SetFooterTop(self, value f64) void { self.cell.Edit(fn(&data pageBoxData) void capture(value) { data.footerTop = value }) }
+}
+
+fn NoPageBox() PageBox { PageBox { cell = cells.NullCell<pageBoxData>() } }
+
+fn pageBoxFields() pageBoxData {
+
+    pageBoxData {
+        index = 0
+        width = 0.0
+        height = 0.0
+        section = NoSection()
+        sectionIndex = 0
+        number = 0
+        numberText = ""
+        firstOfSection = false
+        bodyTop = 0.0
+        bodyBottom = 0.0
+        bodyLeft = 0.0
+        bodyRight = 0.0
+        lines = cells.Handles<LineBox>()
+        decos = cells.Handles<Deco>()
+        objects = cells.Handles<ObjBox>()
+        comments = cells.Handles<CommentAnchor>()
+        notes = cells.Handles<NoteRef>()
+        header = NoHeaderFooter()
+        footer = NoHeaderFooter()
+        headerBottom = 0.0
+        footerTop = 0.0
+    }
+}
+
+fn freshPageBox() PageBox {
+
+    PageBox { cell = cells.NewCell(pageBoxFields()) }
+}
+
+fn NewPageBox() PageBox {
+    const made = freshPageBox()
+    made
+}
+
+struct docLayoutData {
+    pages cells.List<PageBox>
+    paraLines cells.Map<Paragraph, cells.List<LineBox>>
+    bookmarkPage cells.Map<String, i32>
+    paraPage cells.Map<Paragraph, i32>
+    noteMarks cells.Map<Note, String>
+    labels cells.Map<Paragraph, String>
+}
+
+struct DocLayout implements cells.Handle<DocLayout> {
+    cell cells.Cell<docLayoutData>
+
+    fn Clone(self) DocLayout { DocLayout { cell = self.cell.Clone() } }
+
+    fn Same(self, other DocLayout) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Pages(self) cells.List<PageBox> { cells.Read(self.cell, fn(data docLayoutData) cells.List<PageBox> { data.pages.Clone() }) }
+
+    fn SetPages(self, value cells.List<PageBox>) void { self.cell.Edit(fn(&data docLayoutData) void capture(value) { data.pages = value.Clone() }) }
+
+    fn ParaLines(self) cells.Map<Paragraph, cells.List<LineBox>> { cells.Read(self.cell, fn(data docLayoutData) cells.Map<Paragraph, cells.List<LineBox>> { data.paraLines.Clone() }) }
+
+    fn SetParaLines(self, value cells.Map<Paragraph, cells.List<LineBox>>) void { self.cell.Edit(fn(&data docLayoutData) void capture(value) { data.paraLines = value.Clone() }) }
+
+    fn BookmarkPage(self) cells.Map<String, i32> { cells.Read(self.cell, fn(data docLayoutData) cells.Map<String, i32> { data.bookmarkPage.Clone() }) }
+
+    fn SetBookmarkPage(self, value cells.Map<String, i32>) void { self.cell.Edit(fn(&data docLayoutData) void capture(value) { data.bookmarkPage = value.Clone() }) }
+
+    fn ParaPage(self) cells.Map<Paragraph, i32> { cells.Read(self.cell, fn(data docLayoutData) cells.Map<Paragraph, i32> { data.paraPage.Clone() }) }
+
+    fn SetParaPage(self, value cells.Map<Paragraph, i32>) void { self.cell.Edit(fn(&data docLayoutData) void capture(value) { data.paraPage = value.Clone() }) }
+
+    fn NoteMarks(self) cells.Map<Note, String> { cells.Read(self.cell, fn(data docLayoutData) cells.Map<Note, String> { data.noteMarks.Clone() }) }
+
+    fn SetNoteMarks(self, value cells.Map<Note, String>) void { self.cell.Edit(fn(&data docLayoutData) void capture(value) { data.noteMarks = value.Clone() }) }
+
+    fn Labels(self) cells.Map<Paragraph, String> { cells.Read(self.cell, fn(data docLayoutData) cells.Map<Paragraph, String> { data.labels.Clone() }) }
+
+    fn SetLabels(self, value cells.Map<Paragraph, String>) void { self.cell.Edit(fn(&data docLayoutData) void capture(value) { data.labels = value.Clone() }) }
+
+    fn TotalPages(self) i32 {
+        return self.Pages().Size()
+    }
+
+    fn IndexLine(self, lb LineBox) void {
+        var list = values.ValueOr<cells.List<LineBox>>(self.ParaLines().Get(lb.Para()), cells.NullList<LineBox>())
+        if list.IsNull() {
+            list = cells.Handles<LineBox>()
+            self.ParaLines().Set(lb.Para(), list.Clone())
+        }
+        list.Add(lb.Clone())
+        if !self.ParaPage().Has(lb.Para()) {
+            self.ParaPage().Set(lb.Para(), lb.Page())
+        }
+    }
+
+    fn PageOf(self, p Paragraph) i32 {
+        return values.ValueOr<i32>(self.ParaPage().Get(p), 0) if self.ParaPage().Has(p) else -1
+    }
+}
+
+fn NoDocLayout() DocLayout { DocLayout { cell = cells.NullCell<docLayoutData>() } }
+
+fn docLayoutFields() docLayoutData {
+
+    docLayoutData {
+        pages = cells.Handles<PageBox>()
+        paraLines = cells.NewMap<Paragraph, cells.List<LineBox>>(fn(value Paragraph) Paragraph { value.Clone() }, fn(left Paragraph, right Paragraph) bool { left.Same(right) }, fn(value Paragraph) u64 { value.Id() }, fn(value cells.List<LineBox>) cells.List<LineBox> { value.Clone() })
+        bookmarkPage = cells.TextMap<i32>(fn(value i32) i32 { value })
+        paraPage = cells.NewMap<Paragraph, i32>(fn(value Paragraph) Paragraph { value.Clone() }, fn(left Paragraph, right Paragraph) bool { left.Same(right) }, fn(value Paragraph) u64 { value.Id() }, fn(value i32) i32 { value })
+        noteMarks = cells.NewMap<Note, String>(fn(value Note) Note { value.Clone() }, fn(left Note, right Note) bool { left.Same(right) }, fn(value Note) u64 { value.Id() }, fn(value String) String { strings.Copy(value) })
+        labels = cells.NewMap<Paragraph, String>(fn(value Paragraph) Paragraph { value.Clone() }, fn(left Paragraph, right Paragraph) bool { left.Same(right) }, fn(value Paragraph) u64 { value.Id() }, fn(value String) String { strings.Copy(value) })
+    }
+}
+
+fn freshDocLayout() DocLayout {
+
+    DocLayout { cell = cells.NewCell(docLayoutFields()) }
+}
+
+fn NewDocLayout() DocLayout {
+    const made = freshDocLayout()
+    made
+}
+
+struct rectData {
+    x f64
+    y f64
+    w f64
+    h f64
+}
+
+struct Rect implements cells.Handle<Rect> {
+    cell cells.Cell<rectData>
+
+    fn Clone(self) Rect { Rect { cell = self.cell.Clone() } }
+
+    fn Same(self, other Rect) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn X(self) f64 { cells.Read(self.cell, fn(data rectData) f64 { data.x }) }
+
+    fn SetX(self, value f64) void { self.cell.Edit(fn(&data rectData) void capture(value) { data.x = value }) }
+
+    fn Y(self) f64 { cells.Read(self.cell, fn(data rectData) f64 { data.y }) }
+
+    fn SetY(self, value f64) void { self.cell.Edit(fn(&data rectData) void capture(value) { data.y = value }) }
+
+    fn W(self) f64 { cells.Read(self.cell, fn(data rectData) f64 { data.w }) }
+
+    fn SetW(self, value f64) void { self.cell.Edit(fn(&data rectData) void capture(value) { data.w = value }) }
+
+    fn H(self) f64 { cells.Read(self.cell, fn(data rectData) f64 { data.h }) }
+
+    fn SetH(self, value f64) void { self.cell.Edit(fn(&data rectData) void capture(value) { data.h = value }) }
+}
+
+fn NoRect() Rect { Rect { cell = cells.NullCell<rectData>() } }
+
+fn rectFields() rectData {
+
+    rectData {
+        x = 0.0
+        y = 0.0
+        w = 0.0
+        h = 0.0
+    }
+}
+
+fn freshRect() Rect {
+
+    Rect { cell = cells.NewCell(rectFields()) }
+}
+
+fn NewRect(x f64, y f64, w f64, h f64) Rect {
+    const made = freshRect()
+    made.SetX(x)
+    made.SetY(y)
+    made.SetW(w)
+    made.SetH(h)
+    made
+}
+
+struct cacheEntryData {
+    version u32
+    key String
+    pl ParaLayout
+    seen i32
+}
+
+struct CacheEntry implements cells.Handle<CacheEntry> {
+    cell cells.Cell<cacheEntryData>
+
+    fn Clone(self) CacheEntry { CacheEntry { cell = self.cell.Clone() } }
+
+    fn Same(self, other CacheEntry) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Version(self) u32 { cells.Read(self.cell, fn(data cacheEntryData) u32 { data.version }) }
+
+    fn SetVersion(self, value u32) void { self.cell.Edit(fn(&data cacheEntryData) void capture(value) { data.version = value }) }
+
+    fn Key(self) String { cells.Read(self.cell, fn(data cacheEntryData) String { strings.Copy(data.key) }) }
+
+    fn SetKey(self, value String) void { self.cell.Edit(fn(&data cacheEntryData) void capture(value) { data.key = strings.Copy(value) }) }
+
+    fn Pl(self) ParaLayout { cells.Read(self.cell, fn(data cacheEntryData) ParaLayout { data.pl.Clone() }) }
+
+    fn SetPl(self, value ParaLayout) void { self.cell.Edit(fn(&data cacheEntryData) void capture(value) { data.pl = value.Clone() }) }
+
+    fn Seen(self) i32 { cells.Read(self.cell, fn(data cacheEntryData) i32 { data.seen }) }
+
+    fn SetSeen(self, value i32) void { self.cell.Edit(fn(&data cacheEntryData) void capture(value) { data.seen = value }) }
+}
+
+fn NoCacheEntry() CacheEntry { CacheEntry { cell = cells.NullCell<cacheEntryData>() } }
+
+fn cacheEntryFields() cacheEntryData {
+
+    cacheEntryData {
+        version = 0
+        key = ""
+        pl = NoParaLayout()
+        seen = 0
+    }
+}
+
+fn freshCacheEntry() CacheEntry {
+
+    CacheEntry { cell = cells.NewCell(cacheEntryFields()) }
+}
+
+fn NewCacheEntry() CacheEntry {
+    const made = freshCacheEntry()
+    made
+}
+
+struct cellMeasureData {
+    cell TableCell
+    frame Frame
+    x f64
+    w f64
+    col i32
+    rspan i32
+}
+
+struct CellMeasure implements cells.Handle<CellMeasure> {
+    cell cells.Cell<cellMeasureData>
+
+    fn Clone(self) CellMeasure { CellMeasure { cell = self.cell.Clone() } }
+
+    fn Same(self, other CellMeasure) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Cell(self) TableCell { cells.Read(self.cell, fn(data cellMeasureData) TableCell { data.cell.Clone() }) }
+
+    fn SetCell(self, value TableCell) void { self.cell.Edit(fn(&data cellMeasureData) void capture(value) { data.cell = value.Clone() }) }
+
+    fn Frame(self) Frame { cells.Read(self.cell, fn(data cellMeasureData) Frame { data.frame.Clone() }) }
+
+    fn SetFrame(self, value Frame) void { self.cell.Edit(fn(&data cellMeasureData) void capture(value) { data.frame = value.Clone() }) }
+
+    fn X(self) f64 { cells.Read(self.cell, fn(data cellMeasureData) f64 { data.x }) }
+
+    fn SetX(self, value f64) void { self.cell.Edit(fn(&data cellMeasureData) void capture(value) { data.x = value }) }
+
+    fn W(self) f64 { cells.Read(self.cell, fn(data cellMeasureData) f64 { data.w }) }
+
+    fn SetW(self, value f64) void { self.cell.Edit(fn(&data cellMeasureData) void capture(value) { data.w = value }) }
+
+    fn Col(self) i32 { cells.Read(self.cell, fn(data cellMeasureData) i32 { data.col }) }
+
+    fn SetCol(self, value i32) void { self.cell.Edit(fn(&data cellMeasureData) void capture(value) { data.col = value }) }
+
+    fn Rspan(self) i32 { cells.Read(self.cell, fn(data cellMeasureData) i32 { data.rspan }) }
+
+    fn SetRspan(self, value i32) void { self.cell.Edit(fn(&data cellMeasureData) void capture(value) { data.rspan = value }) }
+}
+
+fn NoCellMeasure() CellMeasure { CellMeasure { cell = cells.NullCell<cellMeasureData>() } }
+
+fn cellMeasureFields() cellMeasureData {
+
+    cellMeasureData {
+        cell = NoTableCell()
+        frame = NoFrame()
+        x = 0.0
+        w = 0.0
+        col = 0
+        rspan = 1
+    }
+}
+
+fn freshCellMeasure() CellMeasure {
+
+    CellMeasure { cell = cells.NewCell(cellMeasureFields()) }
+}
+
+fn NewCellMeasure() CellMeasure {
+    const made = freshCellMeasure()
+    made
+}
+
+struct rowMeasureData {
+    row TableRow
+    index i32
+    cells cells.List<CellMeasure>
+    height f64
+}
+
+struct RowMeasure implements cells.Handle<RowMeasure> {
+    cell cells.Cell<rowMeasureData>
+
+    fn Clone(self) RowMeasure { RowMeasure { cell = self.cell.Clone() } }
+
+    fn Same(self, other RowMeasure) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Row(self) TableRow { cells.Read(self.cell, fn(data rowMeasureData) TableRow { data.row.Clone() }) }
+
+    fn SetRow(self, value TableRow) void { self.cell.Edit(fn(&data rowMeasureData) void capture(value) { data.row = value.Clone() }) }
+
+    fn Index(self) i32 { cells.Read(self.cell, fn(data rowMeasureData) i32 { data.index }) }
+
+    fn SetIndex(self, value i32) void { self.cell.Edit(fn(&data rowMeasureData) void capture(value) { data.index = value }) }
+
+    fn Cells(self) cells.List<CellMeasure> { cells.Read(self.cell, fn(data rowMeasureData) cells.List<CellMeasure> { data.cells.Clone() }) }
+
+    fn SetCells(self, value cells.List<CellMeasure>) void { self.cell.Edit(fn(&data rowMeasureData) void capture(value) { data.cells = value.Clone() }) }
+
+    fn Height(self) f64 { cells.Read(self.cell, fn(data rowMeasureData) f64 { data.height }) }
+
+    fn SetHeight(self, value f64) void { self.cell.Edit(fn(&data rowMeasureData) void capture(value) { data.height = value }) }
+}
+
+fn NoRowMeasure() RowMeasure { RowMeasure { cell = cells.NullCell<rowMeasureData>() } }
+
+fn rowMeasureFields() rowMeasureData {
+
+    rowMeasureData {
+        row = NoTableRow()
+        index = 0
+        cells = cells.Handles<CellMeasure>()
+        height = 0.0
+    }
+}
+
+fn freshRowMeasure() RowMeasure {
+
+    RowMeasure { cell = cells.NewCell(rowMeasureFields()) }
+}
+
+fn NewRowMeasure() RowMeasure {
+    const made = freshRowMeasure()
+    made
+}
+
+struct layoutEngineData {
+    doc Document
+    opts ViewOptions
+    draftWidth f64
+    pctx bool
+    builder TextBuilder
+    result DocLayout
+    assumedPages i32
+    fctx FieldContext
+    cache cells.Map<Paragraph, CacheEntry>
+    cacheGen i32
+    noteMarks cells.Map<Note, String>
+    labels cells.Map<Paragraph, String>
+    filename String
+    filepath String
+    mergeRecord cells.Map<String, String>
+    outlineMode bool
+    outlineShow i32
+    outlineBody bool
+    collapsed cells.Set<Paragraph>
+    outlineHideBelow i32
+    page PageBox
+    sec Section
+    secIndex i32
+    colX cells.List<f64>
+    colW f64
+    col i32
+    y f64
+    regionTop f64
+    bottom f64
+    notesH f64
+    exclusions cells.List<Rect>
+    pageNumber i32
+    regionLineStart i32
+    regionDecoStart i32
+    regionObjStart i32
+    regionBlockStart i32
+    regionBlocks cells.List<Block>
+    lastOutlineLevel i32
+}
+
+struct LayoutEngine implements cells.Handle<LayoutEngine> {
+    cell cells.Cell<layoutEngineData>
+
+    fn Clone(self) LayoutEngine { LayoutEngine { cell = self.cell.Clone() } }
+
+    fn Same(self, other LayoutEngine) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Doc(self) Document { cells.Read(self.cell, fn(data layoutEngineData) Document { data.doc.Clone() }) }
+
+    fn SetDoc(self, value Document) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.doc = value.Clone() }) }
+
+    fn Opts(self) ViewOptions { cells.Read(self.cell, fn(data layoutEngineData) ViewOptions { data.opts.Clone() }) }
+
+    fn SetOpts(self, value ViewOptions) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.opts = value.Clone() }) }
+
+    fn DraftWidth(self) f64 { cells.Read(self.cell, fn(data layoutEngineData) f64 { data.draftWidth }) }
+
+    fn SetDraftWidth(self, value f64) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.draftWidth = value }) }
+
+    fn Pctx(self) bool { cells.Read(self.cell, fn(data layoutEngineData) bool { data.pctx }) }
+
+    fn SetPctx(self, value bool) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.pctx = value }) }
+
+    fn Builder(self) TextBuilder { cells.Read(self.cell, fn(data layoutEngineData) TextBuilder { data.builder.Clone() }) }
+
+    fn SetBuilder(self, value TextBuilder) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.builder = value.Clone() }) }
+
+    fn Result(self) DocLayout { cells.Read(self.cell, fn(data layoutEngineData) DocLayout { data.result.Clone() }) }
+
+    fn SetResult(self, value DocLayout) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.result = value.Clone() }) }
+
+    fn AssumedPages(self) i32 { cells.Read(self.cell, fn(data layoutEngineData) i32 { data.assumedPages }) }
+
+    fn SetAssumedPages(self, value i32) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.assumedPages = value }) }
+
+    fn Fctx(self) FieldContext { cells.Read(self.cell, fn(data layoutEngineData) FieldContext { data.fctx.Clone() }) }
+
+    fn SetFctx(self, value FieldContext) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.fctx = value.Clone() }) }
+
+    fn Cache(self) cells.Map<Paragraph, CacheEntry> { cells.Read(self.cell, fn(data layoutEngineData) cells.Map<Paragraph, CacheEntry> { data.cache.Clone() }) }
+
+    fn SetCache(self, value cells.Map<Paragraph, CacheEntry>) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.cache = value.Clone() }) }
+
+    fn CacheGen(self) i32 { cells.Read(self.cell, fn(data layoutEngineData) i32 { data.cacheGen }) }
+
+    fn SetCacheGen(self, value i32) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.cacheGen = value }) }
+
+    fn NoteMarks(self) cells.Map<Note, String> { cells.Read(self.cell, fn(data layoutEngineData) cells.Map<Note, String> { data.noteMarks.Clone() }) }
+
+    fn SetNoteMarks(self, value cells.Map<Note, String>) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.noteMarks = value.Clone() }) }
+
+    fn Labels(self) cells.Map<Paragraph, String> { cells.Read(self.cell, fn(data layoutEngineData) cells.Map<Paragraph, String> { data.labels.Clone() }) }
+
+    fn SetLabels(self, value cells.Map<Paragraph, String>) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.labels = value.Clone() }) }
+
+    fn Filename(self) String { cells.Read(self.cell, fn(data layoutEngineData) String { strings.Copy(data.filename) }) }
+
+    fn SetFilename(self, value String) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.filename = strings.Copy(value) }) }
+
+    fn Filepath(self) String { cells.Read(self.cell, fn(data layoutEngineData) String { strings.Copy(data.filepath) }) }
+
+    fn SetFilepath(self, value String) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.filepath = strings.Copy(value) }) }
+
+    fn MergeRecord(self) cells.Map<String, String> { cells.Read(self.cell, fn(data layoutEngineData) cells.Map<String, String> { data.mergeRecord.Clone() }) }
+
+    fn SetMergeRecord(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.mergeRecord = value.Clone() }) }
+
+    fn OutlineMode(self) bool { cells.Read(self.cell, fn(data layoutEngineData) bool { data.outlineMode }) }
+
+    fn SetOutlineMode(self, value bool) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.outlineMode = value }) }
+
+    fn OutlineShow(self) i32 { cells.Read(self.cell, fn(data layoutEngineData) i32 { data.outlineShow }) }
+
+    fn SetOutlineShow(self, value i32) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.outlineShow = value }) }
+
+    fn OutlineBody(self) bool { cells.Read(self.cell, fn(data layoutEngineData) bool { data.outlineBody }) }
+
+    fn SetOutlineBody(self, value bool) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.outlineBody = value }) }
+
+    fn Collapsed(self) cells.Set<Paragraph> { cells.Read(self.cell, fn(data layoutEngineData) cells.Set<Paragraph> { data.collapsed.Clone() }) }
+
+    fn SetCollapsed(self, value cells.Set<Paragraph>) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.collapsed = value.Clone() }) }
+
+    fn OutlineHideBelow(self) i32 { cells.Read(self.cell, fn(data layoutEngineData) i32 { data.outlineHideBelow }) }
+
+    fn SetOutlineHideBelow(self, value i32) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.outlineHideBelow = value }) }
+
+    fn Page(self) PageBox { cells.Read(self.cell, fn(data layoutEngineData) PageBox { data.page.Clone() }) }
+
+    fn SetPage(self, value PageBox) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.page = value.Clone() }) }
+
+    fn Sec(self) Section { cells.Read(self.cell, fn(data layoutEngineData) Section { data.sec.Clone() }) }
+
+    fn SetSec(self, value Section) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.sec = value.Clone() }) }
+
+    fn SecIndex(self) i32 { cells.Read(self.cell, fn(data layoutEngineData) i32 { data.secIndex }) }
+
+    fn SetSecIndex(self, value i32) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.secIndex = value }) }
+
+    fn ColX(self) cells.List<f64> { cells.Read(self.cell, fn(data layoutEngineData) cells.List<f64> { data.colX.Clone() }) }
+
+    fn SetColX(self, value cells.List<f64>) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.colX = value.Clone() }) }
+
+    fn ColW(self) f64 { cells.Read(self.cell, fn(data layoutEngineData) f64 { data.colW }) }
+
+    fn SetColW(self, value f64) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.colW = value }) }
+
+    fn Col(self) i32 { cells.Read(self.cell, fn(data layoutEngineData) i32 { data.col }) }
+
+    fn SetCol(self, value i32) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.col = value }) }
+
+    fn Y(self) f64 { cells.Read(self.cell, fn(data layoutEngineData) f64 { data.y }) }
+
+    fn SetY(self, value f64) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.y = value }) }
+
+    fn RegionTop(self) f64 { cells.Read(self.cell, fn(data layoutEngineData) f64 { data.regionTop }) }
+
+    fn SetRegionTop(self, value f64) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.regionTop = value }) }
+
+    fn Bottom(self) f64 { cells.Read(self.cell, fn(data layoutEngineData) f64 { data.bottom }) }
+
+    fn SetBottom(self, value f64) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.bottom = value }) }
+
+    fn NotesH(self) f64 { cells.Read(self.cell, fn(data layoutEngineData) f64 { data.notesH }) }
+
+    fn SetNotesH(self, value f64) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.notesH = value }) }
+
+    fn Exclusions(self) cells.List<Rect> { cells.Read(self.cell, fn(data layoutEngineData) cells.List<Rect> { data.exclusions.Clone() }) }
+
+    fn SetExclusions(self, value cells.List<Rect>) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.exclusions = value.Clone() }) }
+
+    fn PageNumber(self) i32 { cells.Read(self.cell, fn(data layoutEngineData) i32 { data.pageNumber }) }
+
+    fn SetPageNumber(self, value i32) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.pageNumber = value }) }
+
+    fn RegionLineStart(self) i32 { cells.Read(self.cell, fn(data layoutEngineData) i32 { data.regionLineStart }) }
+
+    fn SetRegionLineStart(self, value i32) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.regionLineStart = value }) }
+
+    fn RegionDecoStart(self) i32 { cells.Read(self.cell, fn(data layoutEngineData) i32 { data.regionDecoStart }) }
+
+    fn SetRegionDecoStart(self, value i32) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.regionDecoStart = value }) }
+
+    fn RegionObjStart(self) i32 { cells.Read(self.cell, fn(data layoutEngineData) i32 { data.regionObjStart }) }
+
+    fn SetRegionObjStart(self, value i32) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.regionObjStart = value }) }
+
+    fn RegionBlockStart(self) i32 { cells.Read(self.cell, fn(data layoutEngineData) i32 { data.regionBlockStart }) }
+
+    fn SetRegionBlockStart(self, value i32) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.regionBlockStart = value }) }
+
+    fn RegionBlocks(self) cells.List<Block> { cells.Read(self.cell, fn(data layoutEngineData) cells.List<Block> { data.regionBlocks.Clone() }) }
+
+    fn SetRegionBlocks(self, value cells.List<Block>) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.regionBlocks = value.Clone() }) }
+
+    fn LastOutlineLevel(self) i32 { cells.Read(self.cell, fn(data layoutEngineData) i32 { data.lastOutlineLevel }) }
+
+    fn SetLastOutlineLevel(self, value i32) void { self.cell.Edit(fn(&data layoutEngineData) void capture(value) { data.lastOutlineLevel = value }) }
+
+    fn Context(self) bool {
+        return self.Pctx()
+    }
+
+    fn Invalidate(self) void {
+        self.Cache().Clear()
+    }
+
+    fn FieldText(self, f FieldRun) String {
+        const k = f.Kind()
+        if k == "PAGE" || k == "NUMPAGES" || k == "SECTIONPAGES" || k == "SECTION" return FieldsEvaluate(f, self.Fctx())
+        if k == "PAGEREF" && !self.Result().IsNull() {
+            const t = f.Args()
+            if t.Size() > 1 && self.Result().BookmarkPage().Has(t.At(1)) return format.I32(values.ValueOr<i32>(self.Result().BookmarkPage().Get(t.At(1)), 0))
+        }
+        if k == "MERGEFIELD" {
+            if !self.MergeRecord().IsNull() {
+                self.Fctx().SetRecord(self.MergeRecord())
+                const v = FieldsEvaluate(f, self.Fctx())
+                self.Fctx().SetRecord(cells.NullMap<String, String>())
+                return v
+            }
+            if f.Result() == "" || strings.StartsWith(f.Result(), "«") {
+                const t = f.Args()
+                return "«" + (t.At(1) if t.Size() > 1 else "") + "»"
+            }
+        }
+        if k == "NOTEMARK" return ""
+        return f.Result()
+    }
+
+    fn NoteMark(self, r NoteRef) String {
+        if !r.Note().CustomMark().IsNone() && !cells.IsText(r.Note().CustomMark(), "") return cells.OrEmpty(r.Note().CustomMark())
+        return cells.Or(self.NoteMarks().Get(r.Note()), "*")
+    }
+
+    fn Prepass(self) void {
+        self.NoteMarks().Clear()
+        self.Labels().Clear()
+        var fnValue = 0
+        var en = 0
+        for n in self.Doc().Notes(.None).Items() {
+            if n.Kind() == NoteKind.Footnote {
+                fnValue += 1
+                self.NoteMarks().Set(n.Clone(), NumberingFormatNumber(fnValue, self.Doc().FootnoteFormat()))
+            } else {
+                en += 1
+                self.NoteMarks().Set(n.Clone(), NumberingFormatNumber(en, self.Doc().EndnoteFormat()))
+            }
+        }
+        self.LabelLists(self.Doc().Body(), NewListCounter(self.Doc().Numbering()))
+    }
+
+    fn LabelLists(self, list BlockList, counter ListCounter) void {
+        for b in list.Items().Items() {
+            const p = b.AsParagraph()
+            if !p.IsNull() {
+                const pp = self.Doc().Styles().ResolvePara(p)
+                if pp.NumId() > 0 {
+                    const lab = counter.Label(pp.NumId(), numeric.MaxInt(0, pp.NumLevel()))
+                    if !lab.IsNone() && !cells.IsText(lab, "") {
+                        self.Labels().Set(p.Clone(), cells.OrEmpty(lab))
+                    }
+                }
+                continue
+            }
+            const t = b.AsTable()
+            if !t.IsNull() {
+                for r in t.Rows().Items() {
+                    for c in r.Cells().Items() {
+                        self.LabelLists(c.Blocks(), counter)
+                    }
+                }
+                continue
+            }
+            const fb = b.AsFieldBlock()
+            if !fb.IsNull() {
+                self.LabelLists(fb.Result(), counter)
+            }
+        }
+    }
+
+    fn OptsKey(self) String {
+        return self.Opts().Key() + "|" + format.I32(self.Doc().Styles().Generation())
+    }
+
+    fn ParaLayout(self, p Paragraph, width f64, overlay CharProps) ParaLayout {
+        const key = self.OptsKey() + "|" + values.Fixed(width, 2) + "|" + (overlay.Key() if !overlay.IsNull() else "")
+        const live = LayoutEngineIsLive(p)
+        if !live {
+            const e = values.ValueOr<CacheEntry>(self.Cache().Get(p), NoCacheEntry())
+            if !e.IsNull() && e.Version() == p.base.Version() && e.Key() == key {
+                e.SetSeen(self.CacheGen())
+                const lab = cells.OrEmpty(self.Labels().Get(p))
+                if cells.IsText(e.Pl().Label(), lab) return e.Pl()
+            }
+        }
+        self.Builder().SetOverlay(overlay.Clone())
+        const pl = self.BuildPara(p, width)
+        self.Builder().SetOverlay(NoCharProps())
+        pl.SetLive(live)
+        if !live {
+            const e = NewCacheEntry()
+            e.SetVersion(p.base.Version())
+            e.SetKey(strings.Copy(key))
+            e.SetPl(pl.Clone())
+            e.SetSeen(self.CacheGen())
+            self.Cache().Set(p.Clone(), e.Clone())
+        }
+        return pl
+    }
+
+    fn TabsFor(self, pp ParaProps, origin f64, width f64) typeset.Tabs {
+        const positions = cells.Reals()
+        const aligns = cells.Ints()
+        var last = 0.0
+        if !pp.Tabs().IsNull() {
+            for t in pp.Tabs().Items() {
+                if t.Align() == TabAlign.Clear || t.Align() == TabAlign.Bar continue
+                const pos = t.Pos() - origin
+                if pos <= 0.0 continue
+                positions.Add(pos)
+                var a = 0
+                if t.Align() == TabAlign.Center {
+                    a = 2
+                } else {
+                    if t.Align() == TabAlign.Right {
+                        a = 1
+                    } else {
+                        if t.Align() == TabAlign.Decimal {
+                            a = 3
+                        }
+                    }
+                }
+                aligns.Add(a)
+                last = numeric.Max(last, pos)
+            }
+        }
+        const step = self.Doc().DefaultTab() if self.Doc().DefaultTab() > 1.0 else 36.0
+        var next = numeric.Ceil((last + origin + 0.01) / step) * step - origin
+        while next < width + step && positions.Size() < 64 {
+            if next > last {
+                positions.Add(next)
+                aligns.Add(0)
+            }
+            next += step
+        }
+        const arr = typeset.NewTabs()
+        for i in range(0, positions.Size(), 1) {
+            var ta = sit.TabStopAlignment.Left
+            if aligns.At(i) == 1 {
+                ta = sit.TabStopAlignment.Right
+            } else {
+                if aligns.At(i) == 2 {
+                    ta = sit.TabStopAlignment.Center
+                } else {
+                    if aligns.At(i) == 3 {
+                        ta = sit.TabStopAlignment.Decimal
+                    }
+                }
+            }
+            arr.Add(ta, values.IntOfF64(positions.At(i) * f64.From(1024)), 46)
+        }
+        return arr
+    }
+
+    fn BuildPara(self, p Paragraph, width f64) ParaLayout {
+        const pl = NewParaLayout()
+        pl.SetPara(p.Clone())
+        pl.SetPp(self.Doc().Styles().ResolvePara(p))
+        const pp = pl.Pp()
+        pl.SetText(self.Builder().Build(p))
+        var indLeft = 0.0 if numeric.IsNaN(pp.IndLeft()) else pp.IndLeft()
+        const indRight = 0.0 if numeric.IsNaN(pp.IndRight()) else pp.IndRight()
+        var first = 0.0 if numeric.IsNaN(pp.IndFirst()) else pp.IndFirst()
+        const lab = self.Labels().Get(p)
+        if pp.NumId() > 0 && !lab.IsNone() {
+            const lvl = self.Doc().Numbering().Level(pp.NumId(), numeric.MaxInt(0, pp.NumLevel()))
+            if !lvl.IsNull() {
+                if numeric.IsNaN(p.Props().IndLeft()) && self.Doc().Styles().ParaChain(.Some(p.Style())).IndLeft() == self.Doc().Styles().DefaultPara().IndLeft() {
+                    indLeft = lvl.IndLeft()
+                }
+                if numeric.IsNaN(p.Props().IndFirst()) {
+                    first = -lvl.Hanging()
+                }
+            }
+            pl.SetLabel(cells.CopyOption(lab))
+            const ll = typeset.NewParagraph(self.Pctx())
+            const lc = pl.Text().FirstProps().Copy()
+            if !lvl.IsNull() && !lvl.LabelProps().IsNull() {
+                const lp = lvl.LabelProps().Copy()
+                if lvl.Format() == NumFormat.Bullet {
+                    lp.SetFont(.None)
+                }
+                lc.Overlay(lp)
+            }
+            lc.SetValign(VAlign.Baseline)
+            ll.SetFont(TextBuilderFontFor(lc))
+            ll.SetText(cells.OrEmpty(lab))
+            pl.SetLabelLayout(ll.Clone())
+        }
+        pl.SetIndLeft(indLeft)
+        pl.SetIndRight(indRight)
+        const origin = indLeft if !pl.Label().IsNone() else indLeft + numeric.Min(first, 0.0)
+        pl.SetOrigin(origin)
+        pl.SetLabelX(indLeft + first)
+        pl.SetWidth(width)
+        const avail = numeric.Max(12.0, width - origin - indRight)
+        pl.SetSpaceBefore(0.0 if numeric.IsNaN(pp.SpaceBefore()) else pp.SpaceBefore())
+        pl.SetSpaceAfter(0.0 if numeric.IsNaN(pp.SpaceAfter()) else pp.SpaceAfter())
+        const layout = self.MakeLayout(pl, avail, 0.0 if !pl.Label().IsNone() else first - numeric.Min(first, 0.0) + (first if first < 0.0 else 0.0), 0, -1)
+        layout.SetIndent(values.IntOfF64(first * 1024.0) if pl.Label().IsNone() else 0)
+        if pp.DropcapLines() > 0 && cells.Length(pl.Text().Text()) > 0 {
+            self.ApplyDropcap(pl, layout, avail)
+        }
+        self.CollectLines(pl, layout, 0, 0.0)
+        return pl
+    }
+
+    fn ApplyDropcap(self, pl ParaLayout, layout typeset.Paragraph, avail f64) void {
+        const t = pl.Text().Text()
+        const end = cells.CharOffset(t, 1)
+        if end <= 0 return
+        const letter = cells.Substring(t, 0, end)
+        const lineH = pl.Text().MaxSize() * 1.2
+        const h = lineH * f64.From(pl.Pp().DropcapLines())
+        const dc = typeset.NewParagraph(self.Pctx())
+        const c = pl.Text().FirstProps().Copy()
+        c.SetSize(h * 0.85)
+        dc.SetFont(TextBuilderFontFor(c))
+        dc.SetText(letter)
+        var ink = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+        var logical = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+        const extents = dc.Extents()
+        ink = extents.Ink
+        logical = extents.Logical
+        pl.SetDropcap(dc.Clone())
+        pl.SetDropcapW(f64.From(logical.Width) / f64.From(1024) + 4.0)
+        pl.SetDropcapH(h)
+        const attrs = pl.Text().Attrs().Copy()
+        const ink0 = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+        var a = typeset.ShapeAttribute(ink0, ink0)
+        a.SetStart(0)
+        a.SetEnd(values.UintOfI32(end))
+        attrs.Insert(a)
+        layout.SetAttributes(attrs)
+    }
+
+    fn MakeLayout(self, pl ParaLayout, width f64, indent f64, fromByte i32, toByte i32) typeset.Paragraph {
+        const layout = typeset.NewParagraph(self.Pctx())
+        layout.SetFont(TextBuilderFontFor(pl.Text().MarkProps()))
+        if fromByte > 0 || toByte >= 0 {
+            const e = toByte if toByte >= 0 else cells.Length(pl.Text().Text())
+            layout.SetText(cells.Substring(pl.Text().Text(), fromByte, e - fromByte))
+            layout.SetAttributes(attributesFrom(pl.Text().Attrs(), fromByte))
+        } else {
+            layout.SetText(pl.Text().Text())
+            layout.SetAttributes(pl.Text().Attrs())
+        }
+        layout.SetWidth(values.IntOfF64(width * f64.From(1024)))
+        layout.SetWrap(sit.WrapMode.WordChar)
+        const subject = pl.Pp().Align()
+        match subject {
+            Center: {
+                layout.SetAlignment(sit.LayoutAlignment.Center)
+            }
+            Right: {
+                layout.SetAlignment(sit.LayoutAlignment.Right)
+            }
+            Justify: {
+                layout.SetJustify(true)
+            }
+            _: {
+                layout.SetAlignment(sit.LayoutAlignment.Left)
+            }
+        }
+        layout.SetTabs(self.TabsFor(pl.Pp(), pl.Origin(), width))
+        return layout
+    }
+
+    fn LineMetrics(self, iter typeset.Paragraph, at i32, pp ParaProps, &height f64, &baseOff f64, &lx f64) void {
+        var ink = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+        var logical = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+        const extents = iter.PlacedLine(at)
+        ink = extents.Ink
+        logical = extents.Logical
+        const nat = f64.From(logical.Height) / f64.From(1024)
+        const asc = f64.From(iter.Baseline(at) - logical.Y) / f64.From(1024)
+        lx = f64.From(logical.X) / f64.From(1024)
+        const mult = 1.0 if numeric.IsNaN(pp.Line()) else pp.Line()
+        const subject = pp.LineRule()
+        match subject {
+            Exact: {
+                height = mult
+                baseOff = mult * 0.8
+            }
+            AtLeast: {
+                height = numeric.Max(nat, mult)
+                baseOff = height - (nat - asc)
+            }
+            _: {
+                height = nat * mult
+                baseOff = height - (nat - asc)
+            }
+        }
+    }
+
+    fn CollectLines(self, pl ParaLayout, layout typeset.Paragraph, byteBase i32, y0 f64) void {
+        const iter = layout
+        var n = 0
+        var y = y0
+        while true {
+            const line = iter.Line(n)
+            const li = NewLineInfo()
+            li.SetLayout(layout.Clone())
+            li.SetLineNo(n)
+            li.SetByteBase(byteBase)
+            var h = 0.0
+            var b = 0.0
+            var lx = 0.0
+            self.LineMetrics(iter, n, pl.Pp(), &h, &b, &lx)
+            li.SetX(pl.Origin() + lx)
+            li.SetTop(y)
+            li.SetHeight(h)
+            li.SetBaseline(y + b)
+            li.SetStartByte(line.StartIndex() + byteBase)
+            li.SetEndByte(line.StartIndex() + line.Length() + byteBase)
+            for pb in pl.Text().PageBreaks().Items() {
+                if pb == li.EndByte() {
+                    li.SetPageBreak(true)
+                }
+            }
+            for cb in pl.Text().ColumnBreaks().Items() {
+                if cb == li.EndByte() {
+                    li.SetColumnBreak(true)
+                }
+            }
+            pl.Lines().Add(li.Clone())
+            y += h
+            n += 1
+            if n >= iter.LineCount() break
+        }
+    }
+
+    fn Run(self) DocLayout {
+        self.SetCacheGen(self.CacheGen() + 1)
+        self.Prepass()
+        var last = NoDocLayout()
+        for pass in range(0, 3, 1) {
+            self.SetResult(NewDocLayout())
+            self.Result().SetNoteMarks(self.NoteMarks())
+            self.Result().SetLabels(self.Labels())
+            if !last.IsNull() {
+                const table = last.BookmarkPage()
+                for key in table.Keys().Items() {
+                    const entry = table.At(key)
+                    self.Result().BookmarkPage().Set(strings.Copy(key), entry)
+                }
+            }
+            self.SetFctx(NewFieldContext(self.Doc()))
+            self.Fctx().SetFilename(self.Filename())
+            self.Fctx().SetFilepath(self.Filepath())
+            self.Fctx().SetPages(self.AssumedPages())
+            self.FlowDocument()
+            self.FinishPages()
+            const total = self.Result().Pages().Size()
+            const changed = total != self.AssumedPages()
+            self.SetAssumedPages(total)
+            last = self.Result()
+            if !changed || !self.UsesNumpages() break
+        }
+        const stale = cells.Handles<Paragraph>()
+        const table = self.Cache()
+        for key in table.Keys().Items() {
+            const entry = table.At(key)
+            if entry.Seen() < self.CacheGen() - 2 {
+                stale.Add(key.Clone())
+            }
+        }
+        for p in stale.Items() {
+            discard self.Cache().Unset(p)
+        }
+        return self.Result()
+    }
+
+    fn UsesNumpages(self) bool {
+        for hf in self.Doc().HeaderFooters().Items() {
+            for b in hf.Blocks().Items().Items() {
+                const p = b.AsParagraph()
+                if p.IsNull() continue
+                for i in p.Inlines().Items() {
+                    if i.IsFieldRun() && (i.AsFieldRun().Kind() == "NUMPAGES" || i.AsFieldRun().Kind() == "SECTIONPAGES") return true
+                }
+            }
+        }
+        for p in self.Doc().Paragraphs(false).Items() {
+            for i in p.Inlines().Items() {
+                if i.IsFieldRun() && (i.AsFieldRun().Kind() == "NUMPAGES" || i.AsFieldRun().Kind() == "PAGEREF") return true
+            }
+        }
+        return false
+    }
+
+    fn DraftSection(self) Section {
+        const s = NewSection()
+        s.SetPageW(self.DraftWidth())
+        s.SetPageH(1e7)
+        s.SetMarginLeft(18.0)
+        s.SetMarginRight(18.0)
+        s.SetMarginTop(12.0)
+        s.SetMarginBottom(12.0)
+        s.SetColumns(1)
+        return s
+    }
+
+    fn FlowDocument(self) void {
+        self.SetOutlineHideBelow(-1)
+        self.SetLastOutlineLevel(-1)
+        const sections = self.Doc().Sections()
+        self.SetSecIndex(0)
+        self.SetSec(self.DraftSection() if self.Opts().Draft() else sections.At(0))
+        self.SetPageNumber(0)
+        self.NewPage(true)
+        const items = self.Doc().Body().Items()
+        for i in range(0, items.Size(), 1) {
+            const b = items.At(i)
+            self.PlaceBlock(b, items, i)
+            const p = b.AsParagraph()
+            if !p.IsNull() && !p.Section().IsNull() && !self.Opts().Draft() {
+                self.SetSecIndex(self.SecIndex() + 1)
+                if self.SecIndex() < sections.Size() {
+                    self.StartSection(sections.At(self.SecIndex()), sections.At(self.SecIndex() - 1))
+                }
+            }
+        }
+        self.PlaceEndnotes()
+    }
+
+    fn StartSection(self, next Section, prev Section) void {
+        const sameGeometry = numeric.Abs(next.PageW() - prev.PageW()) < 0.5 && numeric.Abs(next.PageH() - prev.PageH()) < 0.5 && numeric.Abs(next.MarginLeft() - prev.MarginLeft()) < 0.5 && numeric.Abs(next.MarginRight() - prev.MarginRight()) < 0.5
+        if next.Start() == SectionStart.Continuous && sameGeometry {
+            if self.ColX().Size() > 1 {
+                self.BalanceRegion()
+            }
+            const used = self.Y()
+            self.SetSec(next.Clone())
+            self.Page().SetSection(next.Clone())
+            self.SetupColumns(used)
+            return
+        }
+        if next.Start() == SectionStart.NextColumn && sameGeometry && self.Col() + 1 < self.ColX().Size() {
+            self.SetSec(next.Clone())
+            self.NextColumn()
+            return
+        }
+        self.SetSec(next.Clone())
+        self.NewPage(true)
+        if next.Start() == SectionStart.OddPage && self.Page().Number() % 2 == 0 {
+            self.NewPage(false)
+        } else {
+            if next.Start() == SectionStart.EvenPage && self.Page().Number() % 2 == 1 {
+                self.NewPage(false)
+            }
+        }
+    }
+
+    fn SetupColumns(self, top f64) void {
+        self.SetRegionTop(top)
+        self.SetY(top)
+        const n = 1 if self.Opts().Draft() else numeric.MaxInt(1, self.Sec().Columns())
+        const left = self.Sec().MarginLeft() + self.Sec().Gutter()
+        const cw = self.Sec().PageW() - left - self.Sec().MarginRight()
+        self.SetColW((cw - self.Sec().ColumnSpace() * f64.From(n - 1)) / f64.From(n) if n > 1 else cw)
+        const xs = values.RealsFilled(n, 0.0)
+        for i in range(0, n, 1) {
+            xs.Set(i, left + f64.From(i) * (self.ColW() + self.Sec().ColumnSpace()))
+        }
+        self.SetColX(xs.Copy())
+        self.SetCol(0)
+        self.SetRegionLineStart(self.Page().Lines().Size())
+        self.SetRegionDecoStart(self.Page().Decos().Size())
+        self.SetRegionObjStart(self.Page().Objects().Size())
+        self.RegionBlocks().Clear()
+    }
+
+    fn PickHeader(self, s Section, first bool, even bool) HeaderFooter {
+        var h = NoHeaderFooter()
+        if first && s.TitlePage() {
+            const found = s.HeaderFirst()
+            h = found.Clone() if !found.IsNull() else NewHeaderFooter()
+        } else {
+            if even && self.Doc().EvenOddHeaders() {
+                const found = s.HeaderEven()
+                h = found.Clone() if !found.IsNull() else self.InheritedHeader(s, 1)
+            } else {
+                const found = s.HeaderDefault()
+                h = found.Clone() if !found.IsNull() else self.InheritedHeader(s, 0)
+            }
+        }
+        return h
+    }
+
+    fn PickFooter(self, s Section, first bool, even bool) HeaderFooter {
+        var h = NoHeaderFooter()
+        if first && s.TitlePage() {
+            const found = s.FooterFirst()
+            h = found.Clone() if !found.IsNull() else NewHeaderFooter()
+        } else {
+            if even && self.Doc().EvenOddHeaders() {
+                const found = s.FooterEven()
+                h = found.Clone() if !found.IsNull() else self.InheritedFooter(s, 1)
+            } else {
+                const found = s.FooterDefault()
+                h = found.Clone() if !found.IsNull() else self.InheritedFooter(s, 0)
+            }
+        }
+        return h
+    }
+
+    fn InheritedHeader(self, s Section, kind i32) HeaderFooter {
+        const list = self.Doc().Sections()
+        const idx = list.IndexOf(s)
+        for i in range(idx - 1, 0 - 1, -1) {
+            const h = list.At(i).HeaderEven() if kind == 1 else list.At(i).HeaderDefault()
+            if !h.IsNull() return h.Clone()
+        }
+        return NoHeaderFooter()
+    }
+
+    fn InheritedFooter(self, s Section, kind i32) HeaderFooter {
+        const list = self.Doc().Sections()
+        const idx = list.IndexOf(s)
+        for i in range(idx - 1, 0 - 1, -1) {
+            const h = list.At(i).FooterEven() if kind == 1 else list.At(i).FooterDefault()
+            if !h.IsNull() return h.Clone()
+        }
+        return NoHeaderFooter()
+    }
+
+    fn NewPage(self, sectionStart bool) void {
+        if !self.Page().IsNull() {
+            self.FinishPageNotes()
+        }
+        self.SetPage(NewPageBox())
+        self.Page().SetIndex(self.Result().Pages().Size())
+        self.Page().SetWidth(self.Sec().PageW())
+        self.Page().SetHeight(self.Sec().PageH())
+        self.Page().SetSection(self.Sec())
+        self.Page().SetSectionIndex(self.SecIndex())
+        self.Page().SetFirstOfSection(sectionStart)
+        if sectionStart && self.Sec().PageStart() >= 0 {
+            self.SetPageNumber(self.Sec().PageStart())
+        } else {
+            self.SetPageNumber(self.PageNumber() + 1)
+        }
+        self.Page().SetNumber(self.PageNumber())
+        self.Page().SetNumberText(NumberingFormatNumber(self.PageNumber(), self.Sec().PageFormat()))
+        self.Result().Pages().Add(self.Page())
+        self.Exclusions().Clear()
+        self.SetNotesH(0.0)
+        var top = self.Sec().MarginTop()
+        var bot = self.Sec().PageH() - self.Sec().MarginBottom()
+        if !self.Opts().Draft() {
+            const even = self.PageNumber() % 2 == 0
+            self.Page().SetHeader(self.PickHeader(self.Sec(), sectionStart, even))
+            self.Page().SetFooter(self.PickFooter(self.Sec(), sectionStart, even))
+            self.Fctx().SetPage(self.PageNumber())
+            self.Fctx().SetPageFormat(self.Sec().PageFormat())
+            if !self.Page().Header().IsNull() && !self.Page().Header().IsBlank() {
+                const f = self.LayoutFrame(self.Page().Header().Blocks(), self.Sec().PageW() - self.Sec().MarginLeft() - self.Sec().MarginRight() - self.Sec().Gutter(), Region.Header, NoCharProps())
+                const hb = self.Sec().HeaderDist() + f.Height()
+                if hb + 4.0 > top {
+                    top = hb + 4.0
+                }
+            }
+            if !self.Page().Footer().IsNull() && !self.Page().Footer().IsBlank() {
+                const f = self.LayoutFrame(self.Page().Footer().Blocks(), self.Sec().PageW() - self.Sec().MarginLeft() - self.Sec().MarginRight() - self.Sec().Gutter(), Region.Footer, NoCharProps())
+                const ft = self.Sec().PageH() - self.Sec().FooterDist() - f.Height()
+                if ft - 4.0 < bot {
+                    bot = ft - 4.0
+                }
+            }
+        }
+        self.Page().SetBodyTop(top)
+        self.Page().SetBodyBottom(bot)
+        self.Page().SetBodyLeft(self.Sec().MarginLeft() + self.Sec().Gutter())
+        self.Page().SetBodyRight(self.Sec().PageW() - self.Sec().MarginRight())
+        self.SetBottom(bot)
+        self.SetupColumns(top)
+        if self.Opts().Draft() {
+            self.SetBottom(1e9)
+        }
+    }
+
+    fn NextColumn(self) void {
+        if self.Col() + 1 < self.ColX().Size() {
+            self.SetCol(self.Col() + 1)
+            self.SetY(self.RegionTop())
+            return
+        }
+        self.NewPage(false)
+    }
+
+    fn Avail(self) f64 {
+        return self.Bottom() - self.NotesH() - self.Y()
+    }
+
+    fn AtTop(self) bool {
+        return numeric.Abs(self.Y() - self.RegionTop()) < 0.01
+    }
+
+    fn PlaceBlock(self, b Block, siblings cells.List<Block>, idx i32) void {
+        self.RegionBlocks().Add(b.Clone())
+        if b.IsParagraph() {
+            self.PlaceParagraph(b.AsParagraph(), siblings, idx)
+        } else {
+            if b.IsTable() {
+                self.PlaceTable(b.AsTable())
+            } else {
+                if b.IsFieldBlock() {
+                    const fb = b.AsFieldBlock()
+                    var i = 0
+                    while i < fb.Result().Size() {
+                        const inner = fb.Result().Get(i)
+                        if inner.IsParagraph() {
+                            self.PlaceParagraph(inner.AsParagraph(), fb.Result().Items(), i)
+                        } else {
+                            if inner.IsTable() {
+                                self.PlaceTable(inner.AsTable())
+                            }
+                        }
+                        i += 1
+                    }
+                }
+            }
+        }
+    }
+
+    fn ContextualSkip(self, p Paragraph, siblings cells.List<Block>, idx i32, before bool) bool {
+        const pp = self.Doc().Styles().ResolvePara(p)
+        if !pp.Contextual().On() return false
+        const j = idx - 1 if before else idx + 1
+        if j < 0 || j >= siblings.Size() return false
+        const q = siblings.At(j).AsParagraph()
+        return !q.IsNull() && q.Style() == p.Style()
+    }
+
+    fn KeepChainHeight(self, siblings cells.List<Block>, idx i32) f64 {
+        var h = 0.0
+        var i = idx
+        while i < siblings.Size() {
+            const p = siblings.At(i).AsParagraph()
+            if p.IsNull() break
+            const pl = self.ParaLayout(p, self.ColW(), NoCharProps())
+            if i > idx {
+                h += pl.SpaceBefore()
+            }
+            const keep = pl.Pp().KeepNext().On()
+            if !keep || i > idx + 8 {
+                if i > idx && pl.Lines().Size() > 0 {
+                    h += pl.Lines().At(0).Height() + (pl.Lines().At(1).Height() if pl.Lines().Size() > 1 else 0.0)
+                }
+                break
+            }
+            h += pl.ContentHeight() + pl.SpaceAfter()
+            i += 1
+        }
+        return h
+    }
+
+    fn PlaceParagraph(self, p Paragraph, siblings cells.List<Block>, idx i32) void {
+        if self.OutlineMode() && p.base.Parent().Same(self.Doc().Body()) {
+            const lvl = self.Doc().Styles().OutlineLevel(p)
+            const level = lvl if lvl >= 0 else 9
+            if self.OutlineHideBelow() >= 0 {
+                if level > self.OutlineHideBelow() return
+                self.SetOutlineHideBelow(-1)
+            }
+            if level < 9 && level + 1 > self.OutlineShow() return
+            if level == 9 && !self.OutlineBody() return
+            if self.Collapsed().Has(p) {
+                self.SetOutlineHideBelow(level)
+            }
+            const shift = f64.From((self.LastOutlineLevel() + 1 if level == 9 else level) * 22 + 20)
+            const saved = self.ColX().At(self.Col())
+            self.ColX().Set(self.Col(), saved + shift)
+            const savedW = self.ColW()
+            self.SetColW(numeric.Max(60.0, self.ColW() - shift))
+            const top = self.Y()
+            self.PlaceParagraphInner(p, siblings, idx)
+            const mark = NewDeco(DecoKind.Separator, saved + shift - 14.0, top + 2.0, 10.0, 10.0)
+            mark.SetText("outline-body" if level == 9 else ("outline-collapsed" if self.Collapsed().Has(p) else "outline-heading"))
+            self.Page().Decos().Add(mark.Clone())
+            self.ColX().Set(self.Col(), saved)
+            self.SetColW(savedW)
+            if level < 9 {
+                self.SetLastOutlineLevel(level)
+            }
+            return
+        }
+        self.PlaceParagraphInner(p, siblings, idx)
+    }
+
+    fn PlaceParagraphInner(self, p Paragraph, siblings cells.List<Block>, idx i32) void {
+        self.Fctx().SetPage(self.Page().Number())
+        const pl = self.ParaLayout(p, self.ColW(), NoCharProps())
+        if pl.Pp().PageBreakBefore().On() && !(self.AtTop() && self.Col() == 0 && self.Page().Lines().Size() == 0) && !self.Opts().Draft() {
+            self.NewPage(false)
+        }
+        var sb = 0.0 if self.ContextualSkip(p, siblings, idx, true) else pl.SpaceBefore()
+        const sa = 0.0 if self.ContextualSkip(p, siblings, idx, false) else pl.SpaceAfter()
+        if self.AtTop() && self.Page().Lines().Size() > 0 && self.Col() == 0 {
+            sb = 0.0
+        }
+        if self.AtTop() && self.Col() > 0 {
+            sb = 0.0
+        }
+        if !self.Opts().Draft() && !self.AtTop() {
+            const need = pl.ContentHeight() + sb
+            if pl.Pp().KeepNext().On() {
+                const chain = self.KeepChainHeight(siblings, idx) + sb
+                if chain <= self.Bottom() - self.RegionTop() && chain > self.Avail() {
+                    self.NextColumn()
+                }
+            } else {
+                if pl.Pp().KeepLines().On() && need <= self.Bottom() - self.RegionTop() && need > self.Avail() {
+                    self.NextColumn()
+                } else {
+                    if pl.Lines().Size() > 0 && sb + pl.Lines().At(0).Height() > self.Avail() {
+                        self.NextColumn()
+                    }
+                }
+            }
+        }
+        if !self.AtTop() {
+            self.SetY(self.Y() + sb)
+        }
+        const paraTop = self.Y()
+        const paraPage = self.Page().Index()
+        const anchored = self.AnchoredFloats(pl)
+        if anchored.Size() > 0 {
+            self.PlaceFloats(pl, anchored, paraTop)
+        }
+        const constrained = self.NeedsConstrained(pl, paraTop)
+        const placed = cells.Handles<LineBox>()
+        if !constrained {
+            self.PlaceLines(pl, placed)
+        } else {
+            self.PlaceLinesConstrained(pl, placed)
+        }
+        self.DecorateParagraph(pl, placed)
+        self.SetY(self.Y() + sa)
+        self.IndexMarks(pl, placed)
+    }
+
+    fn AnchoredFloats(self, pl ParaLayout) cells.List<ObjRef> {
+        return pl.Text().Floats()
+    }
+
+    fn PlaceFloats(self, pl ParaLayout, floats cells.List<ObjRef>, paraTop f64) void {
+        for o in floats.Items() {
+            const f = o.Item().AsFloatingInline()
+            if f.IsNull() continue
+            var fx = 0.0
+            var fy = 0.0
+            const colLeft = self.ColX().At(self.Col())
+            const subject = f.Hrel()
+            match subject {
+                Page: {
+                    fx = 0.0
+                }
+                Margin: {
+                    fx = self.Page().BodyLeft()
+                }
+                _: {
+                    fx = colLeft
+                }
+            }
+            const spanW = self.Page().Width() if f.Hrel() == HRel.Page else (self.Page().BodyRight() - self.Page().BodyLeft() if f.Hrel() == HRel.Margin else self.ColW())
+            const subject2 = f.Halign()
+            match subject2 {
+                Center: {
+                    fx += (spanW - f.Width()) / 2.0
+                }
+                Right: {
+                    fx += spanW - f.Width()
+                }
+                Left: {
+                }
+                _: {
+                    fx += f.Hoff()
+                }
+            }
+            const subject3 = f.Vrel()
+            match subject3 {
+                Page: {
+                    fy = f.Voff()
+                }
+                Margin: {
+                    fy = self.Page().BodyTop() + f.Voff()
+                }
+                _: {
+                    fy = paraTop + f.Voff()
+                }
+            }
+            fx = numeric.Clamp(fx, 0.0, numeric.Max(0.0, self.Page().Width() - f.Width()))
+            fy = numeric.Clamp(fy, 0.0, numeric.Max(0.0, self.Page().Height() - f.Height()))
+            const box = NewObjBox(f.base, pl.Para(), fx, fy, f.Width(), f.Height())
+            box.SetFloating(true)
+            box.SetRegion(Region.Body)
+            const shape = f.base.AsShapeRun()
+            if !shape.IsNull() && shape.Text().Size() > 0 {
+                const inner = self.LayoutFrame(shape.Text(), numeric.Max(12.0, f.Width() - 14.0), Region.Frame, NoCharProps())
+                inner.Translate(fx + 7.0, fy + 4.0)
+                box.SetInner(inner.Clone())
+                for il in inner.Lines().Items() {
+                    il.SetPage(self.Page().Index())
+                    self.Result().IndexLine(il)
+                }
+            }
+            self.Page().Objects().Add(box.Clone())
+            if f.Wrap() == Wrap.Square || f.Wrap() == Wrap.Tight {
+                self.Exclusions().Add(NewRect(fx - f.Dist(), fy - f.Dist() * 0.5, f.Width() + 2.0 * f.Dist(), f.Height() + f.Dist()))
+            } else {
+                if f.Wrap() == Wrap.TopBottom {
+                    self.Exclusions().Add(NewRect(0.0, fy - f.Dist() * 0.5, self.Page().Width(), f.Height() + f.Dist()))
+                }
+            }
+        }
+    }
+
+    fn NeedsConstrained(self, pl ParaLayout, top f64) bool {
+        if self.Exclusions().Size() == 0 && pl.Dropcap().IsNull() return false
+        const h = pl.ContentHeight() + 40.0
+        if !pl.Dropcap().IsNull() return true
+        for r in self.Exclusions().Items() {
+            if r.Y() < top + h && r.Y() + r.H() > top && r.X() < self.ColX().At(self.Col()) + self.ColW() && r.X() + r.W() > self.ColX().At(self.Col()) return true
+        }
+        return false
+    }
+
+    fn Register(self, lb LineBox, placed cells.List<LineBox>) void {
+        lb.SetPage(self.Page().Index())
+        lb.SetRegion(Region.Body)
+        self.Page().Lines().Add(lb.Clone())
+        self.Result().IndexLine(lb)
+        placed.Add(lb.Clone())
+    }
+
+    fn NotesForLine(self, pl ParaLayout, li LineInfo) f64 {
+        var extra = 0.0
+        for item in pl.Para().Inlines().Items() {
+            const r = item.AsNoteRef()
+            if r.IsNull() || r.Note().Kind() != NoteKind.Footnote continue
+            const off = pl.Para().OffsetOf(r.base)
+            const b = pl.Text().ToByte(off)
+            if b < li.StartByte() || b >= li.EndByte() continue
+            if self.Page().Notes().Contains(r) continue
+            const f = self.LayoutNote(r)
+            extra += f.Height() + 2.0
+            if self.Page().Notes().Size() == 0 && extra > 0.0 {
+                extra = extra + 12.0
+            }
+        }
+        return extra
+    }
+
+    fn AddLineNotes(self, pl ParaLayout, li LineInfo, extra f64) void {
+        if extra <= 0.0 return
+        for item in pl.Para().Inlines().Items() {
+            const r = item.AsNoteRef()
+            if r.IsNull() || r.Note().Kind() != NoteKind.Footnote continue
+            const off = pl.Para().OffsetOf(r.base)
+            const b = pl.Text().ToByte(off)
+            if b < li.StartByte() || b >= li.EndByte() continue
+            if !self.Page().Notes().Contains(r) {
+                self.Page().Notes().Add(r.Clone())
+            }
+        }
+        self.SetNotesH(self.NotesH() + extra)
+    }
+
+    fn PlaceLines(self, pl ParaLayout, placed cells.List<LineBox>) void {
+        const n = pl.Lines().Size()
+        var i = 0
+        while i < n {
+            const li = pl.Lines().At(i)
+            const noteExtra = 0.0 if self.Opts().Draft() else self.NotesForLine(pl, li)
+            if !self.Opts().Draft() && li.Height() + noteExtra > self.Avail() && !(self.AtTop() && placed.Size() == 0 && self.Page().Lines().Size() == 0) {
+                if !self.AtTop() || placed.Size() > 0 {
+                    const widow = pl.Pp().Widow() != Tri.Off
+                    if widow && i == 1 && n > 2 && placed.Size() == 1 && !self.AtTopOfPara(placed) {
+                        self.Unplace(placed)
+                        i = 0
+                        self.NextColumn()
+                        continue
+                    }
+                    if widow && n - i == 1 && i >= 2 && placed.Size() >= 2 {
+                        const lastp = placed.At(placed.Size() - 1)
+                        self.UnplaceOne(placed, lastp)
+                        i -= 1
+                        self.NextColumn()
+                        continue
+                    }
+                    self.NextColumn()
+                    continue
+                }
+            }
+            self.AddLineNotes(pl, li, noteExtra)
+            const lb = NewLineBox()
+            lb.SetPl(pl.Clone())
+            lb.SetInfo(li.Clone())
+            lb.SetX(self.ColX().At(self.Col()))
+            lb.SetTop(self.Y())
+            lb.SetBaseline(self.Y() + (li.Baseline() - li.Top()))
+            lb.SetHeight(li.Height())
+            lb.SetClipX0(self.ColX().At(self.Col()))
+            lb.SetClipX1(self.ColX().At(self.Col()) + self.ColW())
+            lb.SetFirst(i == 0)
+            lb.SetLast(i == n - 1)
+            self.Register(lb, placed)
+            self.PlaceInlineObjects(pl, lb)
+            self.SetY(self.Y() + li.Height())
+            i += 1
+            if li.PageBreak() && !self.Opts().Draft() && i <= n {
+                self.NewPage(false)
+            } else {
+                if li.ColumnBreak() && !self.Opts().Draft() {
+                    self.NextColumn()
+                }
+            }
+        }
+    }
+
+    fn AtTopOfPara(self, placed cells.List<LineBox>) bool {
+        return placed.Size() > 0 && numeric.Abs(placed.At(0).Top() - self.RegionTop()) < 0.01
+    }
+
+    fn Unplace(self, placed cells.List<LineBox>) void {
+        for lb in placed.Items() {
+            self.UnplaceLine(lb)
+        }
+        placed.Clear()
+    }
+
+    fn UnplaceOne(self, placed cells.List<LineBox>, lb LineBox) void {
+        self.UnplaceLine(lb)
+        discard placed.Remove(lb)
+    }
+
+    fn UnplaceLine(self, lb LineBox) void {
+        const pg = self.Result().Pages().At(lb.Page())
+        discard pg.Lines().Remove(lb)
+        const list = values.ValueOr<cells.List<LineBox>>(self.Result().ParaLines().Get(lb.Para()), cells.NullList<LineBox>())
+        if !list.IsNull() {
+            discard list.Remove(lb)
+        }
+        if !list.IsNull() && list.Size() == 0 {
+            discard self.Result().ParaLines().Unset(lb.Para())
+            discard self.Result().ParaPage().Unset(lb.Para())
+        }
+        for i in range(pg.Objects().Size() - 1, 0 - 1, -1) {
+            const o = pg.Objects().At(i)
+            if o.Para().Same(lb.Para()) && !o.Floating() && o.Y() >= lb.Top() - 0.01 && o.Y() <= lb.Top() + lb.Height() + 0.01 {
+                discard pg.Objects().RemoveAt(i)
+            }
+        }
+    }
+
+    fn PlaceLinesConstrained(self, pl ParaLayout, placed cells.List<LineBox>) void {
+        var pos = 0
+        const total = cells.Length(pl.Text().Text())
+        var first = true
+        const firstIndent = 0.0 if numeric.IsNaN(pl.Pp().IndFirst()) else pl.Pp().IndFirst()
+        const dcBottom = self.Y() + pl.DropcapH()
+        if !pl.Dropcap().IsNull() {
+            const r = NewRect(self.ColX().At(self.Col()) + pl.Origin() - 1.0, self.Y(), pl.DropcapW() + 1.0, pl.DropcapH())
+            self.Exclusions().Add(r.Clone())
+            const d = NewDeco(DecoKind.Fill, self.ColX().At(self.Col()) + pl.Origin(), self.Y(), pl.DropcapW(), pl.DropcapH())
+            d.SetKind(DecoKind.Separator)
+            d.SetText("dropcap")
+            d.SetData(pl.Clone())
+            self.Page().Decos().Add(d.Clone())
+        }
+        var guard = 0
+        while true {
+            var holds = pos < total || first
+            if holds {
+                const before = guard
+                guard += 1
+                holds = before < 10000
+            }
+            if !holds break
+            const est = pl.Text().MaxSize() * 1.25
+            const x0 = self.ColX().At(self.Col()) + pl.Origin()
+            const x1 = self.ColX().At(self.Col()) + self.ColW() - pl.IndRight()
+            var seg0 = 0.0
+            var seg1 = 0.0
+            self.FreeInterval(x0, x1, self.Y(), est, &seg0, &seg1)
+            if seg1 - seg0 < 18.0 {
+                const jump = self.NextClearY(x0, x1, self.Y(), est)
+                if jump > self.Y() && jump < self.Bottom() {
+                    self.SetY(jump)
+                    continue
+                }
+                if !self.AtTop() {
+                    self.NextColumn()
+                    continue
+                }
+                seg0 = x0
+                seg1 = x1
+            }
+            var ind = firstIndent if first && pl.Label().IsNone() else 0.0
+            if ind < 0.0 {
+                ind = 0.0
+            }
+            const layout = self.MakeLayout(pl, seg1 - seg0 - ind, 0.0, pos, -1)
+            if !pl.Dropcap().IsNull() && pos == 0 {
+                const attrs = pl.Text().Attrs().Copy()
+                const z = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+                var a = typeset.ShapeAttribute(z, z)
+                a.SetStart(0)
+                a.SetEnd(values.UintOfI32(cells.CharOffset(pl.Text().Text(), 1)))
+                attrs.Insert(a)
+                layout.SetAttributes(attrs)
+            }
+            layout.SetIndent(0)
+            const iter = layout
+            const line = iter.Line(0)
+            var h = 0.0
+            var b = 0.0
+            var lx = 0.0
+            self.LineMetrics(iter, 0, pl.Pp(), &h, &b, &lx)
+            if h > self.Avail() && !(self.AtTop() && placed.Size() == 0) {
+                self.NextColumn()
+                continue
+            }
+            const li = NewLineInfo()
+            li.SetLayout(layout.Clone())
+            li.SetLineNo(0)
+            li.SetByteBase(pos)
+            li.SetX(0.0)
+            li.SetTop(0.0)
+            li.SetHeight(h)
+            li.SetBaseline(b)
+            li.SetStartByte(pos)
+            var len = line.Length()
+            if len == 0 && pos < total {
+                len = total - pos
+            }
+            li.SetEndByte(pos + len)
+            const isLast = li.EndByte() >= total || layout.LineCount() == 1
+            if pl.Pp().Align() == Align.Justify && !isLast {
+                layout.SetWidth(values.IntOfF64((seg1 - seg0 - ind) * f64.From(1024)))
+            }
+            for pb in pl.Text().PageBreaks().Items() {
+                if pb == li.EndByte() {
+                    li.SetPageBreak(true)
+                }
+            }
+            const lb = NewLineBox()
+            lb.SetPl(pl.Clone())
+            lb.SetInfo(li.Clone())
+            lb.SetX(seg0 + ind + lx)
+            lb.SetTop(self.Y())
+            lb.SetBaseline(self.Y() + b)
+            lb.SetHeight(h)
+            lb.SetClipX0(self.ColX().At(self.Col()))
+            lb.SetClipX1(self.ColX().At(self.Col()) + self.ColW())
+            lb.SetFirst(first)
+            lb.SetLast(isLast)
+            self.Register(lb, placed)
+            self.PlaceInlineObjects(pl, lb)
+            self.SetY(self.Y() + h)
+            first = false
+            pos = li.EndByte()
+            if isLast break
+            if li.PageBreak() {
+                self.NewPage(false)
+            }
+        }
+        if !pl.Dropcap().IsNull() && self.Y() < dcBottom && dcBottom < self.Bottom() {
+            self.SetY(dcBottom)
+        }
+    }
+
+    fn FreeInterval(self, x0 f64, x1 f64, top f64, h f64, &s0 f64, &s1 f64) void {
+        const a = x0
+        const b = x1
+        var best0 = x0
+        var best1 = x1
+        const blocks = cells.Handles<Rect>()
+        for r in self.Exclusions().Items() {
+            if r.Y() < top + h && r.Y() + r.H() > top && r.X() < x1 && r.X() + r.W() > x0 {
+                blocks.Add(r.Clone())
+            }
+        }
+        if blocks.Size() == 0 {
+            s0 = x0
+            s1 = x1
+            return
+        }
+        blocks.Sort(fn(p Rect, q Rect) i32 {
+            -1 if p.X() < q.X() else (1 if p.X() > q.X() else 0)
+        })
+        var best = -1.0
+        var cur = a
+        for r2 in blocks.Items() {
+            if r2.X() > cur && r2.X() - cur > best {
+                best = r2.X() - cur
+                best0 = cur
+                best1 = r2.X()
+            }
+            cur = numeric.Max(cur, r2.X() + r2.W())
+        }
+        if b - cur > best {
+            best = b - cur
+            best0 = cur
+            best1 = b
+        }
+        if best <= 0.0 {
+            s0 = x0
+            s1 = x0
+            return
+        }
+        s0 = best0
+        s1 = best1
+    }
+
+    fn NextClearY(self, x0 f64, x1 f64, top f64, h f64) f64 {
+        var ny = top
+        for r in self.Exclusions().Items() {
+            if r.Y() < top + h && r.Y() + r.H() > top && r.X() < x1 && r.X() + r.W() > x0 {
+                ny = numeric.Max(ny, r.Y() + r.H())
+            }
+        }
+        return ny
+    }
+
+    fn PlaceInlineObjects(self, pl ParaLayout, lb LineBox) void {
+        for o in pl.Text().Objects().Items() {
+            if o.ByteIndex() < lb.Info().StartByte() || o.ByteIndex() >= lb.Info().EndByte() continue
+            var w = 0.0
+            var asc = 0.0
+            var desc = 0.0
+            var fl = false
+            TextBuilderObjectMetrics(o.Item(), &w, &asc, &desc, &fl)
+            const ox = lb.CaretX(o.ByteIndex())
+            const box = NewObjBox(o.Item(), pl.Para(), ox, lb.Baseline() - asc, w, asc + desc)
+            box.SetRegion(lb.Region())
+            const shape = o.Item().AsShapeRun()
+            if !shape.IsNull() && shape.Text().Size() > 0 {
+                const inner = self.LayoutFrame(shape.Text(), numeric.Max(12.0, w - 14.0), Region.Frame, NoCharProps())
+                inner.Translate(ox + 7.0, lb.Baseline() - asc + 4.0)
+                box.SetInner(inner.Clone())
+                for il in inner.Lines().Items() {
+                    il.SetPage(lb.Page())
+                    self.Result().IndexLine(il)
+                }
+            }
+            const pg = self.Result().Pages().At(lb.Page())
+            pg.Objects().Add(box.Clone())
+        }
+    }
+
+    fn DecorateParagraph(self, pl ParaLayout, placed cells.List<LineBox>) void {
+        if placed.Size() == 0 return
+        const pp = pl.Pp()
+        const border = !pp.BorderTop().IsNull() && pp.BorderTop().Visible() || !pp.BorderBottom().IsNull() && pp.BorderBottom().Visible() || !pp.BorderLeft().IsNull() && pp.BorderLeft().Visible() || !pp.BorderRight().IsNull() && pp.BorderRight().Visible()
+        if pp.Shading().IsNone() && !border && pl.Label().IsNone() return
+        var i = 0
+        while i < placed.Size() {
+            const pg = placed.At(i).Page()
+            const top = placed.At(i).Top()
+            var bot = top
+            var j = i
+            const cx0 = placed.At(i).ClipX0()
+            while j < placed.Size() && placed.At(j).Page() == pg && numeric.Abs(placed.At(j).ClipX0() - cx0) < 0.5 {
+                bot = placed.At(j).Top() + placed.At(j).Height()
+                j += 1
+            }
+            const pageBox = self.Result().Pages().At(pg)
+            const x0 = cx0 + pl.IndLeft() - 4.0
+            const x1 = placed.At(i).ClipX1() - pl.IndRight() + 4.0
+            if !pp.Shading().IsNone() {
+                const d = NewDeco(DecoKind.Fill, x0, top - 1.0, x1 - x0, bot - top + 2.0)
+                d.SetColor(cells.OrEmpty(pp.Shading()))
+                pageBox.Decos().Add(d.Clone())
+            }
+            const firstFrag = i == 0
+            const lastFrag = j == placed.Size()
+            if !pp.BorderTop().IsNull() && pp.BorderTop().Visible() && firstFrag {
+                pageBox.Decos().Add(self.BorderLine(x0, top - 2.0, x1, top - 2.0, pp.BorderTop()))
+            }
+            if !pp.BorderBottom().IsNull() && pp.BorderBottom().Visible() && lastFrag {
+                pageBox.Decos().Add(self.BorderLine(x0, bot + 2.0, x1, bot + 2.0, pp.BorderBottom()))
+            }
+            if !pp.BorderLeft().IsNull() && pp.BorderLeft().Visible() {
+                pageBox.Decos().Add(self.BorderLine(x0, top - 2.0, x0, bot + 2.0, pp.BorderLeft()))
+            }
+            if !pp.BorderRight().IsNull() && pp.BorderRight().Visible() {
+                pageBox.Decos().Add(self.BorderLine(x1, top - 2.0, x1, bot + 2.0, pp.BorderRight()))
+            }
+            i = j
+        }
+    }
+
+    fn BorderLine(self, x0 f64, y0 f64, x1 f64, y1 f64, b Border) Deco {
+        const d = NewDeco(DecoKind.Line, x0, y0, x1 - x0, y1 - y0)
+        d.SetColor(b.Color())
+        d.SetWidth(b.Width())
+        d.SetStyle(b.Style())
+        return d
+    }
+
+    fn IndexMarks(self, pl ParaLayout, placed cells.List<LineBox>) void {
+        if placed.Size() == 0 return
+        var off = 0
+        for item in pl.Para().Inlines().Items() {
+            const m = item.AsMark()
+            if !m.IsNull() {
+                const b = pl.Text().ToByte(off)
+                var where = placed.At(0)
+                for lb in placed.Items() {
+                    if b >= lb.Info().StartByte() && b <= lb.Info().EndByte() {
+                        where = lb.Clone()
+                        break
+                    }
+                }
+                if m.Kind() == MarkKind.BookmarkStart && !self.Result().BookmarkPage().Has(m.Name()) {
+                    self.Result().BookmarkPage().Set(m.Name(), self.Result().Pages().At(where.Page()).Number())
+                } else {
+                    if m.Kind() == MarkKind.CommentStart || m.Kind() == MarkKind.CommentEnd {
+                        const pg = self.Result().Pages().At(where.Page())
+                        if m.Kind() == MarkKind.CommentStart {
+                            const a = NewCommentAnchor()
+                            a.SetIdValue(m.Name())
+                            a.SetX(where.CaretX(b))
+                            a.SetY(where.Top())
+                            a.SetYEnd(where.Top() + where.Height())
+                            a.SetXEnd(a.X())
+                            pg.Comments().Add(a.Clone())
+                        } else {
+                            for p2 in self.Result().Pages().Items() {
+                                for a in p2.Comments().Items() {
+                                    if a.IdValue() == m.Name() {
+                                        a.SetXEnd(where.CaretX(b))
+                                        a.SetYEnd(where.Top() + where.Height())
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            off += item.Length()
+        }
+        for lb in placed.Items() {
+            for o in pl.Text().Tabs().Items() {
+                if o.ByteIndex() < lb.Info().StartByte() || o.ByteIndex() >= lb.Info().EndByte() continue
+                self.AddLeader(pl, lb, o.ByteIndex())
+            }
+        }
+    }
+
+    fn AddLeader(self, pl ParaLayout, lb LineBox, byteIndex i32) void {
+        if pl.Pp().Tabs().IsNull() return
+        const x0 = lb.CaretX(byteIndex)
+        const x1 = lb.CaretX(byteIndex + 1)
+        if x1 - x0 < 6.0 return
+        const rel = x1 - lb.ClipX0()
+        var stop = NoTabStop()
+        for t in pl.Pp().Tabs().Items() {
+            const tabx = t.Pos()
+            if stop.IsNull() && numeric.Abs(tabx - rel) < 40.0 && tabx >= rel - 40.0 {
+                stop = t.Clone()
+            }
+        }
+        if stop.IsNull() || stop.Leader() == TabLeader.None return
+        const d = NewDeco(DecoKind.Leader, x0 + 2.0, lb.Baseline(), x1 - x0 - 4.0, 0.0)
+        d.SetText("." if stop.Leader() == TabLeader.Dot else ("-" if stop.Leader() == TabLeader.Hyphen else "_"))
+        d.SetBehind(false)
+        self.Result().Pages().At(lb.Page()).Decos().Add(d.Clone())
+    }
+
+    fn LayoutFrame(self, blocks BlockList, width f64, region Region, overlay CharProps) Frame {
+        const f = NewFrame()
+        var fy = 0.0
+        for i in range(0, blocks.Size(), 1) {
+            const b = blocks.Get(i)
+            const p = b.AsParagraph()
+            if !p.IsNull() {
+                const pl = self.ParaLayout(p, width, overlay)
+                const ctxBefore = self.ContextualSkip(p, blocks.Items(), i, true)
+                const ctxAfter = self.ContextualSkip(p, blocks.Items(), i, false)
+                if i > 0 && !ctxBefore {
+                    fy += pl.SpaceBefore()
+                }
+                const placed = cells.Handles<LineBox>()
+                var k = 0
+                while k < pl.Lines().Size() {
+                    const li = pl.Lines().At(k)
+                    const lb = NewLineBox()
+                    lb.SetPl(pl.Clone())
+                    lb.SetInfo(li.Clone())
+                    lb.SetX(0.0)
+                    lb.SetTop(fy + li.Top())
+                    lb.SetBaseline(fy + li.Baseline())
+                    lb.SetHeight(li.Height())
+                    lb.SetRegion(region)
+                    lb.SetClipX0(0.0)
+                    lb.SetClipX1(width)
+                    lb.SetFirst(k == 0)
+                    lb.SetLast(k == pl.Lines().Size() - 1)
+                    f.Lines().Add(lb.Clone())
+                    placed.Add(lb.Clone())
+                    for o in pl.Text().Objects().Items() {
+                        if o.ByteIndex() < li.StartByte() || o.ByteIndex() >= li.EndByte() continue
+                        var w = 0.0
+                        var asc = 0.0
+                        var desc = 0.0
+                        var fl = false
+                        TextBuilderObjectMetrics(o.Item(), &w, &asc, &desc, &fl)
+                        const ox = lb.CaretX(o.ByteIndex())
+                        const box = NewObjBox(o.Item(), p, ox, lb.Baseline() - asc, w, asc + desc)
+                        box.SetRegion(region)
+                        f.Objects().Add(box.Clone())
+                    }
+                    k += 1
+                }
+                for o in pl.Text().Floats().Items() {
+                    const fl2 = o.Item().AsFloatingInline()
+                    if fl2.IsNull() continue
+                    const fx = (width - fl2.Width()) / 2.0 if fl2.Halign() == HAlignObj.Center else (width - fl2.Width() if fl2.Halign() == HAlignObj.Right else fl2.Hoff())
+                    const box = NewObjBox(fl2.base, p, fx, fy + fl2.Voff(), fl2.Width(), fl2.Height())
+                    box.SetFloating(true)
+                    box.SetRegion(region)
+                    f.Objects().Add(box.Clone())
+                }
+                const ph = pl.ContentHeight()
+                if !pl.Pp().Shading().IsNone() {
+                    const d = NewDeco(DecoKind.Fill, pl.IndLeft() - 2.0, fy, width - pl.IndLeft() - pl.IndRight() + 4.0, ph)
+                    d.SetColor(cells.OrEmpty(pl.Pp().Shading()))
+                    f.Decos().Add(d.Clone())
+                }
+                if !pl.Pp().BorderBottom().IsNull() && pl.Pp().BorderBottom().Visible() {
+                    f.Decos().Add(self.BorderLine(pl.IndLeft(), fy + ph + 1.0, width - pl.IndRight(), fy + ph + 1.0, pl.Pp().BorderBottom()))
+                }
+                if !pl.Pp().BorderTop().IsNull() && pl.Pp().BorderTop().Visible() {
+                    f.Decos().Add(self.BorderLine(pl.IndLeft(), fy - 1.0, width - pl.IndRight(), fy - 1.0, pl.Pp().BorderTop()))
+                }
+                fy += ph
+                if !ctxAfter && i < blocks.Size() - 1 {
+                    fy += pl.SpaceAfter()
+                }
+                continue
+            }
+            const t = b.AsTable()
+            if !t.IsNull() {
+                const tf = self.TableFrame(t, width, region)
+                tf.Translate(0.0, fy)
+                LayoutEngineMergeFrame(f, tf)
+                fy += tf.Height()
+                continue
+            }
+            const fb = b.AsFieldBlock()
+            if !fb.IsNull() {
+                const inner = self.LayoutFrame(fb.Result(), width, region, overlay)
+                inner.Translate(0.0, fy)
+                LayoutEngineMergeFrame(f, inner)
+                fy += inner.Height()
+            }
+        }
+        f.SetHeight(fy)
+        return f
+    }
+
+    fn LayoutNote(self, r NoteRef) Frame {
+        const blocks = r.Note().Blocks()
+        const f = self.LayoutFrame(blocks, self.Page().BodyRight() - self.Page().BodyLeft(), Region.Notes, NoCharProps())
+        return f
+    }
+
+    fn FinishPageNotes(self) void {
+        if self.Page().IsNull() || self.Page().Notes().Size() == 0 return
+        const width = self.Page().BodyRight() - self.Page().BodyLeft()
+        const frames = cells.Handles<Frame>()
+        var total = 12.0
+        for r in self.Page().Notes().Items() {
+            const f = self.LayoutNote(r)
+            frames.Add(f.Clone())
+            total += f.Height() + 2.0
+        }
+        var ny = self.Page().BodyBottom() - total
+        const sep = NewDeco(DecoKind.Line, self.Page().BodyLeft(), ny + 6.0, numeric.Min(144.0, width), 0.0)
+        sep.SetWidth(0.5)
+        self.Page().Decos().Add(sep.Clone())
+        ny = ny + 12.0
+        for i in range(0, frames.Size(), 1) {
+            const f = frames.At(i)
+            const mark = self.NoteMark(self.Page().Notes().At(i))
+            const markbox = NewDeco(DecoKind.Separator, self.Page().BodyLeft(), ny, 0.0, 0.0)
+            markbox.SetText("notemark:" + mark)
+            if f.Lines().Size() > 0 {
+                markbox.SetY(f.Lines().At(0).Baseline() + ny)
+            }
+            self.Page().Decos().Add(markbox.Clone())
+            f.Translate(self.Page().BodyLeft(), ny)
+            for lb in f.Lines().Items() {
+                lb.SetPage(self.Page().Index())
+                self.Page().Lines().Add(lb.Clone())
+                self.Result().IndexLine(lb)
+            }
+            self.Page().Decos().AddAll(f.Decos())
+            for o in f.Objects().Items() {
+                self.Page().Objects().Add(o.Clone())
+            }
+            ny += f.Height() + 2.0
+        }
+    }
+
+    fn PlaceEndnotes(self) void {
+        const ends = cells.Handles<Note>()
+        for n in self.Doc().Notes(.Some(NoteKind.Endnote)).Items() {
+            ends.Add(n.Clone())
+        }
+        if ends.Size() == 0 return
+        self.SetY(self.Y() + 12.0)
+        if self.Avail() < 30.0 {
+            self.NextColumn()
+        }
+        const sep = NewDeco(DecoKind.Line, self.ColX().At(self.Col()), self.Y(), numeric.Min(144.0, self.ColW()), 0.0)
+        self.Page().Decos().Add(sep.Clone())
+        self.SetY(self.Y() + 8.0)
+        for n2 in ends.Items() {
+            const f = self.LayoutFrame(n2.Blocks(), self.ColW(), Region.Notes, NoCharProps())
+            if f.Height() > self.Avail() && !self.AtTop() {
+                self.NextColumn()
+            }
+            const mark = cells.Or(self.NoteMarks().Get(n2), "")
+            const markbox = NewDeco(DecoKind.Separator, self.ColX().At(self.Col()), self.Y() + (f.Lines().At(0).Baseline() if f.Lines().Size() > 0 else 10.0), 0.0, 0.0)
+            markbox.SetText("notemark:" + mark)
+            self.Page().Decos().Add(markbox.Clone())
+            f.Translate(self.ColX().At(self.Col()), self.Y())
+            for lb in f.Lines().Items() {
+                lb.SetPage(self.Page().Index())
+                self.Page().Lines().Add(lb.Clone())
+                self.Result().IndexLine(lb)
+            }
+            self.Page().Decos().AddAll(f.Decos())
+            self.Page().Objects().AddAll(f.Objects())
+            self.SetY(self.Y() + (f.Height() + 4.0))
+        }
+    }
+
+    fn TableFrame(self, t Table, availW f64, region Region) Frame {
+        const rows = self.MeasureTable(t, availW, region)
+        const f = NewFrame()
+        var ty = 0.0
+        for r in range(0, rows.Size(), 1) {
+            const rm = rows.At(r)
+            self.EmitRow(f, t, rm, rows, 0.0, ty, 0.0, rm.Height(), region)
+            ty += rm.Height()
+        }
+        f.SetHeight(ty)
+        return f
+    }
+
+    fn MeasureTable(self, t Table, availW f64, region Region) cells.List<RowMeasure> {
+        var grid = t.Grid().Copy()
+        if grid.Size() == 0 {
+            const n = numeric.MaxInt(1, t.Columns())
+            grid = values.RealsFilled(n, 0.0)
+            for i in range(0, n, 1) {
+                grid.Set(i, availW / f64.From(n))
+            }
+        }
+        var total = 0.0
+        for g in grid.Items() {
+            total += g
+        }
+        var target = total
+        if t.Width() > 0.0 {
+            target = availW * t.Width() / 100.0 if t.WidthPct() else t.Width()
+        }
+        if target > availW - t.Indent() {
+            target = availW - numeric.Max(0.0, t.Indent())
+        }
+        const scale = target / total if total > 0.0 else 1.0
+        const xs = values.RealsFilled(grid.Size() + 1, 0.0)
+        for i in range(0, grid.Size(), 1) {
+            xs.Set(i + 1, xs.At(i) + grid.At(i) * scale)
+        }
+        const rows = cells.Handles<RowMeasure>()
+        const style = self.Doc().Styles().Get(t.Style())
+        var r = 0
+        while r < t.Rows().Size() {
+            const row = t.Rows().At(r)
+            const rm = NewRowMeasure()
+            rm.SetRow(row.Clone())
+            rm.SetIndex(r)
+            var h = 0.0
+            var colValue = 0
+            for cell in row.Cells().Items() {
+                const c1 = numeric.MinInt(colValue + cell.Span(), grid.Size())
+                const cm = NewCellMeasure()
+                cm.SetCell(cell.Clone())
+                cm.SetCol(colValue)
+                cm.SetX(xs.At(numeric.MinInt(colValue, grid.Size())))
+                cm.SetW(xs.At(c1) - cm.X())
+                if cell.Vmerge() != VMerge.Continue {
+                    const inner = numeric.Max(6.0, cm.W() - t.MarginL() - t.MarginR())
+                    var ov = NoCharProps()
+                    if !style.IsNull() && !style.TableHeaderChr().IsNull() && (row.Header() || r == 0 && t.LookFirstRow()) {
+                        ov = style.TableHeaderChr()
+                    }
+                    cm.SetFrame(self.LayoutFrame(cell.Blocks(), inner, region, ov))
+                    if cell.Vmerge() == VMerge.None {
+                        h = numeric.Max(h, cm.Frame().Height() + t.MarginT() + t.MarginB() + 2.0)
+                    } else {
+                        h = numeric.Max(h, (cm.Frame().Lines().At(0).Height() if cm.Frame().Lines().Size() > 0 else 12.0) + t.MarginT() + t.MarginB() + 2.0)
+                    }
+                }
+                rm.Cells().Add(cm.Clone())
+                colValue = c1
+            }
+            if row.Height() > 0.0 {
+                h = row.Height() if row.HeightExact() else numeric.Max(h, row.Height())
+            }
+            if h < 8.0 {
+                h = 14.0
+            }
+            rm.SetHeight(h)
+            rows.Add(rm.Clone())
+            r += 1
+        }
+        for r2 in range(0, rows.Size(), 1) {
+            for cm in rows.At(r2).Cells().Items() {
+                if cm.Cell().Vmerge() != VMerge.Restart continue
+                var span = 1
+                var sum = rows.At(r2).Height()
+                for k in range(r2 + 1, rows.Size(), 1) {
+                    const below = t.CellAtGrid(t.Rows().At(k), cm.Col())
+                    if below.IsNull() || below.Vmerge() != VMerge.Continue break
+                    span += 1
+                    sum += rows.At(k).Height()
+                }
+                cm.SetRspan(span)
+                const need = cm.Frame().Height() + t.MarginT() + t.MarginB() + 2.0
+                if need > sum {
+                    const held = rows.At(r2 + span - 1)
+                    held.SetHeight(held.Height() + (need - sum))
+                }
+            }
+        }
+        return rows
+    }
+
+    fn TableX(self, t Table, x0 f64, width f64, tw f64) f64 {
+        if t.Align() == Align.Center return x0 + (width - tw) / 2.0
+        if t.Align() == Align.Right return x0 + width - tw
+        return x0 + t.Indent()
+    }
+
+    fn EmitRow(self, f Frame, t Table, rm RowMeasure, rows cells.List<RowMeasure>, x0 f64, y0 f64, clipFrom f64, clipTo f64, region Region) void {
+        const style = self.Doc().Styles().Get(t.Style())
+        const r = rm.Index()
+        const header = rm.Row().Header() || r == 0 && t.LookFirstRow() && !style.IsNull() && !style.TableHeaderShading().IsNone()
+        for cm in rm.Cells().Items() {
+            if cm.Cell().Vmerge() == VMerge.Continue continue
+            const cx = x0 + cm.X()
+            var ch = rm.Height()
+            if cm.Rspan() > 1 {
+                ch = 0.0
+                var k = 0
+                while k < cm.Rspan() && r + k < rows.Size() {
+                    ch += rows.At(r + k).Height()
+                    k += 1
+                }
+            }
+            var shade = cm.Cell().Shading()
+            if shade.IsNone() && !style.IsNull() {
+                if header && !style.TableHeaderShading().IsNone() {
+                    shade = style.TableHeaderShading()
+                } else {
+                    if t.LookBandedRows() && !style.TableBandShading().IsNone() && r % 2 == (1 if t.LookFirstRow() else 0) {
+                        shade = style.TableBandShading()
+                    }
+                }
+            }
+            if !shade.IsNone() {
+                const d = NewDeco(DecoKind.Fill, cx, y0, cm.W(), ch)
+                d.SetColor(cells.OrEmpty(shade))
+                f.Decos().Add(d.Clone())
+            }
+            var innerTop = y0 + t.MarginT() + 1.0
+            const contentH = cm.Frame().Height()
+            if cm.Cell().Valign() == CellVAlign.Center {
+                innerTop += (ch - contentH - t.MarginT() - t.MarginB() - 2.0) / 2.0
+            } else {
+                if cm.Cell().Valign() == CellVAlign.Bottom {
+                    innerTop += ch - contentH - t.MarginT() - t.MarginB() - 2.0
+                }
+            }
+            const frame = cm.Frame()
+            const ox = cx + t.MarginL()
+            for lb in frame.Lines().Items() {
+                if lb.Top() < clipFrom - 0.01 || lb.Top() + lb.Height() > clipTo + 0.01 continue
+                const c = self.CloneLine(lb)
+                c.SetX(c.X() + ox)
+                c.SetTop(c.Top() + (innerTop - clipFrom))
+                c.SetBaseline(c.Baseline() + (innerTop - clipFrom))
+                c.SetClipX0(cx)
+                c.SetClipX1(cx + cm.W())
+                f.Lines().Add(c.Clone())
+            }
+            for d in frame.Decos().Items() {
+                if d.Y() < clipFrom - 0.01 || d.Y() > clipTo + 0.01 continue
+                const dd = NewDeco(d.Kind(), d.X() + ox, d.Y() + innerTop - clipFrom, d.W(), d.H())
+                dd.SetColor(d.Color())
+                dd.SetWidth(d.Width())
+                dd.SetStyle(d.Style())
+                dd.SetText(d.Text())
+                f.Decos().Add(dd.Clone())
+            }
+            for o in frame.Objects().Items() {
+                if o.Y() < clipFrom - 0.01 || o.Y() > clipTo + 0.01 continue
+                const oo = NewObjBox(o.Item(), o.Para(), o.X() + ox, o.Y() + innerTop - clipFrom, o.W(), o.H())
+                oo.SetRegion(o.Region())
+                oo.SetFloating(o.Floating())
+                f.Objects().Add(oo.Clone())
+            }
+            const def = style.TableBorder() if !style.IsNull() else NoBorder()
+            const found2 = cm.Cell().Top()
+            const found = t.BorderTop() if r == 0 else t.BorderH()
+            const bt = found2.Clone() if !found2.IsNull() else found.Clone() if !found.IsNull() else def.Clone()
+            const found4 = cm.Cell().Bottom()
+            const found3 = t.BorderBottom() if r + cm.Rspan() >= t.Rows().Size() else t.BorderH()
+            const bb = found4.Clone() if !found4.IsNull() else found3.Clone() if !found3.IsNull() else def.Clone()
+            const found6 = cm.Cell().Left()
+            const found5 = t.BorderLeft() if cm.Col() == 0 else t.BorderV()
+            const bl = found6.Clone() if !found6.IsNull() else found5.Clone() if !found5.IsNull() else def.Clone()
+            const found8 = cm.Cell().Right()
+            const found7 = t.BorderRight() if cm.Col() + cm.Cell().Span() >= t.Grid().Size() else t.BorderV()
+            const br = found8.Clone() if !found8.IsNull() else found7.Clone() if !found7.IsNull() else def.Clone()
+            if !bt.IsNull() && bt.Visible() {
+                f.Decos().Add(self.BorderLine(cx, y0, cx + cm.W(), y0, bt))
+            }
+            if !bb.IsNull() && bb.Visible() {
+                f.Decos().Add(self.BorderLine(cx, y0 + ch, cx + cm.W(), y0 + ch, bb))
+            }
+            if !bl.IsNull() && bl.Visible() {
+                f.Decos().Add(self.BorderLine(cx, y0, cx, y0 + ch, bl))
+            }
+            if !br.IsNull() && br.Visible() {
+                f.Decos().Add(self.BorderLine(cx + cm.W(), y0, cx + cm.W(), y0 + ch, br))
+            }
+            if !self.Opts().Print() && (bt.IsNull() || !bt.Visible()) && (bl.IsNull() || !bl.Visible()) {
+                const g = NewDeco(DecoKind.Stroke, cx, y0, cm.W(), ch)
+                g.SetColor("#c8d2e0")
+                g.SetWidth(0.3)
+                g.SetStyle("gridline")
+                f.Decos().Add(g.Clone())
+            }
+        }
+    }
+
+    fn CloneLine(self, lb LineBox) LineBox {
+        const c = NewLineBox()
+        c.SetPl(lb.Pl())
+        c.SetInfo(lb.Info())
+        c.SetX(lb.X())
+        c.SetTop(lb.Top())
+        c.SetBaseline(lb.Baseline())
+        c.SetHeight(lb.Height())
+        c.SetRegion(lb.Region())
+        c.SetClipX0(lb.ClipX0())
+        c.SetClipX1(lb.ClipX1())
+        c.SetFirst(lb.First())
+        c.SetLast(lb.Last())
+        return c
+    }
+
+    fn PlaceTable(self, t Table) void {
+        var twTotal = 0.0
+        const rows = self.MeasureTable(t, self.ColW(), Region.Body)
+        for g in t.Grid().Items() {
+            twTotal += g
+        }
+        var tw = 0.0
+        if rows.Size() > 0 && rows.At(0).Cells().Size() > 0 {
+            const lastc = rows.At(0).Cells().At(rows.At(0).Cells().Size() - 1)
+            tw = lastc.X() + lastc.W()
+        }
+        const headerRows = cells.Handles<RowMeasure>()
+        for rm in rows.Items() {
+            if rm.Row().Header() {
+                headerRows.Add(rm.Clone())
+            } else {
+                break
+            }
+        }
+        for r in range(0, rows.Size(), 1) {
+            const rm2 = rows.At(r)
+            const h = rm2.Height()
+            if !self.Opts().Draft() && h > self.Avail() && !self.AtTop() {
+                const split = !rm2.Row().CantSplit() && h > self.Bottom() - self.RegionTop()
+                if !split || self.Avail() < 30.0 {
+                    self.NextColumn()
+                    if headerRows.Size() > 0 && r >= headerRows.Size() {
+                        self.EmitHeaders(t, headerRows, rows, tw)
+                    }
+                }
+            }
+            var from = 0.0
+            while true {
+                const take = h - from if self.Opts().Draft() else numeric.Min(h - from, self.Avail())
+                if take <= 0.5 && !self.AtTop() {
+                    self.NextColumn()
+                    if headerRows.Size() > 0 && r >= headerRows.Size() {
+                        self.EmitHeaders(t, headerRows, rows, tw)
+                    }
+                    continue
+                }
+                const f = NewFrame()
+                var cut = from + take
+                if cut < h - 0.5 {
+                    cut = self.SplitPoint(rm2, from, cut)
+                }
+                if cut <= from + 0.5 {
+                    cut = from + take
+                }
+                const part = NewRowMeasure()
+                part.SetRow(rm2.Row())
+                part.SetIndex(rm2.Index())
+                part.SetCells(rm2.Cells())
+                part.SetHeight(cut - from)
+                self.EmitRow(f, t, part, rows, 0.0, 0.0, from, cut, Region.Body)
+                f.Translate(self.TableX(t, self.ColX().At(self.Col()), self.ColW(), tw), self.Y())
+                self.AddFrameToPage(f)
+                self.SetY(self.Y() + (cut - from))
+                from = cut
+                if from >= h - 0.5 break
+                self.NextColumn()
+                if headerRows.Size() > 0 && r >= headerRows.Size() {
+                    self.EmitHeaders(t, headerRows, rows, tw)
+                }
+            }
+        }
+    }
+
+    fn SplitPoint(self, rm RowMeasure, from f64, cut f64) f64 {
+        var best = cut
+        for cm in rm.Cells().Items() {
+            if cm.Frame().IsNull() continue
+            for lb in cm.Frame().Lines().Items() {
+                const lt = lb.Top() + 1.0
+                const lbot = lb.Top() + lb.Height() + 1.0
+                if lt < cut && lbot > cut && lt > from {
+                    best = numeric.Min(best, lt)
+                }
+            }
+        }
+        return best
+    }
+
+    fn EmitHeaders(self, t Table, headers cells.List<RowMeasure>, rows cells.List<RowMeasure>, tw f64) void {
+        for hm in headers.Items() {
+            const f = NewFrame()
+            self.EmitRow(f, t, hm, rows, 0.0, 0.0, 0.0, hm.Height(), Region.Body)
+            f.Translate(self.TableX(t, self.ColX().At(self.Col()), self.ColW(), tw), self.Y())
+            self.AddFrameToPage(f)
+            self.SetY(self.Y() + hm.Height())
+        }
+    }
+
+    fn AddFrameToPage(self, f Frame) void {
+        for lb in f.Lines().Items() {
+            lb.SetPage(self.Page().Index())
+            lb.SetRegion(Region.Body)
+            self.Page().Lines().Add(lb.Clone())
+            self.Result().IndexLine(lb)
+            const tmp = cells.Handles<LineBox>()
+            tmp.Add(lb.Clone())
+            self.IndexMarks(lb.Pl(), tmp)
+        }
+        self.Page().Decos().AddAll(f.Decos())
+        self.Page().Objects().AddAll(f.Objects())
+    }
+
+    fn BalanceRegion(self) void {
+        if self.RegionBlocks().Size() == 0 || self.ColX().Size() < 2 || self.Page().Notes().Size() > 0 return
+        const firstPage = self.Page()
+        var singlePage = true
+        for b in self.RegionBlocks().Items() {
+            const p = b.AsParagraph()
+            if !p.IsNull() && self.Result().ParaPage().Has(p) && values.ValueOr<i32>(self.Result().ParaPage().Get(p), 0) != firstPage.Index() {
+                singlePage = false
+            }
+        }
+        if !singlePage return
+        var lo = 12.0
+        var hi = self.Bottom() - self.RegionTop()
+        const blocks = cells.Handles<Block>()
+        blocks.AddAll(self.RegionBlocks())
+        const top = self.RegionTop()
+        const lstart = self.RegionLineStart()
+        const dstart = self.RegionDecoStart()
+        const ostart = self.RegionObjStart()
+        var best = hi
+        for iter in range(0, 12, 1) {
+            const mid = (lo + hi) / 2.0
+            if self.Trial(blocks, top, mid, lstart, dstart, ostart) {
+                best = mid
+                hi = mid
+            } else {
+                lo = mid
+            }
+        }
+        discard self.Trial(blocks, top, best, lstart, dstart, ostart)
+        self.SetY(top + best)
+        var maxy = top
+        for i in range(lstart, self.Page().Lines().Size(), 1) {
+            maxy = numeric.Max(maxy, self.Page().Lines().At(i).Top() + self.Page().Lines().At(i).Height())
+        }
+        self.SetY(maxy)
+        self.SetBottom(self.Page().BodyBottom())
+    }
+
+    fn Trial(self, blocks cells.List<Block>, top f64, height f64, lstart i32, dstart i32, ostart i32) bool {
+        const pg = self.Page()
+        while pg.Lines().Size() > lstart {
+            const lb = pg.Lines().At(pg.Lines().Size() - 1)
+            discard pg.Lines().RemoveAt(pg.Lines().Size() - 1)
+            const list = values.ValueOr<cells.List<LineBox>>(self.Result().ParaLines().Get(lb.Para()), cells.NullList<LineBox>())
+            if !list.IsNull() {
+                discard list.Remove(lb)
+                if list.Size() == 0 {
+                    discard self.Result().ParaLines().Unset(lb.Para())
+                    discard self.Result().ParaPage().Unset(lb.Para())
+                }
+            }
+        }
+        while pg.Decos().Size() > dstart {
+            discard pg.Decos().RemoveAt(pg.Decos().Size() - 1)
+        }
+        while pg.Objects().Size() > ostart {
+            discard pg.Objects().RemoveAt(pg.Objects().Size() - 1)
+        }
+        const pagesBefore = self.Result().Pages().Size()
+        self.SetCol(0)
+        self.SetY(top)
+        self.SetRegionTop(top)
+        self.SetBottom(top + height)
+        const saved = cells.Handles<Block>()
+        saved.AddAll(blocks)
+        self.RegionBlocks().Clear()
+        var ok = true
+        for i in range(0, saved.Size(), 1) {
+            self.PlaceBlock(saved.At(i), saved, i)
+            if self.Result().Pages().Size() != pagesBefore {
+                ok = false
+                break
+            }
+        }
+        if self.Result().Pages().Size() != pagesBefore {
+            while self.Result().Pages().Size() > pagesBefore {
+                const gone = self.Result().Pages().RemoveAt(self.Result().Pages().Size() - 1)
+                for lb in gone.Lines().Items() {
+                    const list = values.ValueOr<cells.List<LineBox>>(self.Result().ParaLines().Get(lb.Para()), cells.NullList<LineBox>())
+                    if !list.IsNull() {
+                        discard list.Remove(lb)
+                        if list.Size() == 0 {
+                            discard self.Result().ParaLines().Unset(lb.Para())
+                            discard self.Result().ParaPage().Unset(lb.Para())
+                        }
+                    }
+                }
+            }
+            self.SetPage(pg.Clone())
+            self.SetPageNumber(pg.Number())
+            ok = false
+        }
+        self.RegionBlocks().Clear()
+        self.RegionBlocks().AddAll(saved)
+        return ok
+    }
+
+    fn FinishPages(self) void {
+        self.FinishPageNotes()
+        self.SetPage(NoPageBox())
+        const total = self.Result().Pages().Size()
+        const secPages = cells.IntMap<i32>(fn(value i32) i32 { value })
+        for p in self.Result().Pages().Items() {
+            secPages.Set(p.SectionIndex(), (values.ValueOr<i32>(secPages.Get(p.SectionIndex()), 0) if secPages.Has(p.SectionIndex()) else 0) + 1)
+        }
+        for p2 in self.Result().Pages().Items() {
+            if self.Opts().Draft() continue
+            const s = p2.Section()
+            self.Fctx().SetPage(p2.Number())
+            self.Fctx().SetPages(total)
+            self.Fctx().SetSection(p2.SectionIndex() + 1)
+            self.Fctx().SetSectionPages(values.ValueOr<i32>(secPages.Get(p2.SectionIndex()), 0))
+            self.Fctx().SetPageFormat(s.PageFormat())
+            const cw = s.PageW() - s.MarginLeft() - s.MarginRight() - s.Gutter()
+            if !p2.Header().IsNull() && !p2.Header().IsBlank() {
+                const f = self.LayoutFrame(p2.Header().Blocks(), cw, Region.Header, NoCharProps())
+                f.Translate(s.MarginLeft() + s.Gutter(), s.HeaderDist())
+                p2.SetHeaderBottom(s.HeaderDist() + f.Height())
+                self.AttachFrame(p2, f)
+            }
+            if !p2.Footer().IsNull() && !p2.Footer().IsBlank() {
+                const f = self.LayoutFrame(p2.Footer().Blocks(), cw, Region.Footer, NoCharProps())
+                const top = s.PageH() - s.FooterDist() - f.Height()
+                f.Translate(s.MarginLeft() + s.Gutter(), top)
+                p2.SetFooterTop(top)
+                self.AttachFrame(p2, f)
+            }
+            if s.Columns() > 1 && s.ColumnSep() {
+                const left = s.MarginLeft() + s.Gutter()
+                const colw = (s.PageW() - left - s.MarginRight() - s.ColumnSpace() * f64.From(s.Columns() - 1)) / f64.From(s.Columns())
+                var c = 1
+                while c < s.Columns() {
+                    const x = left + f64.From(c) * colw + (f64.From(c) - 0.5) * s.ColumnSpace()
+                    const d = NewDeco(DecoKind.Line, x, p2.BodyTop(), 0.0, p2.BodyBottom() - p2.BodyTop())
+                    p2.Decos().Add(d.Clone())
+                    c += 1
+                }
+            }
+        }
+    }
+
+    fn AttachFrame(self, p PageBox, f Frame) void {
+        for lb in f.Lines().Items() {
+            lb.SetPage(p.Index())
+            p.Lines().Add(lb.Clone())
+            self.Result().IndexLine(lb)
+        }
+        p.Decos().AddAll(f.Decos())
+        p.Objects().AddAll(f.Objects())
+    }
+
+    fn MeasureBlocks(self, blocks BlockList, width f64) Frame {
+        self.SetCacheGen(self.CacheGen() + 1)
+        self.Prepass()
+        return self.LayoutFrame(blocks, width, Region.Frame, NoCharProps())
+    }
+}
+
+fn NoLayoutEngine() LayoutEngine { LayoutEngine { cell = cells.NullCell<layoutEngineData>() } }
+
+fn layoutEngineFields() layoutEngineData {
+
+    layoutEngineData {
+        doc = NoDocument()
+        opts = NoViewOptions()
+        draftWidth = 612.0
+        pctx = false
+        builder = NoTextBuilder()
+        result = NoDocLayout()
+        assumedPages = 1
+        fctx = NoFieldContext()
+        cache = cells.NewMap<Paragraph, CacheEntry>(fn(value Paragraph) Paragraph { value.Clone() }, fn(left Paragraph, right Paragraph) bool { left.Same(right) }, fn(value Paragraph) u64 { value.Id() }, fn(value CacheEntry) CacheEntry { value.Clone() })
+        cacheGen = 0
+        noteMarks = cells.NewMap<Note, String>(fn(value Note) Note { value.Clone() }, fn(left Note, right Note) bool { left.Same(right) }, fn(value Note) u64 { value.Id() }, fn(value String) String { strings.Copy(value) })
+        labels = cells.NewMap<Paragraph, String>(fn(value Paragraph) Paragraph { value.Clone() }, fn(left Paragraph, right Paragraph) bool { left.Same(right) }, fn(value Paragraph) u64 { value.Id() }, fn(value String) String { strings.Copy(value) })
+        filename = ""
+        filepath = ""
+        mergeRecord = cells.NullMap<String, String>()
+        outlineMode = false
+        outlineShow = 9
+        outlineBody = true
+        collapsed = cells.NewSet<Paragraph>(fn(value Paragraph) Paragraph { value.Clone() }, fn(left Paragraph, right Paragraph) bool { left.Same(right) }, fn(value Paragraph) u64 { value.Id() })
+        outlineHideBelow = -1
+        page = NoPageBox()
+        sec = NoSection()
+        secIndex = 0
+        colX = cells.Reals()
+        colW = 0.0
+        col = 0
+        y = 0.0
+        regionTop = 0.0
+        bottom = 0.0
+        notesH = 0.0
+        exclusions = cells.Handles<Rect>()
+        pageNumber = 0
+        regionLineStart = 0
+        regionDecoStart = 0
+        regionObjStart = 0
+        regionBlockStart = -1
+        regionBlocks = cells.Handles<Block>()
+        lastOutlineLevel = -1
+    }
+}
+
+fn freshLayoutEngine() LayoutEngine {
+
+    LayoutEngine { cell = cells.NewCell(layoutEngineFields()) }
+}
+
+fn NewLayoutEngine(doc Document, opts ViewOptions) LayoutEngine {
+    const made = freshLayoutEngine()
+    made.SetDoc(doc.Clone())
+    made.SetOpts(opts.Clone())
+    made.SetFctx(NewFieldContext(doc))
+    const owner = made.Clone()
+    const owner2 = made.Clone()
+    made.SetBuilder(NewTextBuilder(doc, opts, NewFieldText(fn(value1 FieldRun) String capture($owner) { owner.FieldText(value1) }), NewNoteMark(fn(value1 NoteRef) String capture($owner2) { owner2.NoteMark(value1) })))
+    made.Builder().SetHyphenator(HyphenatorGetDefault())
+    made
+}
+
+fn LayoutEngineIsLive(p Paragraph) bool {
+    for i in p.Inlines().Items() {
+        const f = i.AsFieldRun()
+        if f.IsNull() continue
+        const k = f.Kind()
+        if k == "PAGE" || k == "NUMPAGES" || k == "SECTIONPAGES" || k == "SECTION" || k == "PAGEREF" || k == "MERGEFIELD" return true
+    }
+    return false
+}
+
+fn LayoutEngineMergeFrame(into Frame, from Frame) void {
+    into.Lines().AddAll(from.Lines())
+    into.Decos().AddAll(from.Decos())
+    into.Objects().AddAll(from.Objects())
+}
+
+/// Returns the attributes of the text that starts at a byte, counted from there.
+fn attributesFrom(attributes drawing.TextAttributes, start i32) drawing.TextAttributes {
+    if start <= 0 return attributes.Copy()
+    const cut = values.UintOfI32(start)
+    const made = drawing.NewTextAttributes()
+    for item in typeset.AttributesIn(attributes).Items() {
+        if item.End() < cut continue
+        var moved = item.Clone()
+        moved.SetStart(item.Start() - cut if item.Start() >= cut else 0)
+        moved.SetEnd(item.End() if item.End() == 4294967295 else item.End() - cut)
+        made.Insert(moved)
+    }
+    made
+}

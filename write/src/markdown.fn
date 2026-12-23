@@ -1,0 +1,823 @@
+package write
+
+import sinty
+import sinty.cells
+import sinty.platform
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct parserData {
+    slugs cells.Map<String, i32>
+    fnDefs cells.Map<String, String>
+    fnOrder cells.List<String>
+}
+
+struct Parser implements cells.Handle<Parser> {
+    cell cells.Cell<parserData>
+
+    fn Clone(self) Parser { Parser { cell = self.cell.Clone() } }
+
+    fn Same(self, other Parser) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Slugs(self) cells.Map<String, i32> { cells.Read(self.cell, fn(data parserData) cells.Map<String, i32> { data.slugs.Clone() }) }
+
+    fn SetSlugs(self, value cells.Map<String, i32>) void { self.cell.Edit(fn(&data parserData) void capture(value) { data.slugs = value.Clone() }) }
+
+    fn FnDefs(self) cells.Map<String, String> { cells.Read(self.cell, fn(data parserData) cells.Map<String, String> { data.fnDefs.Clone() }) }
+
+    fn SetFnDefs(self, value cells.Map<String, String>) void { self.cell.Edit(fn(&data parserData) void capture(value) { data.fnDefs = value.Clone() }) }
+
+    fn FnOrder(self) cells.List<String> { cells.Read(self.cell, fn(data parserData) cells.List<String> { data.fnOrder.Clone() }) }
+
+    fn SetFnOrder(self, value cells.List<String>) void { self.cell.Edit(fn(&data parserData) void capture(value) { data.fnOrder = value.Clone() }) }
+
+    fn ToFullHtml(self, markdown String, accent String, dark bool, top i32) String {
+        const body = self.ToHtml(markdown)
+        var html = "<!DOCTYPE html><html><head>\n<meta charset=\"UTF-8\">\n<style>\nbody{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;max-width:720px;margin:0 auto;padding:24px;padding-top:" + format.I32(top) + "px;color:#e8eaed;background:#1e1e2e;line-height:1.6}\nh1,h2,h3,h4,h5,h6{font-weight:700;margin-top:1.5em;margin-bottom:0.5em}\nh1{font-size:2em;border-bottom:1px solid rgba(255,255,255,.1);padding-bottom:.3em}\nh2{font-size:1.5em;border-bottom:1px solid rgba(255,255,255,.07);padding-bottom:.2em}\nh3{font-size:1.25em}h4{font-size:1.1em}h5,h6{font-size:1em}\np{margin:.6em 0}\ncode{background:rgba(255,255,255,.1);padding:2px 5px;border-radius:4px;font-family:monospace}\npre{background:rgba(0,0,0,.3);padding:16px;border-radius:8px;overflow-x:auto}\npre code{background:none;padding:0}\nblockquote{border-left:3px solid rgba(255,255,255,.2);margin:0;padding-left:16px;color:rgba(255,255,255,.6)}\na{color:" + accent + "}\nhr{border:none;border-top:1px solid rgba(255,255,255,.1);margin:1.5em 0}\nul,ol{padding-left:24px}\nli{margin:.25em 0}\nimg{max-width:100%;border-radius:8px}\ntable{border-collapse:collapse;width:100%}\nth,td{border:1px solid rgba(255,255,255,.15);padding:8px 12px;text-align:left}\nth{background:rgba(255,255,255,.05)}\ndel{opacity:.6}\nli.task{list-style:none;margin-left:-22px}\nli.task input{appearance:none;-webkit-appearance:none;width:15px;height:15px;margin:0 9px 0 0;vertical-align:-2px;border:1.5px solid rgba(255,255,255,.45);border-radius:4px;box-sizing:border-box}\nli.task input:checked{border-color:" + accent + ";background:" + accent + " url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M3.5 8.5l3 3 6-7' fill='none' stroke='white' stroke-width='2.2'/></svg>\") center/12px no-repeat}\ndl.front-matter{display:grid;grid-template-columns:max-content 1fr;gap:4px 18px;margin:0 0 1.5em;padding:12px 16px;border-radius:8px;background:rgba(255,255,255,.05);font-size:.9em}\ndl.front-matter dt{font-weight:600;opacity:.65}\ndl.front-matter dd{margin:0}\nsup.fn a{text-decoration:none}\nsection.footnotes{font-size:.9em;opacity:.85}\nsection.footnotes ol{padding-left:20px}\n</style></head><body>" + body + "</body></html>"
+        if !dark {
+            html = values.Replaced(values.Replaced(values.Replaced(html, "color:#e8eaed;background:#1e1e2e", "color:#1f1f1f;background:#ffffff"), "rgba(255,255,255,", "rgba(0,0,0,"), "pre{background:rgba(0,0,0,.3)", "pre{background:rgba(0,0,0,.05)")
+        }
+        return html
+    }
+
+    fn ToHtml(self, markdown String) String {
+        const lines = cells.Split(values.Replaced(values.Replaced(markdown, "\r\n", "\n"), "\r", "\n"), "\n", 0)
+        const htmlOut = cells.NewWriter()
+        self.SetSlugs(cells.TextMap<i32>(fn(value i32) i32 { value }))
+        self.SetFnDefs(cells.TextTable())
+        self.SetFnOrder(cells.Texts())
+        const start = self.ParseFrontMatter(lines, htmlOut)
+        const body = self.CollectFootnotes(lines, start)
+        self.ProcessBlocks(body, 0, body.Size(), htmlOut)
+        self.AppendFootnotes(htmlOut)
+        return htmlOut.Text()
+    }
+
+    fn ParseFrontMatter(self, lines cells.List<String>, sb cells.Writer) i32 {
+        if lines.Size() < 2 || cells.Strip(lines.At(0)) != "---" return 0
+        var close = -1
+        for k in range(1, lines.Size(), 1) {
+            const t = cells.Strip(lines.At(k))
+            if t == "---" || t == "..." {
+                close = k
+                break
+            }
+        }
+        if close < 2 return 0
+        var keys = cells.Texts()
+        var valuesValue = cells.Texts()
+        const re = platform.KnownRegex("", 4)
+        for k in range(1, close, 1) {
+            const raw = lines.At(k)
+            var mi = platform.NoMatchInfo()
+            const found = re.Match(raw)
+            mi = found.Clone()
+            if found.Matches() {
+                keys.Add(cells.OrEmpty(mi.Fetch(1)))
+                valuesValue.Add(self.FrontMatterValue(cells.OrEmpty(mi.Fetch(2))))
+            } else {
+                if strings.StartsWith(cells.Strip(raw), "- ") && valuesValue.Size() > 0 {
+                    const item = self.FrontMatterValue(cells.Substring(cells.Strip(raw), 2, -1))
+                    const prev = valuesValue.At(valuesValue.Size() - 1)
+                    valuesValue.Set(valuesValue.Size() - 1, strings.Copy(item) if prev == "" else prev + ", " + item)
+                } else {
+                    if cells.Strip(raw) != "" && !strings.StartsWith(raw, " ") return 0
+                }
+            }
+        }
+        if keys.Size() == 0 return 0
+        sb.Append("<dl class=\"front-matter\">\n")
+        for k in range(0, keys.Size(), 1) {
+            sb.Append("<dt>")
+            sb.Append(cells.EscapeMarkup(keys.At(k)))
+            sb.Append("</dt><dd>")
+            sb.Append(cells.EscapeMarkup(valuesValue.At(k)))
+            sb.Append("</dd>\n")
+        }
+        sb.Append("</dl>\n")
+        return close + 1
+    }
+
+    fn FrontMatterValue(self, raw String) String {
+        var v = cells.Strip(raw)
+        if cells.Length(v) >= 2 && (strings.StartsWith(v, "\"") && strings.EndsWith(v, "\"") || strings.StartsWith(v, "'") && strings.EndsWith(v, "'")) {
+            v = cells.Substring(v, 1, cells.Length(v) - 2)
+        } else {
+            if strings.StartsWith(v, "[") && strings.EndsWith(v, "]") {
+                const parts = cells.Split(cells.Substring(v, 1, cells.Length(v) - 2), ",", 0)
+                for k in range(0, parts.Size(), 1) {
+                    parts.Set(k, self.FrontMatterValue(parts.At(k)))
+                }
+                v = cells.Join(", ", parts)
+            }
+        }
+        return v
+    }
+
+    fn CollectFootnotes(self, lines cells.List<String>, start i32) cells.List<String> {
+        var kept = cells.Texts()
+        const re = platform.KnownRegex("", 8)
+        var inFence = false
+        var lastId Option<String> = .None
+        for k in range(start, lines.Size(), 1) {
+            const line = lines.At(k)
+            if strings.StartsWith(line, "```") || strings.StartsWith(line, "~~~") {
+                inFence = !inFence
+            }
+            var mi = platform.NoMatchInfo()
+            const found = re.Match(line)
+            mi = found.Clone()
+            const isDef = found.Matches()
+            if !inFence && isDef {
+                lastId = mi.Fetch(1)
+                self.FnDefs().Set(cells.OrEmpty(lastId), cells.Strip(cells.OrEmpty(mi.Fetch(2))))
+                continue
+            }
+            if !inFence && !lastId.IsNone() && strings.StartsWith(line, "    ") && cells.Strip(line) != "" {
+                self.FnDefs().Set(cells.OrEmpty(lastId), cells.OrEmpty(self.FnDefs().Get(cells.OrEmpty(lastId))) + " " + cells.Strip(line))
+                continue
+            }
+            lastId = .None
+            kept.Add(strings.Copy(line))
+        }
+        return kept.Copy()
+    }
+
+    fn AppendFootnotes(self, sb cells.Writer) void {
+        if self.FnOrder().IsNull() || self.FnOrder().Size() == 0 return
+        sb.Append("<section class=\"footnotes\">\n<hr>\n<ol>\n")
+        var k = 0
+        while k < self.FnOrder().Size() {
+            sb.Append("<li id=\"fn-" + format.I32(k + 1) + "\">")
+            sb.Append(self.InlineParse(cells.OrEmpty(self.FnDefs().Get(self.FnOrder().At(k)))))
+            sb.Append("</li>\n")
+            k += 1
+        }
+        sb.Append("</ol>\n</section>\n")
+    }
+
+    fn HeadingId(self, text String) String {
+        const slug = cells.NewWriter()
+        const plain = values.Down(text)
+        var idx = 0
+        var ch u32 = 0
+        while cells.NextChar(plain, &idx, &ch) {
+            if cells.IsAlphanumeric(ch) || ch == 45 || ch == 95 {
+                slug.AppendChar(ch)
+            } else {
+                if ch == 32 {
+                    slug.AppendChar(45)
+                }
+            }
+        }
+        const id = slug.Text()
+        if self.Slugs().IsNull() return id
+        const seen = values.ValueOr<i32>(self.Slugs().Get(id), 0) if self.Slugs().Has(id) else 0
+        self.Slugs().Set(id, seen + 1)
+        return strings.Copy(id) if seen == 0 else id + "-" + format.I32(seen)
+    }
+
+    fn HeadingOpen(self, level i32, text String) String {
+        return "<h" + format.I32(level) + " id=\"" + cells.EscapeMarkup(self.HeadingId(text)) + "\">"
+    }
+
+    fn ListItem(self, item String) String {
+        var t = strings.Copy(item)
+        var taskValue = false
+        var done = false
+        if t == "[ ]" || strings.StartsWith(t, "[ ] ") {
+            taskValue = true
+            t = cells.Strip(cells.Substring(t, 3, -1))
+        } else {
+            if t == "[x]" || t == "[X]" || strings.StartsWith(t, "[x] ") || strings.StartsWith(t, "[X] ") {
+                taskValue = true
+                done = true
+                t = cells.Strip(cells.Substring(t, 3, -1))
+            }
+        }
+        if !taskValue return "<li>" + self.InlineParse(t) + "</li>\n"
+        return "<li class=\"task\"><input type=\"checkbox\" disabled" + (" checked" if done else "") + ">" + self.InlineParse(t) + "</li>\n"
+    }
+
+    fn ProcessBlocks(self, lines cells.List<String>, start i32, endIdx i32, sb cells.Writer) void {
+        var i = start
+        while i < endIdx {
+            const line = lines.At(i)
+            if cells.Strip(line) == "" {
+                i += 1
+                continue
+            }
+            if i + 1 < endIdx {
+                const next = lines.At(i + 1)
+                if self.IsSetextH1(next) {
+                    sb.Append(self.HeadingOpen(1, cells.Strip(line)))
+                    sb.Append(self.InlineParse(cells.Strip(line)))
+                    sb.Append("</h1>\n")
+                    i += 2
+                    continue
+                }
+                if self.IsSetextH2(next) {
+                    sb.Append(self.HeadingOpen(2, cells.Strip(line)))
+                    sb.Append(self.InlineParse(cells.Strip(line)))
+                    sb.Append("</h2>\n")
+                    i += 2
+                    continue
+                }
+            }
+            if cells.ByteAt(line, 0) == 35 {
+                var level = 0
+                while level < cells.Length(line) && cells.ByteAt(line, level) == 35 {
+                    level += 1
+                }
+                if level <= 6 && (level == cells.Length(line) || cells.ByteAt(line, level) == 32) {
+                    var text = cells.Strip(cells.Substring(line, level + 1, -1)) if level < cells.Length(line) else ""
+                    while strings.EndsWith(text, "#") {
+                        text = cells.Strip(cells.Between(text, 0, cells.Length(text) - 1))
+                    }
+                    sb.Append(self.HeadingOpen(level, text))
+                    sb.Append(self.InlineParse(text))
+                    sb.Append("</h" + format.I32(level) + ">\n")
+                    i += 1
+                    continue
+                }
+            }
+            if strings.StartsWith(line, "```") || strings.StartsWith(line, "~~~") {
+                const fence = "```" if strings.StartsWith(line, "```") else "~~~"
+                const lang = cells.Strip(cells.Substring(line, 3, -1))
+                i += 1
+                const code = cells.NewWriter()
+                while i < endIdx && !strings.StartsWith(lines.At(i), fence) {
+                    code.Append(cells.EscapeMarkup(lines.At(i)))
+                    code.AppendChar(10)
+                    i += 1
+                }
+                if i < endIdx {
+                    i += 1
+                }
+                sb.Append("<pre><code")
+                if lang != "" {
+                    sb.Append(" class=\"language-" + cells.EscapeMarkup(lang) + "\"")
+                }
+                sb.Append(">")
+                sb.Append(code.Text())
+                sb.Append("</code></pre>\n")
+                continue
+            }
+            if strings.StartsWith(line, "> ") || line == ">" {
+                var bq = cells.Texts()
+                while i < endIdx && (strings.StartsWith(lines.At(i), "> ") || lines.At(i) == ">") {
+                    bq.Add(cells.Substring(lines.At(i), 2, -1) if strings.StartsWith(lines.At(i), "> ") else "")
+                    i += 1
+                }
+                sb.Append("<blockquote>\n")
+                self.ProcessBlocks(bq, 0, bq.Size(), sb)
+                sb.Append("</blockquote>\n")
+                continue
+            }
+            if self.IsHr(cells.Strip(line)) {
+                sb.Append("<hr>\n")
+                i += 1
+                continue
+            }
+            if self.IsUlItem(line) {
+                sb.Append("<ul>\n")
+                while i < endIdx && (self.IsUlItem(lines.At(i)) || self.IsContinuation(lines.At(i))) {
+                    if self.IsUlItem(lines.At(i)) {
+                        sb.Append(self.ListItem(cells.Strip(cells.Substring(lines.At(i), 2, -1))))
+                    }
+                    i += 1
+                }
+                sb.Append("</ul>\n")
+                continue
+            }
+            if self.IsOlItem(line) {
+                sb.Append("<ol>\n")
+                while i < endIdx && (self.IsOlItem(lines.At(i)) || self.IsContinuation(lines.At(i))) {
+                    if self.IsOlItem(lines.At(i)) {
+                        const item = self.OlItemText(lines.At(i))
+                        sb.Append("<li>")
+                        sb.Append(self.InlineParse(item))
+                        sb.Append("</li>\n")
+                    }
+                    i += 1
+                }
+                sb.Append("</ol>\n")
+                continue
+            }
+            if self.IsTableRow(line) && i + 1 < endIdx && self.IsTableSeparator(lines.At(i + 1)) {
+                const headers = self.SplitTableRow(line)
+                const seps = self.SplitTableRow(lines.At(i + 1))
+                const aligns = values.TextsFilled(seps.Size(), "")
+                for k in range(0, seps.Size(), 1) {
+                    const sc = cells.Strip(seps.At(k))
+                    const leftColon = strings.StartsWith(sc, ":")
+                    const rightColon = strings.EndsWith(sc, ":")
+                    if leftColon && rightColon {
+                        aligns.Set(k, "center")
+                    } else {
+                        if rightColon {
+                            aligns.Set(k, "right")
+                        } else {
+                            aligns.Set(k, "left")
+                        }
+                    }
+                }
+                i += 2
+                sb.Append("<table>\n<thead>\n<tr>\n")
+                for k in range(0, headers.Size(), 1) {
+                    const align = aligns.At(k) if k < aligns.Size() else "left"
+                    sb.Append("<th style=\"text-align:")
+                    sb.Append(align)
+                    sb.Append("\">")
+                    sb.Append(self.InlineParse(cells.Strip(headers.At(k))))
+                    sb.Append("</th>\n")
+                }
+                sb.Append("</tr>\n</thead>\n<tbody>\n")
+                while i < endIdx && self.IsTableRow(lines.At(i)) {
+                    const cellsValue = self.SplitTableRow(lines.At(i))
+                    sb.Append("<tr>\n")
+                    for k in range(0, headers.Size(), 1) {
+                        const align = aligns.At(k) if k < aligns.Size() else "left"
+                        const cell = cells.Strip(cellsValue.At(k)) if k < cellsValue.Size() else ""
+                        sb.Append("<td style=\"text-align:")
+                        sb.Append(align)
+                        sb.Append("\">")
+                        sb.Append(self.InlineParse(cell))
+                        sb.Append("</td>\n")
+                    }
+                    sb.Append("</tr>\n")
+                    i += 1
+                }
+                sb.Append("</tbody>\n</table>\n")
+                continue
+            }
+            if strings.StartsWith(line, "    ") {
+                const code = cells.NewWriter()
+                while i < endIdx && (strings.StartsWith(lines.At(i), "    ") || cells.Strip(lines.At(i)) == "") {
+                    if strings.StartsWith(lines.At(i), "    ") {
+                        code.Append(cells.EscapeMarkup(cells.Substring(lines.At(i), 4, -1)))
+                        code.AppendChar(10)
+                    } else {
+                        code.AppendChar(10)
+                    }
+                    i += 1
+                }
+                var cs Option<String> = .Some(code.Text())
+                while strings.EndsWith(cells.OrEmpty(cs), "\n\n") {
+                    cs = .Some(cells.Between(cells.OrEmpty(cs), 0, cells.Length(cells.OrEmpty(cs)) - 1))
+                }
+                sb.Append("<pre><code>")
+                sb.Append(cells.OrEmpty(cs))
+                sb.Append("</code></pre>\n")
+                continue
+            }
+            const para = cells.NewWriter()
+            var segments = cells.Texts()
+            while i < endIdx && cells.Strip(lines.At(i)) != "" && !self.IsBlockStart(lines.At(i)) {
+                const pline = lines.At(i)
+                var stripped = cells.Strip(pline)
+                const slashBreak = strings.EndsWith(stripped, "\\") && !strings.EndsWith(stripped, "\\\\")
+                if slashBreak {
+                    stripped = cells.Strip(cells.Substring(stripped, 0, cells.Length(stripped) - 1))
+                }
+                if para.Len() > 0 {
+                    para.AppendChar(32)
+                }
+                para.Append(stripped)
+                if slashBreak || strings.EndsWith(pline, "  ") || strings.EndsWith(pline, "\t") {
+                    segments.Add(self.InlineParse(para.Text()))
+                    para.Truncate(0)
+                }
+                i += 1
+            }
+            if para.Len() > 0 {
+                segments.Add(self.InlineParse(para.Text()))
+            }
+            if segments.Size() > 0 {
+                sb.Append("<p>")
+                sb.Append(cells.Join("<br>\n", segments))
+                sb.Append("</p>\n")
+            }
+        }
+    }
+
+    fn IsSetextH1(self, line String) bool {
+        if cells.Length(line) < 1 return false
+        for i in range(0, cells.Length(line), 1) {
+            if cells.ByteAt(line, i) != 61 return false
+        }
+        return true
+    }
+
+    fn IsSetextH2(self, line String) bool {
+        if cells.Length(line) < 2 return false
+        for i in range(0, cells.Length(line), 1) {
+            if cells.ByteAt(line, i) != 45 return false
+        }
+        return true
+    }
+
+    fn IsHr(self, s String) bool {
+        if cells.Length(s) < 3 return false
+        const c = cells.ByteAt(s, 0)
+        if c != 45 && c != 42 && c != 95 return false
+        var cnt = 0
+        for i in range(0, cells.Length(s), 1) {
+            if cells.ByteAt(s, i) == c {
+                cnt += 1
+            } else {
+                if cells.ByteAt(s, i) != 32 return false
+            }
+        }
+        return cnt >= 3
+    }
+
+    fn IsUlItem(self, line String) bool {
+        if cells.Length(line) < 2 return false
+        const c = cells.ByteAt(line, 0)
+        return (c == 45 || c == 42 || c == 43) && cells.ByteAt(line, 1) == 32
+    }
+
+    fn IsOlItem(self, line String) bool {
+        var j = 0
+        while j < cells.Length(line) && i32.From(values.SmallOfU8(cells.ByteAt(line, j))) >= 48 && i32.From(values.SmallOfU8(cells.ByteAt(line, j))) <= 57 {
+            j += 1
+        }
+        if j == 0 || j >= cells.Length(line) return false
+        return (cells.ByteAt(line, j) == 46 || cells.ByteAt(line, j) == 41) && j + 1 < cells.Length(line) && cells.ByteAt(line, j + 1) == 32
+    }
+
+    fn OlItemText(self, line String) String {
+        var j = 0
+        while j < cells.Length(line) && i32.From(values.SmallOfU8(cells.ByteAt(line, j))) >= 48 && i32.From(values.SmallOfU8(cells.ByteAt(line, j))) <= 57 {
+            j += 1
+        }
+        if j + 2 <= cells.Length(line) return cells.Strip(cells.Substring(line, j + 2, -1))
+        return ""
+    }
+
+    fn IsContinuation(self, line String) bool {
+        return strings.StartsWith(line, "  ") && cells.Strip(line) != ""
+    }
+
+    fn IsBlockStart(self, line String) bool {
+        if cells.ByteAt(line, 0) == 35 return true
+        if strings.StartsWith(line, "```") || strings.StartsWith(line, "~~~") return true
+        if strings.StartsWith(line, "> ") || line == ">" return true
+        if self.IsUlItem(line) return true
+        if self.IsOlItem(line) return true
+        if self.IsHr(cells.Strip(line)) return true
+        if strings.StartsWith(line, "    ") return true
+        if self.IsTableRow(line) return true
+        return false
+    }
+
+    fn IsTableRow(self, line String) bool {
+        return cells.Contains(line, "|")
+    }
+
+    fn IsTableSeparator(self, line String) bool {
+        const cellsValue = self.SplitTableRow(line)
+        if cellsValue.Size() == 0 return false
+        for cell in cellsValue.Items() {
+            var c Option<String> = .Some(cells.Strip(cell))
+            if cells.IsText(c, "") continue
+            if strings.StartsWith(cells.OrEmpty(c), ":") {
+                c = .Some(cells.Substring(cells.OrEmpty(c), 1, -1))
+            }
+            if strings.EndsWith(cells.OrEmpty(c), ":") {
+                c = .Some(cells.Between(cells.OrEmpty(c), 0, cells.Length(cells.OrEmpty(c)) - 1))
+            }
+            if cells.Length(cells.OrEmpty(c)) == 0 return false
+            for k in range(0, cells.Length(cells.OrEmpty(c)), 1) {
+                if cells.ByteAt(cells.OrEmpty(c), k) != 45 return false
+            }
+        }
+        return true
+    }
+
+    fn SplitTableRow(self, line String) cells.List<String> {
+        var t Option<String> = .Some(cells.Strip(line))
+        if strings.StartsWith(cells.OrEmpty(t), "|") {
+            t = .Some(cells.Substring(cells.OrEmpty(t), 1, -1))
+        }
+        if strings.EndsWith(cells.OrEmpty(t), "|") {
+            t = .Some(cells.Between(cells.OrEmpty(t), 0, cells.Length(cells.OrEmpty(t)) - 1))
+        }
+        return cells.Split(cells.OrEmpty(t), "|", 0)
+    }
+
+    fn InlineParse(self, text String) String {
+        const htmlOut = cells.NewWriter()
+        var i = 0
+        const n = cells.Length(text)
+        while i < n {
+            const c = cells.ByteAt(text, i)
+            if c == 96 {
+                var j = i + 1
+                while j < n && cells.ByteAt(text, j) != 96 {
+                    j += 1
+                }
+                if j < n {
+                    htmlOut.Append("<code>")
+                    htmlOut.Append(cells.EscapeMarkup(cells.Substring(text, i + 1, j - i - 1)))
+                    htmlOut.Append("</code>")
+                    i = j + 1
+                    continue
+                }
+            }
+            if c == 126 && i + 1 < n && cells.ByteAt(text, i + 1) == 126 {
+                const j = cells.IndexOf(text, "~~", i + 2)
+                if j >= i + 2 {
+                    htmlOut.Append("<del>")
+                    htmlOut.Append(self.InlineParse(cells.Substring(text, i + 2, j - i - 2)))
+                    htmlOut.Append("</del>")
+                    i = j + 2
+                    continue
+                }
+            }
+            if c == 33 && i + 1 < n && cells.ByteAt(text, i + 1) == 91 {
+                const cb = cells.IndexOf(text, "]", i + 2)
+                if cb > 0 && cb + 1 < n && cells.ByteAt(text, cb + 1) == 40 {
+                    const cp = cells.IndexOf(text, ")", cb + 2)
+                    if cp > 0 {
+                        const alt = cells.Substring(text, i + 2, cb - i - 2)
+                        const url = cells.Substring(text, cb + 2, cp - cb - 2)
+                        htmlOut.Append("<img src=\"")
+                        htmlOut.Append(cells.EscapeMarkup(url))
+                        htmlOut.Append("\" alt=\"")
+                        htmlOut.Append(cells.EscapeMarkup(alt))
+                        htmlOut.Append("\">")
+                        i = cp + 1
+                        continue
+                    }
+                }
+            }
+            if c == 91 && i + 1 < n && cells.ByteAt(text, i + 1) == 94 && !self.FnDefs().IsNull() {
+                const cb = cells.IndexOf(text, "]", i + 2)
+                if cb > i + 2 {
+                    const fid = cells.Substring(text, i + 2, cb - i - 2)
+                    if self.FnDefs().Has(fid) {
+                        var num = -1
+                        for k in range(0, self.FnOrder().Size(), 1) {
+                            if self.FnOrder().At(k) == fid {
+                                num = k + 1
+                            }
+                        }
+                        if num < 0 {
+                            self.FnOrder().Add(strings.Copy(fid))
+                            num = self.FnOrder().Size()
+                        }
+                        htmlOut.Append("<sup class=\"fn\"><a href=\"#fn-" + format.I32(num) + "\">" + format.I32(num) + "</a></sup>")
+                        i = cb + 1
+                        continue
+                    }
+                }
+            }
+            if c == 91 {
+                const cb = cells.IndexOf(text, "]", i + 1)
+                if cb > 0 && cb + 1 < n && cells.ByteAt(text, cb + 1) == 40 {
+                    const cp = cells.IndexOf(text, ")", cb + 2)
+                    if cp > 0 {
+                        const linkText = cells.Substring(text, i + 1, cb - i - 1)
+                        const url = cells.Substring(text, cb + 2, cp - cb - 2)
+                        htmlOut.Append("<a href=\"")
+                        htmlOut.Append(cells.EscapeMarkup(url))
+                        htmlOut.Append("\">")
+                        htmlOut.Append(self.InlineParse(linkText))
+                        htmlOut.Append("</a>")
+                        i = cp + 1
+                        continue
+                    }
+                }
+            }
+            if i + 2 < n && (c == 42 && cells.ByteAt(text, i + 1) == 42 && cells.ByteAt(text, i + 2) == 42 || c == 95 && cells.ByteAt(text, i + 1) == 95 && cells.ByteAt(text, i + 2) == 95) {
+                const delim = cells.Substring(text, i, 3)
+                const j = cells.IndexOf(text, delim, i + 3)
+                if j >= i + 3 {
+                    htmlOut.Append("<strong><em>")
+                    htmlOut.Append(self.InlineParse(cells.Substring(text, i + 3, j - i - 3)))
+                    htmlOut.Append("</em></strong>")
+                    i = j + 3
+                    continue
+                }
+            }
+            if i + 1 < n && (c == 42 && cells.ByteAt(text, i + 1) == 42 || c == 95 && cells.ByteAt(text, i + 1) == 95) {
+                const delim = cells.Substring(text, i, 2)
+                const j = cells.IndexOf(text, delim, i + 2)
+                if j >= i + 2 {
+                    htmlOut.Append("<strong>")
+                    htmlOut.Append(self.InlineParse(cells.Substring(text, i + 2, j - i - 2)))
+                    htmlOut.Append("</strong>")
+                    i = j + 2
+                    continue
+                }
+            }
+            if c == 42 || c == 95 && (i == 0 || cells.ByteAt(text, i - 1) == 32) {
+                var j = i + 1
+                while j < n && cells.ByteAt(text, j) != c {
+                    j += 1
+                }
+                if j < n && j > i + 1 {
+                    htmlOut.Append("<em>")
+                    htmlOut.Append(self.InlineParse(cells.Substring(text, i + 1, j - i - 1)))
+                    htmlOut.Append("</em>")
+                    i = j + 1
+                    continue
+                }
+            }
+            if n - i >= 7 && cells.Substring(text, i, 7) == "http://" || n - i >= 8 && cells.Substring(text, i, 8) == "https://" {
+                var j = i
+                while j < n && cells.ByteAt(text, j) != 32 && cells.ByteAt(text, j) != 10 && cells.ByteAt(text, j) != 60 && cells.ByteAt(text, j) != 62 && cells.ByteAt(text, j) != 34 {
+                    j += 1
+                }
+                const url = cells.Substring(text, i, j - i)
+                htmlOut.Append("<a href=\"")
+                htmlOut.Append(cells.EscapeMarkup(url))
+                htmlOut.Append("\">")
+                htmlOut.Append(cells.EscapeMarkup(url))
+                htmlOut.Append("</a>")
+                i = j
+                continue
+            }
+            if c == 38 {
+                htmlOut.Append("&amp;")
+            } else {
+                if c == 60 {
+                    htmlOut.Append("&lt;")
+                } else {
+                    if c == 62 {
+                        htmlOut.Append("&gt;")
+                    } else {
+                        htmlOut.Append(values.ByteText(c))
+                    }
+                }
+            }
+            i += 1
+        }
+        return htmlOut.Text()
+    }
+}
+
+fn NoParser() Parser { Parser { cell = cells.NullCell<parserData>() } }
+
+fn parserFields() parserData {
+
+    parserData {
+        slugs = cells.NullMap<String, i32>()
+        fnDefs = cells.NullMap<String, String>()
+        fnOrder = cells.NullList<String>()
+    }
+}
+
+fn freshParser() Parser {
+
+    Parser { cell = cells.NewCell(parserFields()) }
+}
+
+fn NewParser() Parser {
+    const made = freshParser()
+    made
+}
+
+struct serializerData {
+    made bool
+}
+
+struct Serializer implements cells.Handle<Serializer> {
+    cell cells.Cell<serializerData>
+
+    fn Clone(self) Serializer { Serializer { cell = self.cell.Clone() } }
+
+    fn Same(self, other Serializer) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Serialize(self, buf sit.TextBuffer) String {
+        const sb = cells.NewWriter()
+        var lineStart = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
+        lineStart = sit.TextBufferIterAtOffset(buf, 0)
+        while !sit.TextIterIsEnd(lineStart) {
+            const lineEnd = lineStart
+            if !sit.TextIterEndsLine(lineEnd) {
+                const step = sit.TextIterForwardToLineEnd(lineEnd)
+                lineEnd = step.At
+            }
+            const isLastEmpty = sit.TextIterEqual(lineEnd, lineStart) && sit.TextIterIsEnd(lineEnd)
+            if !isLastEmpty {
+                const para = self.GetParaPrefix(buf, lineStart)
+                sb.Append(para)
+                self.SerializeInline(sb, buf, lineStart, lineEnd, strings.StartsWith(para, "#"))
+                sb.AppendChar(10)
+            }
+            lineStart = lineEnd
+            const step = sit.TextIterForwardChar(lineStart)
+            lineStart = step.At
+            if !step.Done break
+        }
+        return sb.Text()
+    }
+
+    fn GetParaPrefix(self, buf sit.TextBuffer, it sit.TextIter) String {
+        for h in range(1, 4 + 1, 1) {
+            const t = buf.GetTagTable().Lookup("h" + format.I32(h))
+            if !t.IsNone() && sinty.TextIterHasTag(it, t) return values.RepeatText(35, h) + " "
+        }
+        const quote = buf.GetTagTable().Lookup("quote")
+        if !quote.IsNone() && sinty.TextIterHasTag(it, quote) return "> "
+        return ""
+    }
+
+    fn SerializeInline(self, sb cells.Writer, buf sit.TextBuffer, start sit.TextIter, end sit.TextIter, isHeading bool) void {
+        var it = start
+        while sit.TextIterCompare(it, end) < 0 {
+            if !sit.TextIterChildAnchor(it).IsNone() {
+                const step = sit.TextIterForwardChar(it)
+                it = step.At
+                continue
+            }
+            var next = it
+            next = sit.TextIterForwardToTagToggle(next, .None).At
+            if sit.TextIterCompare(next, end) > 0 {
+                next = end
+            }
+            const bold = self.HasTag(buf, "bold", it) && !isHeading
+            const ital = self.HasTag(buf, "italic", it)
+            const code = self.HasTag(buf, "code", it)
+            const strk = self.HasTag(buf, "strikethrough", it)
+            const text = sit.TextBufferRangeText(buf, it, next, false)
+            if text == "" {
+                it = next
+                continue
+            }
+            if code {
+                sb.Append("`")
+            }
+            if strk {
+                sb.Append("~~")
+            }
+            if bold && ital {
+                sb.Append("***")
+            } else {
+                if bold {
+                    sb.Append("**")
+                } else {
+                    if ital {
+                        sb.Append("*")
+                    }
+                }
+            }
+            sb.Append(text)
+            if bold && ital {
+                sb.Append("***")
+            } else {
+                if bold {
+                    sb.Append("**")
+                } else {
+                    if ital {
+                        sb.Append("*")
+                    }
+                }
+            }
+            if strk {
+                sb.Append("~~")
+            }
+            if code {
+                sb.Append("`")
+            }
+            it = next
+        }
+    }
+
+    fn HasTag(self, buf sit.TextBuffer, name String, it sit.TextIter) bool {
+        const t = buf.GetTagTable().Lookup(name)
+        return !t.IsNone() && sinty.TextIterHasTag(it, t)
+    }
+}
+
+fn NoSerializer() Serializer { Serializer { cell = cells.NullCell<serializerData>() } }
+
+fn serializerFields() serializerData {
+
+    serializerData {
+        made = true
+    }
+}
+
+fn freshSerializer() Serializer {
+
+    Serializer { cell = cells.NewCell(serializerFields()) }
+}
+
+fn NewSerializer() Serializer {
+    const made = freshSerializer()
+    made
+}

@@ -1,0 +1,570 @@
+package write
+
+import sinty.cells
+import sinty.i18n
+import sinty.platform
+import sinty.values
+import std.format
+import std.text as strings
+
+struct DocStats {
+    Words i32
+    Chars i32
+    CharsNoSpaces i32
+    Paragraphs i32
+    Sentences i32
+
+}
+
+fn ZeroDocStats() DocStats {
+    DocStats { Words = 0 Chars = 0 CharsNoSpaces = 0 Paragraphs = 0 Sentences = 0 }
+}
+
+fn valueDocStats(from Option<DocStats>) DocStats {
+    match from {
+        Some(held): held
+        None: panic("no value")
+    }
+}
+
+struct statsData {
+    made bool
+}
+
+struct Stats implements cells.Handle<Stats> {
+    cell cells.Cell<statsData>
+
+    fn Clone(self) Stats { Stats { cell = self.cell.Clone() } }
+
+    fn Same(self, other Stats) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoStats() Stats { Stats { cell = cells.NullCell<statsData>() } }
+
+fn statsFields() statsData {
+
+    statsData {
+        made = true
+    }
+}
+
+fn freshStats() Stats {
+
+    Stats { cell = cells.NewCell(statsFields()) }
+}
+
+fn NewStats() Stats {
+    const made = freshStats()
+    made
+}
+
+fn StatsCompute(doc Document, withNotes bool) DocStats {
+    const list = doc.Paragraphs(withNotes)
+    if withNotes {
+        for hf in doc.HeaderFooters().Items() {
+            for b in hf.Blocks().Items().Items() {
+                const p = b.AsParagraph()
+                if !p.IsNull() {
+                    list.Add(p.Clone())
+                }
+            }
+        }
+    }
+    return StatsOfTexts(StatsTexts(list))
+}
+
+fn StatsTexts(list cells.List<Paragraph>) cells.List<String> {
+    var res = cells.Texts()
+    for p in list.Items() {
+        res.Add(p.PlainText(false))
+    }
+    return res.Copy()
+}
+
+fn StatsOfTexts(textsValue cells.List<String>) DocStats {
+    var s = DocStats { Words = 0 Chars = 0 CharsNoSpaces = 0 Paragraphs = 0 Sentences = 0 }
+    for t in textsValue.Items() {
+        if cells.Strip(t) != "" {
+            s.Paragraphs = s.Paragraphs + 1
+        }
+        StatsCountText(t, &s)
+    }
+    return s
+}
+
+fn StatsCountText(t String, &s DocStats) void {
+    var inWord = false
+    var c u32 = 0
+    var prev u32 = 0
+    var i = 0
+    while cells.NextChar(t, &i, &c) {
+        if c == 0xFFFC continue
+        s.Chars = s.Chars + 1
+        const space = cells.IsSpace(c) || c == 0x00A0 || c == 0x2002 || c == 0x2003
+        if !space {
+            s.CharsNoSpaces = s.CharsNoSpaces + 1
+        }
+        const wordChar = !space && c != 0x2014 && c != 0x2013
+        if wordChar && !inWord {
+            s.Words = s.Words + 1
+        }
+        inWord = wordChar
+        if (c == 46 || c == 33 || c == 63) && prev != 46 && prev != 33 && prev != 63 {
+            s.Sentences = s.Sentences + 1
+        }
+        prev = c
+    }
+}
+
+fn StatsCountWords(t String) i32 {
+    var s = DocStats { Words = 0 Chars = 0 CharsNoSpaces = 0 Paragraphs = 0 Sentences = 0 }
+    StatsCountText(t, &s)
+    return s.Words
+}
+
+struct Piece {
+    Text String
+    Italic bool
+
+    fn Clone(self) Piece {
+        Piece {
+            Text = strings.Copy(self.Text)
+            Italic = self.Italic
+        }
+    }
+}
+
+fn ZeroPiece() Piece {
+    Piece { Text = "" Italic = false }
+}
+
+fn valuePiece(from Option<Piece>) Piece {
+    match from {
+        Some(held): held.Clone()
+        None: panic("no value")
+    }
+}
+
+struct citationsData {
+    made bool
+}
+
+struct Citations implements cells.Handle<Citations> {
+    cell cells.Cell<citationsData>
+
+    fn Clone(self) Citations { Citations { cell = self.cell.Clone() } }
+
+    fn Same(self, other Citations) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoCitations() Citations { Citations { cell = cells.NullCell<citationsData>() } }
+
+fn citationsFields() citationsData {
+
+    citationsData {
+        made = true
+    }
+}
+
+fn freshCitations() Citations {
+
+    Citations { cell = cells.NewCell(citationsFields()) }
+}
+
+fn NewCitations() Citations {
+    const made = freshCitations()
+    made
+}
+
+fn CitationsStyles() cells.List<String> {
+    return cells.TextsOf(["APA", "MLA", "Chicago", "IEEE", "Harvard"])
+}
+
+fn CitationsLastName(author String) String {
+    const a = cells.Strip(author)
+    const comma = cells.IndexOfChar(a, 44, 0)
+    if comma > 0 return cells.Strip(cells.Substring(a, 0, comma))
+    const sp = values.LastIndexOfChar(a, 32, 0)
+    return cells.Substring(a, sp + 1, -1) if sp > 0 else strings.Copy(a)
+}
+
+fn CitationsFirstNames(author String) String {
+    const a = cells.Strip(author)
+    const comma = cells.IndexOfChar(a, 44, 0)
+    if comma > 0 return cells.Strip(cells.Substring(a, comma + 1, -1))
+    const sp = values.LastIndexOfChar(a, 32, 0)
+    return cells.Substring(a, 0, sp) if sp > 0 else ""
+}
+
+fn CitationsInitials(names String) String {
+    const sb = cells.NewWriter()
+    for part in cells.Split(names, " ", 0).Items() {
+        if part == "" continue
+        if sb.Len() > 0 {
+            sb.AppendChar(32)
+        }
+        sb.AppendChar(values.UpperChar(cells.CharAt(part, 0)))
+        sb.AppendChar(46)
+    }
+    return sb.Text()
+}
+
+fn CitationsNumberOf(doc Document, tag String) i32 {
+    const order = cells.Texts()
+    for p in doc.Paragraphs(true).Items() {
+        for i in p.Inlines().Items() {
+            const f = i.AsFieldRun()
+            if f.IsNull() || f.Kind() != "CITATION" continue
+            const t = f.Args()
+            if t.Size() > 1 && !order.Contains(t.At(1)) {
+                order.Add(t.At(1))
+            }
+        }
+    }
+    const idx = order.IndexOf(tag)
+    if idx < 0 {
+        var s = 0
+        for src in doc.Sources().Items() {
+            s += 1
+            if src.Tag() == tag return s
+        }
+        return 0
+    }
+    return idx + 1
+}
+
+fn CitationsCite(doc Document, tag String, toks cells.List<String>) String {
+    const s = doc.FindSource(tag)
+    if s.IsNull() return i18n.Fill1(i18n.TrIn("singularity-write", "[Unknown source %s]"), tag)
+    const pages = FieldsSwitchArg(toks, "\\p")
+    const noAuthor = FieldsHasSwitch(toks, "\\n")
+    const noYear = FieldsHasSwitch(toks, "\\y")
+    var auth Option<String> = .None
+    if s.Authors().Size() == 0 {
+        auth = .Some(s.Title())
+    } else {
+        if s.Authors().Size() == 1 {
+            auth = .Some(CitationsLastName(s.Authors().At(0)))
+        } else {
+            if s.Authors().Size() == 2 {
+                const a0 = CitationsLastName(s.Authors().At(0))
+                const a1 = CitationsLastName(s.Authors().At(1))
+                auth = .Some(a0 + " & " + a1)
+            } else {
+                const a0 = CitationsLastName(s.Authors().At(0))
+                auth = .Some(a0 + " et al.")
+            }
+        }
+    }
+    const subject = doc.BibStyle()
+    if subject == "IEEE" {
+        return "[" + format.I32(CitationsNumberOf(doc, tag)) + "]" + (", p. " + cells.OrEmpty(pages) if !pages.IsNone() else "")
+    }
+    if subject == "MLA" {
+        var m Option<String> = .Some("") if noAuthor else cells.CopyOption(auth)
+        if !pages.IsNone() {
+            m = .Some(cells.OrEmpty(m) + ((" " if !cells.IsText(m, "") else "") + cells.OrEmpty(pages)))
+        }
+        return "(" + cells.OrEmpty(m) + ")"
+    }
+    if subject == "Chicago" || subject == "Harvard" {
+        var c = cells.OrEmpty(.Some("") if noAuthor else cells.CopyOption(auth)) + ("" if noYear || s.Year() == "" else " " + s.Year())
+        if !pages.IsNone() {
+            c += ", " + cells.OrEmpty(pages)
+        }
+        return "(" + cells.Strip(c) + ")"
+    }
+    var a = cells.OrEmpty(.Some("") if noAuthor else cells.CopyOption(auth)) + ("" if noYear || s.Year() == "" else ", " + s.Year())
+    if s.Year() == "" && !noYear {
+        a += ", n.d."
+    }
+    if !pages.IsNone() {
+        a += ", p. " + cells.OrEmpty(pages)
+    }
+    return "(" + cells.Strip(a) + ")"
+}
+
+fn CitationsJoinAuthors(authors cells.List<String>, style String) String {
+    const parts = cells.Texts()
+    for i in range(0, authors.Size(), 1) {
+        const last = CitationsLastName(authors.At(i))
+        const first = CitationsFirstNames(authors.At(i))
+        if style == "APA" || style == "Harvard" {
+            parts.Add(last + ", " + CitationsInitials(first) if first != "" else strings.Copy(last))
+        }
+        if style == "IEEE" {
+            parts.Add(CitationsInitials(first) + " " + last if first != "" else strings.Copy(last))
+        }
+        if style != "APA" && style != "Harvard" && style != "IEEE" {
+            if i == 0 {
+                parts.Add(last + ", " + first if first != "" else strings.Copy(last))
+            } else {
+                parts.Add(first + " " + last if first != "" else strings.Copy(last))
+            }
+        }
+    }
+    if parts.Size() == 0 return ""
+    if parts.Size() == 1 return parts.At(0)
+    const sb = cells.NewWriter()
+    const lastJoin = ", & " if style == "APA" else (", and " if style == "IEEE" else ", and ")
+    if style == "MLA" && parts.Size() > 2 return parts.At(0) + ", et al."
+    for i in range(0, parts.Size(), 1) {
+        if i > 0 {
+            sb.Append((" and " if parts.Size() == 2 && style != "APA" else strings.Copy(lastJoin)) if i == parts.Size() - 1 else ", ")
+        }
+        sb.Append(parts.At(i))
+    }
+    return sb.Text()
+}
+
+fn CitationsEntry(doc Document, s BibSource) cells.List<Piece> {
+    var p = cells.NewList<Piece>(fn(value Piece) Piece { value.Clone() }, fn(left Piece, right Piece) bool { false })
+    const style = doc.BibStyle()
+    const authors = CitationsJoinAuthors(s.Authors(), style)
+    const container = s.Journal() != ""
+    const year = s.Year() if s.Year() != "" else "n.d."
+    if style == "IEEE" {
+        var made = ZeroPiece()
+        made.Text = "[" + format.I32(CitationsNumberOf(doc, s.Tag())) + "] "
+        made.Italic = false
+        p.Add(made.Clone())
+        if authors != "" {
+            var made2 = ZeroPiece()
+            made2.Text = authors + ", "
+            made2.Italic = false
+            p.Add(made2.Clone())
+        }
+        if container {
+            var made2 = ZeroPiece()
+            made2.Text = "“" + s.Title() + ",” "
+            made2.Italic = false
+            p.Add(made2.Clone())
+            var made3 = ZeroPiece()
+            made3.Text = s.Journal()
+            made3.Italic = true
+            p.Add(made3.Clone())
+            var tail = ""
+            if s.Volume() != "" {
+                tail += ", vol. " + s.Volume()
+            }
+            if s.Issue() != "" {
+                tail += ", no. " + s.Issue()
+            }
+            if s.Pages() != "" {
+                tail += ", pp. " + s.Pages()
+            }
+            tail += ", " + year + "."
+            var made4 = ZeroPiece()
+            made4.Text = strings.Copy(tail)
+            made4.Italic = false
+            p.Add(made4.Clone())
+        } else {
+            var made2 = ZeroPiece()
+            made2.Text = s.Title()
+            made2.Italic = true
+            p.Add(made2.Clone())
+            var tail = ". "
+            if s.City() != "" {
+                tail += s.City() + ": "
+            }
+            if s.Publisher() != "" {
+                tail += s.Publisher() + ", "
+            }
+            tail += year + "."
+            var made3 = ZeroPiece()
+            made3.Text = strings.Copy(tail)
+            made3.Italic = false
+            p.Add(made3.Clone())
+        }
+    }
+    if style == "MLA" {
+        if authors != "" {
+            var made = ZeroPiece()
+            made.Text = authors + ". "
+            made.Italic = false
+            p.Add(made.Clone())
+        }
+        if container {
+            var made = ZeroPiece()
+            made.Text = "“" + s.Title() + ".” "
+            made.Italic = false
+            p.Add(made.Clone())
+            var made2 = ZeroPiece()
+            made2.Text = s.Journal()
+            made2.Italic = true
+            p.Add(made2.Clone())
+            var tail = ""
+            if s.Volume() != "" {
+                tail += ", vol. " + s.Volume()
+            }
+            if s.Issue() != "" {
+                tail += ", no. " + s.Issue()
+            }
+            tail += ", " + year
+            if s.Pages() != "" {
+                tail += ", pp. " + s.Pages()
+            }
+            var made3 = ZeroPiece()
+            made3.Text = tail + "."
+            made3.Italic = false
+            p.Add(made3.Clone())
+        } else {
+            var made = ZeroPiece()
+            made.Text = s.Title()
+            made.Italic = true
+            p.Add(made.Clone())
+            var tail = ". "
+            if s.Publisher() != "" {
+                tail += s.Publisher() + ", "
+            }
+            tail += year + "."
+            var made2 = ZeroPiece()
+            made2.Text = strings.Copy(tail)
+            made2.Italic = false
+            p.Add(made2.Clone())
+        }
+    }
+    if style == "Chicago" {
+        if authors != "" {
+            var made = ZeroPiece()
+            made.Text = authors + ". "
+            made.Italic = false
+            p.Add(made.Clone())
+        }
+        if container {
+            var made = ZeroPiece()
+            made.Text = "“" + s.Title() + ".” "
+            made.Italic = false
+            p.Add(made.Clone())
+            var made2 = ZeroPiece()
+            made2.Text = s.Journal()
+            made2.Italic = true
+            p.Add(made2.Clone())
+            var tail = " " + s.Volume() if s.Volume() != "" else ""
+            if s.Issue() != "" {
+                tail += ", no. " + s.Issue()
+            }
+            tail += " (" + year + ")"
+            if s.Pages() != "" {
+                tail += ": " + s.Pages()
+            }
+            var made3 = ZeroPiece()
+            made3.Text = tail + "."
+            made3.Italic = false
+            p.Add(made3.Clone())
+        } else {
+            var made = ZeroPiece()
+            made.Text = s.Title()
+            made.Italic = true
+            p.Add(made.Clone())
+            var tail = ". "
+            if s.City() != "" {
+                tail += s.City() + ": "
+            }
+            if s.Publisher() != "" {
+                tail += s.Publisher() + ", "
+            }
+            tail += year + "."
+            var made2 = ZeroPiece()
+            made2.Text = strings.Copy(tail)
+            made2.Italic = false
+            p.Add(made2.Clone())
+        }
+    }
+    if style != "IEEE" && style != "MLA" && style != "Chicago" {
+        if authors != "" {
+            var made = ZeroPiece()
+            made.Text = authors + " "
+            made.Italic = false
+            p.Add(made.Clone())
+        }
+        var made = ZeroPiece()
+        made.Text = "(" + year + "). "
+        made.Italic = false
+        p.Add(made.Clone())
+        if container {
+            var made2 = ZeroPiece()
+            made2.Text = s.Title() + ". "
+            made2.Italic = false
+            p.Add(made2.Clone())
+            var made3 = ZeroPiece()
+            made3.Text = s.Journal() + (", " + s.Volume() if s.Volume() != "" else "")
+            made3.Italic = true
+            p.Add(made3.Clone())
+            var tail = "(" + s.Issue() + ")" if s.Issue() != "" else ""
+            if s.Pages() != "" {
+                tail += ", " + s.Pages()
+            }
+            var made4 = ZeroPiece()
+            made4.Text = tail + "."
+            made4.Italic = false
+            p.Add(made4.Clone())
+        } else {
+            var made2 = ZeroPiece()
+            made2.Text = s.Title()
+            made2.Italic = true
+            p.Add(made2.Clone())
+            var tail = ". "
+            if s.Edition() != "" {
+                tail = " (" + s.Edition() + " ed.). "
+            }
+            if s.Publisher() != "" {
+                tail += s.Publisher() + "."
+            }
+            var made3 = ZeroPiece()
+            made3.Text = "." if cells.Strip(tail) == "." else strings.Copy(tail)
+            made3.Italic = false
+            p.Add(made3.Clone())
+        }
+    }
+    const link = "https://doi.org/" + s.Doi() if s.Doi() != "" else s.Url()
+    if link != "" {
+        var made = ZeroPiece()
+        made.Text = " " + link
+        made.Italic = false
+        p.Add(made.Clone())
+    }
+    return p.Copy()
+}
+
+fn CitationsCitedSources(doc Document) cells.List<BibSource> {
+    const tags = cells.Texts()
+    for p in doc.Paragraphs(true).Items() {
+        for i in p.Inlines().Items() {
+            const f = i.AsFieldRun()
+            if f.IsNull() || f.Kind() != "CITATION" continue
+            const t = f.Args()
+            if t.Size() > 1 && !tags.Contains(t.At(1)) {
+                tags.Add(t.At(1))
+            }
+        }
+    }
+    const list = cells.Handles<BibSource>()
+    for t in tags.Items() {
+        const s = doc.FindSource(t)
+        if !s.IsNull() {
+            list.Add(s.Clone())
+        }
+    }
+    if list.Size() == 0 {
+        for s in doc.Sources().Items() {
+            list.Add(s.Clone())
+        }
+    }
+    if doc.BibStyle() != "IEEE" {
+        list.Sort(fn(a BibSource, b BibSource) i32 {
+            const ka = CitationsLastName(a.Authors().At(0)) if a.Authors().Size() > 0 else a.Title()
+            const kb = CitationsLastName(b.Authors().At(0)) if b.Authors().Size() > 0 else b.Title()
+            return strings.Compare(platform.CaseFold(ka), platform.CaseFold(kb))
+        })
+    }
+    return list
+}
