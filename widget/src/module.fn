@@ -1,0 +1,15 @@
+package writewidget
+
+import sinty
+
+extern c fn ModuleAbi() u32 as sinty_module_abi { 1 }
+
+@threadlocal
+var kept Option<sinty.OverviewWidgetProvider> = .None
+
+extern c fn WidgetEntry() String as singularity_write_notes_widget_new {
+    const provider = NewNotesProvider()
+    const handle = sinty.OverviewWidgetProviderHandle(provider)
+    kept.Edit(fn(&held Option<sinty.OverviewWidgetProvider>) void capture(provider) { held = .Some(provider.Clone()) })
+    handle
+}

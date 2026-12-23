@@ -1,0 +1,181 @@
+package writewidget
+
+import sinty
+import sinty.cells
+import sinty.collections as col
+import sinty.values
+import sit
+import sit.gio as gio
+
+/// Creates the provider of the sticky notes: each placed widget is one note of the shared store.
+fn NewNotesProvider() sinty.OverviewWidgetProvider {
+    var sizes = col.NewVec<sinty.WidgetSize>()
+    sizes.Push(sinty.NewWidgetSize(1, 1))
+    sizes.Push(sinty.NewWidgetSize(1, 2))
+    sizes.Push(sinty.NewWidgetSize(2, 2))
+    sizes.Push(sinty.NewWidgetSize(4, 2))
+    sizes.Push(sinty.NewWidgetSize(4, 4))
+    sinty.NewOverviewWidgetProvider("write.notes", "dev.sinty.write", "Quick Notes", "accessories-text-editor-symbolic", sizes,
+        fn(instance String, size sinty.WidgetSize, $config Option<sinty.Variant>) sit.WidgetRef {
+            discard size
+            discard config
+            newNotesInstance(instance)
+        },
+        fn(instance String) void { discard instance },
+        fn(instance String) bool {
+            discard instance
+            false
+        })
+}
+
+struct notesData {
+    text sit.TextView
+    noteId String
+    current Option<sinty.Note>
+    loading bool
+    saveId u32
+}
+
+/// The state of one placed widget.
+struct notesCard {
+    cell cells.Cell<notesData>
+
+    fn clone(self) notesCard { notesCard { cell = self.cell.Clone() } }
+
+    fn text(self) sit.TextView { cells.Read(self.cell, fn(data notesData) sit.TextView { data.text }) }
+
+    fn noteId(self) String { cells.Read(self.cell, fn(data notesData) String { data.noteId + "" }) }
+
+    fn current(self) Option<sinty.Note> {
+        cells.Read(self.cell, fn(data notesData) Option<sinty.Note> {
+            const note = data.current else { return .None }
+            .Some(note.Clone())
+        })
+    }
+
+    fn setCurrent(self, $note Option<sinty.Note>) void {
+        var pending Option<sinty.Note> = $note
+        self.cell.Edit(fn(&data notesData) void capture(&pending) { data.current = replace pending with .None })
+    }
+
+    fn loading(self) bool { cells.Read(self.cell, fn(data notesData) bool { data.loading }) }
+
+    fn setLoading(self, value bool) void { self.cell.Edit(fn(&data notesData) void capture(value) { data.loading = value }) }
+
+    fn saveId(self) u32 { cells.Read(self.cell, fn(data notesData) u32 { data.saveId }) }
+
+    fn setSaveId(self, value u32) void { self.cell.Edit(fn(&data notesData) void capture(value) { data.saveId = value }) }
+
+    fn scheduleSave(self) void {
+        if self.loading() return
+        if self.saveId() != 0 { discard sit.RemoveSource(self.saveId()) }
+        const owner = self.clone()
+        self.setSaveId(sit.AddTimeout(0, 800, fn() bool capture($owner) {
+            owner.setSaveId(0)
+            owner.saveNow()
+            false
+        }))
+    }
+
+    fn load(self) void {
+        const note = sinty.DefaultNoteStore().Lookup(self.noteId()) else {
+            self.setCurrent(.None)
+            self.showText("")
+            return
+        }
+        self.setCurrent(.Some(note.Copy()))
+        self.showText(note.Body())
+    }
+
+    fn showText(self, body String) void {
+        const buffer = self.text().GetBuffer()
+        if sit.TextBufferText(buffer) == body return
+        const offset = sit.TextIterOffset(sit.TextBufferIterAtMark(buffer, buffer.GetInsert()))
+        self.setLoading(true)
+        buffer.SetText(body)
+        self.setLoading(false)
+        const last = buffer.GetCharCount()
+        sit.TextBufferPlaceCursor(buffer, sit.TextBufferIterAtOffset(buffer, offset if offset < last else last))
+    }
+
+    fn saveNow(self) void {
+        const content = sit.TextBufferText(self.text().GetBuffer())
+        const store = sinty.DefaultNoteStore()
+        if cells.Strip(content) == "" {
+            match self.current() {
+                Some(note): {
+                    if !store.RemoveUnchanged(note) { self.load() }
+                }
+                None: {}
+            }
+            self.setCurrent(.None)
+            return
+        }
+        const note = match self.current() {
+            Some(found): found.Clone()
+            None: store.Ensure(self.noteId(), false).Copy()
+        }
+        if note.Body() == content return
+        note.SetBody(content)
+        if !store.Save(note, true) {
+            values.Warn("notes save: the note was not written")
+            return
+        }
+        self.setCurrent(.Some(note.Copy()))
+        self.showText(note.Body())
+    }
+
+    fn close(self, changedId i32) void {
+        sinty.DefaultNoteStore().DisconnectChanged(changedId)
+        if self.saveId() != 0 {
+            discard sit.RemoveSource(self.saveId())
+            self.setSaveId(0)
+        }
+        self.saveNow()
+    }
+}
+
+fn notesIdFor(instance String) String {
+    const wanted = sinty.WidgetNotePrefix() + instance
+    if sinty.ValidNoteId(wanted) return wanted
+    sinty.WidgetNotePrefix() + cells.Substring(gio.ComputeChecksumForString(.Sha1, instance), 0, 16)
+}
+
+fn newNotesInstance(instance String) sit.WidgetRef {
+    const box = sit.NewBox(.Vertical, 0)
+    box.AddCssClass("overview-notes")
+    box.SetOverflow(.Hidden)
+
+    const header = sit.NewLabel("Quick Notes")
+    header.AddCssClass("title-4")
+    header.SetHalign(.Start)
+    header.SetMarginStart(12)
+    header.SetMarginTop(8)
+    box.Append(header)
+
+    const scrolled = sit.NewScrolledWindow()
+    scrolled.SetHexpand(true)
+    scrolled.SetVexpand(true)
+    scrolled.SetPolicy(.Never, .Automatic)
+    const shown = sit.NewTextView()
+    shown.SetWrapMode(.WordChar)
+    shown.SetLeftMargin(12)
+    shown.SetRightMargin(12)
+    shown.SetTopMargin(6)
+    shown.SetBottomMargin(12)
+    shown.AddCssClass("overview-notes-view")
+    scrolled.SetChild(.Some(shown))
+    box.Append(scrolled)
+
+    const card = notesCard { cell = cells.NewCell(notesData { text = shown noteId = notesIdFor(instance) current = .None loading = false saveId = 0 }) }
+    card.load()
+    const typed = card.clone()
+    discard shown.GetBuffer().OnChanged(fn() void capture($typed) { typed.scheduleSave() })
+    const followed = card.clone()
+    const changedId = sinty.DefaultNoteStore().ConnectChanged(fn() void capture($followed) {
+        if followed.saveId() == 0 { followed.load() }
+    })
+    const closed = card.clone()
+    discard box.OnDestroy(fn() void capture($closed, changedId) { closed.close(changedId) })
+    box.AsWidget()
+}
