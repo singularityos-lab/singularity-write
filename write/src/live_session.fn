@@ -13,7 +13,6 @@ import sinty.values
 import sinty.websocket
 import sit
 import sit.gio
-import std.bytes
 import std.format
 import std.text as strings
 
@@ -917,8 +916,8 @@ fn WriteLiveSessionDecodeText(text String) jsondoc.Object {
     panic("not reached")
 }
 
-fn WriteLiveSessionDecode(bytes values.Octets) jsondoc.Object {
-    return WriteLiveSessionDecodeText(values.ValidText(bytes.Text()))
+fn WriteLiveSessionDecode(received values.Octets) jsondoc.Object {
+    return WriteLiveSessionDecodeText(values.ValidText(received.Text()))
 }
 
 fn WriteLiveSessionLanAddress() String {

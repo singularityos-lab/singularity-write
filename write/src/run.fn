@@ -7,6 +7,7 @@ import sinty.i18n
 import sinty.platform
 import sinty.values
 import sit
+import std.text as strings
 import texts
 
 /// The state that the application host serves.
@@ -44,11 +45,15 @@ struct writeState implements sinty.AppState<writeState> {
         plan.Version = "write-1"
         const opening = sinty.IsOpenRequest(request)
         const files = writeFiles(request)
-        plan.Add($sinty.MainTask<writeState>("window", .Shell, fn(&state writeState, context sinty.StartupContext) Result<void, sinty.StartupError> capture(opening, $files) {
+        var window = sinty.MainTask<writeState>("window", .Shell, fn(&state writeState, context sinty.StartupContext) Result<void, sinty.StartupError> capture(opening, $files) {
             if opening { state.app.OpenFiles(files) } else { state.app.ShowWindow() }
             context.SetWindow(.Some(state.app.MainWindow().base().Window))
             .Ok
-        }).Reaches(.ShellReady).Reaches(.ContentReady).Reaches(.Interactive))
+        })
+        window.Reaches(.ShellReady)
+        window.Reaches(.ContentReady)
+        window.Reaches(.Interactive)
+        plan.Add($window)
         plan
     }
 
@@ -64,14 +69,14 @@ struct writeState implements sinty.AppState<writeState> {
 
     fn Search(&self, call sinty.SearchCall) void { self.search.Answer(call) }
 
-    fn SaveModel(&self) sinty.Variant { sinty.NewVariantBuilder("a{sv}").End() }
+    fn SaveModel(&self) sinty.Variant { emptyModel() }
 
     fn RestoreModel(&self, _model sinty.Variant) Result<void, sinty.MigrationError> { .Ok }
 
     fn PrepareMove(&self) Result<void, sinty.MigrationError> {
         match self.app.PrepareMove() {
             Ok(_): .Ok
-            Err(fault): .Err(sinty.MigrationError { Failure = .Unsupported Message = fault.Message })
+            Err(fault): .Err(sinty.MigrationError { Failure = .Unsupported Message = strings.Copy(fault.Message) })
         }
     }
 
@@ -81,7 +86,7 @@ struct writeState implements sinty.AppState<writeState> {
 
     fn MigrationFiles(&self) texts.List {
         var all = texts.NewList()
-        for f in self.app.Files().Items() { all.Append(f) }
+        for f in self.app.Files().Items() { all.Append(strings.Copy(f)) }
         all
     }
 
@@ -97,7 +102,7 @@ struct writeState implements sinty.AppState<writeState> {
 }
 
 fn writeFiles(request sinty.StartupRequest) cells.List<platform.File> {
-    const files = cells.Handles<platform.File>()
+    const files = cells.NewList<platform.File>(fn(value platform.File) platform.File { value.Clone() }, fn(left platform.File, right platform.File) bool { left.Equal(right) })
     const uris = request.Files()
     for i in range(0, uris.Len(), 1) { files.Add(platform.FileForUri(uris.At(i))) }
     files
@@ -123,4 +128,10 @@ fn RunWrite(args [String]) i32 {
         const app = NewWriteApp(host)
         writeState { app = app search = NewWriteSearchProvider(app) }
     })
+}
+
+/// A state with nothing in it.
+fn emptyModel() sinty.Variant {
+    var model = sinty.NewVariantBuilder("a{sv}")
+    model.End()
 }

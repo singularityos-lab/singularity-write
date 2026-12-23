@@ -294,7 +294,7 @@ fn WriteActionsRun(r WriteRichEditor, name String, p appcore.Variant) void {
         }))
     }
     if name == "text-color" {
-        const colValue = .None if sp == "" || sp == "auto" else .Some(strings.Copy(sp))
+        const colValue Option<String> = .None if sp == "" || sp == "auto" else .Some(strings.Copy(sp))
         const colValue2 = cells.CopyOption(colValue)
         WriteActionsFmt(r, i18n.TrIn("singularity-write", "Font Color"), NewCharMutator(fn(c CharProps) void capture($colValue2) {
             c.SetColor(cells.CopyOption(colValue2))
@@ -302,7 +302,7 @@ fn WriteActionsRun(r WriteRichEditor, name String, p appcore.Variant) void {
         r.Fbar().ColorFace().ApplyColor(colValue)
     }
     if name == "highlight" {
-        const hl = .None if sp == "" || sp == "none" else .Some(strings.Copy(sp))
+        const hl Option<String> = .None if sp == "" || sp == "none" else .Some(strings.Copy(sp))
         const hl2 = cells.CopyOption(hl)
         WriteActionsFmt(r, i18n.TrIn("singularity-write", "Highlight"), NewCharMutator(fn(c CharProps) void capture($hl2) {
             c.SetHighlight(cells.CopyOption(hl2))
@@ -864,10 +864,9 @@ fn WriteActionsRun(r WriteRichEditor, name String, p appcore.Variant) void {
         const r2 = r.Clone()
         const sp2 = strings.Copy(sp)
         fibers.Start(fn() void capture($r2, $sp2) {
-            const outcome = r2.JoinLive(sp2)
             var failure Option<values.Fault> = .None
             while true {
-                const done = outcome else fault {
+                const done = r2.JoinLive(sp2) else fault {
                     failure = .Some(fault)
                     break
                 }
@@ -1380,8 +1379,10 @@ var dictationPipelineKept Option<media.Element> = .None
 
 fn DictationPipeline() Option<media.Element> {
     dictationPipelineKept.With(fn(value Option<media.Element>) Option<media.Element> {
-        const kept = value else { return .None }
-        .Some(kept.Share())
+        match value {
+            Some(kept): .Some(kept.Share())
+            None: .None
+        }
     })
 }
 

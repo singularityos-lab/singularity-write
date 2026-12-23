@@ -1,0 +1,266 @@
+package write
+
+import sinty.cells
+import sinty.values
+import std.format
+import std.text as strings
+
+fn docxCheckPandocSample(d Document, label String) void {
+    const h1 = FindPara(d, "Introduction")
+    Check(!h1.IsNull() && h1.Style() == "Heading1", label + ": heading 1 style")
+    Check(d.Styles().OutlineLevel(h1) == 0, label + ": heading outline level")
+    const bold = FindRun(d, "bold")
+    Check(!bold.IsNull() && d.Styles().ResolveChar(FindPara(d, "bold"), bold.Props()).Bold() == Tri.On, label + ": bold run")
+    const ital = FindRun(d, "italic")
+    Check(!ital.IsNull() && ital.Props().Italic() == Tri.On, label + ": italic run")
+    const strike = FindRun(d, "struck")
+    Check(!strike.IsNull() && strike.Props().Strike() == Tri.On, label + ": strikethrough run")
+    const link = FindRun(d, "link")
+    Check(!link.IsNull() && cells.IsText(link.Props().Link(), "https://example.org"), label + ": hyperlink target")
+    const note = FirstNoteRef(d)
+    Check(!note.IsNull() && note.Note().Kind() == NoteKind.Footnote, label + ": footnote reference")
+    if !note.IsNull() {
+        const np = note.Note().Blocks().FirstParagraph()
+        Check(!np.IsNull() && strings.Contains(np.PlainText(false), "The footnote text."), label + ": footnote text")
+    }
+    const sub = FindRun(d, "2")
+    var foundSub = false
+    var foundSup = false
+    for p in d.Paragraphs(false).Items() {
+        for i in p.Inlines().Items() {
+            if i.Props().Valign() == VAlign.Sub {
+                foundSub = true
+            }
+            if i.Props().Valign() == VAlign.Super && !i.IsNoteRef() && i.Props().Style().IsNone() {
+                foundSup = true
+            }
+        }
+    }
+    Check(!sub.IsNull() && foundSub, label + ": subscript")
+    Check(foundSup, label + ": superscript")
+    const bullet = FindPara(d, "First bullet")
+    Check(!bullet.IsNull() && bullet.Props().NumId() > 0, label + ": bullet list numbering")
+    if !bullet.IsNull() {
+        const def = d.Numbering().DefFor(bullet.Props().NumId())
+        Check(!def.IsNull() && def.Levels().At(0).Format() == NumFormat.Bullet, label + ": bullet format")
+    }
+    const nested = FindPara(d, "Nested bullet")
+    Check(!nested.IsNull() && nested.Props().NumLevel() == 1, label + ": nested level")
+    const one = FindPara(d, "One")
+    if !one.IsNull() {
+        const def = d.Numbering().DefFor(one.Props().NumId())
+        Check(!def.IsNull() && def.Levels().At(0).Format() == NumFormat.Decimal, label + ": decimal list")
+    } else {
+        Check(false, label + ": numbered paragraph")
+    }
+    var table = NoTable()
+    for b in d.Body().Items().Items() {
+        if b.IsTable() {
+            table = b.AsTable()
+        }
+    }
+    Check(!table.IsNull() && table.Rows().Size() == 3, label + ": table rows")
+    if !table.IsNull() {
+        Check(table.Rows().At(2).Cells().Size() == 2 && table.Rows().At(2).Cells().At(1).PlainText() == "22", label + ": table cell text")
+        const cp = table.Rows().At(2).Cells().At(1).Blocks().FirstParagraph()
+        Check(!cp.IsNull() && d.Styles().ResolvePara(cp).Align() == Align.Right, label + ": right aligned column")
+    }
+    const img = FirstImageRun(d)
+    Check(!img.IsNull() && img.Mime() == "image/png" && img.Data().Size() == 93, label + ": image bytes")
+    if !img.IsNull() {
+        CheckNear(img.base.Width(), 144.0, 1.0, label + ": image width")
+        Check(strings.Contains(img.base.Alt(), "red box") || strings.Contains(img.base.Title(), "red box") || !FindPara(d, "A red box").IsNull(), label + ": image description")
+    }
+    const eq = FirstEquationRun(d)
+    Check(!eq.IsNull() && !eq.Omml().IsNone() && strings.Contains(cells.OrEmpty(eq.Omml()), "oMath"), label + ": inline equation kept as OMML")
+    CheckEq(d.Meta().Title(), "Quarterly Report", label + ": title property")
+    CheckEq(d.Meta().Author(), "Ada Lovelace", label + ": author property")
+    const q = FindPara(d, "A quoted paragraph.")
+    Check(!q.IsNull(), label + ": quote paragraph")
+}
+
+fn docxCheckXmlParts(data values.Octets, label String) void {
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = NewZipReader(data) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const z = got.Clone()
+        for n in z.Names().Items() {
+            if !strings.EndsWith(n, ".xml") && !strings.EndsWith(n, ".rels") continue
+            const got2 = z.ReadText(n) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const t = cells.CopyOption(got2)
+            const got3 = XParse(cells.OrEmpty(t)) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const x = got3.Clone()
+        }
+        if !failure.IsNone() break
+        Check(z.Has("[Content_Types].xml") && z.Has("word/document.xml") && z.Has("word/styles.xml"), label + ": package parts")
+        SetPassed(Passed() + 1)
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, label + ": xml well formed: " + e.Message)
+        }
+        None: {}
+    }
+}
+
+fn docxTestPandocDocx() void {
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = DocxReaderLoad(ReadFixture("pandoc-sample.docx")) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const d = got.Clone()
+        docxCheckPandocSample(d, "pandoc docx")
+        const got2 = DocxWriterSave(d, false) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const bytes = got2.Clone()
+        docxCheckXmlParts(bytes, "pandoc docx resave")
+        const got3 = NewZipReader(bytes) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const z = got3.Clone()
+        Check(z.Has("word/theme/theme1.xml") && z.Has("word/fontTable.xml"), "pandoc docx: unknown parts preserved")
+        const done = values.WriteFile(Scratch("roundtrip-pandoc.docx"), bytes) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const got4 = DocxReaderLoad(bytes) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const d2 = got4.Clone()
+        docxCheckPandocSample(d2, "pandoc docx roundtrip")
+        CheckEq(BodyText(d2), BodyText(d), "pandoc docx roundtrip text identical")
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "pandoc docx: " + e.Message)
+        }
+        None: {}
+    }
+}
+
+fn docxTestPythonDocxDefault() void {
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = DocxReaderLoad(ReadFixture("python-docx-default.docx")) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const d = got.Clone()
+        Check(d.Styles().List().Size() > 30, "python-docx default: styles read (" + format.I32(d.Styles().List().Size()) + ")")
+        Check(!d.Styles().Get(.Some("Heading1")).IsNull() && d.Styles().Get(.Some("Heading1")).Chr().Size() > 0.0, "python-docx default: heading style props")
+        const got2 = DocxWriterSave(d, false) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const bytes = got2.Clone()
+        docxCheckXmlParts(bytes, "python-docx default resave")
+        const got3 = DocxReaderLoad(bytes) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const d2 = got3.Clone()
+        Check(d2.Styles().List().Size() >= d.Styles().List().Size(), "python-docx default: styles survive")
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "python-docx default: " + e.Message)
+        }
+        None: {}
+    }
+}
+
+fn docxTestRichRoundtrip() void {
+    var failure Option<values.Fault> = .None
+    while true {
+        const d = BuildRich()
+        CheckRich(d, "rich model", false)
+        const got = DocxWriterSave(d, false) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const bytes = got.Clone()
+        docxCheckXmlParts(bytes, "rich docx")
+        const done = values.WriteFile(Scratch("roundtrip-rich.docx"), bytes) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const got2 = DocxReaderLoad(bytes) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const d2 = got2.Clone()
+        CheckRich(d2, "rich docx roundtrip", false)
+        const got3 = DocxWriterSave(d2, false) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const bytes2 = got3.Clone()
+        const got4 = DocxReaderLoad(bytes2) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const d3 = got4.Clone()
+        CheckRich(d3, "rich docx second roundtrip", false)
+        CheckEq(BodyText(d3), BodyText(d2), "rich docx stable text")
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "rich docx: " + e.Message)
+        }
+        None: {}
+    }
+}
+
+fn docxTestRefuseGarbage() void {
+    var refused = false
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = DocxReaderLoad(values.OctetsOfText("not a zip at all")) else fault {
+            failure = .Some(fault)
+            break
+        }
+        break
+    }
+    match failure {
+        Some(e): {
+            refused = true
+        }
+        None: {}
+    }
+    Check(refused, "garbage is refused, not parsed")
+}
+
+fn docxMain() i32 {
+    SetFailures(0)
+    SetPassed(0)
+    docxTestPandocDocx()
+    docxTestPythonDocxDefault()
+    docxTestRichRoundtrip()
+    docxTestRefuseGarbage()
+    return Finish("docx")
+}
+
+test "docx" {
+    if docxMain() != 0 { panic("failed checks") }
+}

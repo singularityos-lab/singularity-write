@@ -391,7 +391,7 @@ struct writeTemplateThumbData {
 }
 
 struct WriteTemplateThumb implements cells.Handle<WriteTemplateThumb> {
-    base sit.CustomWidget
+    base sit.WidgetRef
     cell cells.Cell<writeTemplateThumbData>
 
     fn Clone(self) WriteTemplateThumb { WriteTemplateThumb { base = self.base cell = self.cell.Clone() } }
@@ -424,7 +424,7 @@ struct WriteTemplateThumb implements cells.Handle<WriteTemplateThumb> {
     }
 }
 
-fn NoWriteTemplateThumb() WriteTemplateThumb { WriteTemplateThumb { base = sit.NoCustomWidget() cell = cells.NullCell<writeTemplateThumbData>() } }
+fn NoWriteTemplateThumb() WriteTemplateThumb { WriteTemplateThumb { base = sit.NoWidget() cell = cells.NullCell<writeTemplateThumbData>() } }
 
 fn writeTemplateThumbFields() writeTemplateThumbData {
 
@@ -435,20 +435,21 @@ fn writeTemplateThumbFields() writeTemplateThumbData {
     }
 }
 
-fn freshWriteTemplateThumb() WriteTemplateThumb {
-    WriteTemplateThumb { base = sit.NewCustomWidget("widget") cell = cells.NewCell(writeTemplateThumbFields()) }
+fn freshWriteTemplateThumb(custom sit.CustomWidget) WriteTemplateThumb {
+    WriteTemplateThumb { base = custom.AsWidget() cell = cells.NewCell(writeTemplateThumbFields()) }
 }
 
 fn NewWriteTemplateThumb(width i32, height i32) WriteTemplateThumb {
-    const made = freshWriteTemplateThumb()
+    const custom = sit.NewCustomWidget("widget")
+    const made = freshWriteTemplateThumb(custom)
     made.SetW(width)
     made.SetH(height)
-    made.base.OnMeasure(fn(orientation sit.Orientation, _extent i32) sit.CustomMeasure capture(width, height) {
+    custom.OnMeasure(fn(orientation sit.Orientation, _extent i32) sit.CustomMeasure capture(width, height) {
         const size = width if orientation == sit.Orientation.Horizontal else height
         sit.CustomMeasure { Minimum = size Natural = size MinimumBaseline = -1 NaturalBaseline = -1 }
     })
     const painted = made.cell.Weak()
-    made.base.OnSnapshot(fn(snapshot sit.Snapshot, across i32, down i32) void capture($painted) {
+    custom.OnDraw(fn(snapshot sit.Snapshot, across i32, down i32) void capture($painted) {
         const data = painted.Get()
         if data.IsNull() return
         match cells.Read(data, fn(kept writeTemplateThumbData) Option<sit.Paintable> { kept.paintable }) {
@@ -948,7 +949,7 @@ fn WriteTemplateDialogsSaveAs(app sit.Application, parent sit.Window, body Strin
 }
 
 fn WriteTemplateDialogsRename(app sit.Application, parent sit.Window, t WriteTemplate) void {
-    const dlg = sinty.NewConfirmDialog(app, i18n.TrIn("singularity-write", "Rename Template"), "text-x-generic-template", "", i18n.TrIn("singularity-write", "Rename"), sinty.ConfirmActionStyle.Suggested)
+    const dlg = sinty.NewConfirmDialog(parent, i18n.TrIn("singularity-write", "Rename Template"), "text-x-generic-template", "", i18n.TrIn("singularity-write", "Rename"), sinty.ConfirmActionStyle.Suggested)
     dlg.Dialog.Window.SetTransientFor(parent)
     const entry = sit.NewEntry()
     entry.SetText(t.Name())
@@ -968,7 +969,7 @@ fn WriteTemplateDialogsRename(app sit.Application, parent sit.Window, t WriteTem
     })
     const t2 = t.Clone()
     dlg.OnResponse(fn(r sinty.ConfirmResponse) void capture($t2, entry, parent) {
-        if r.Same(sinty.ConfirmResponse.Primary) { renameTemplate(t2, entry.GetText(), parent) }
+        if r == .Primary { renameTemplate(t2, entry.GetText(), parent) }
     })
     const t3 = t.Clone()
     discard entry.OnActivate(fn() void capture($t3, dlg, entry, parent) {
@@ -994,11 +995,11 @@ fn renameTemplate(template WriteTemplate, name String, parent sit.Window) void {
 
 fn WriteTemplateDialogsConfirmDelete(app sit.Application, parent sit.Window, t WriteTemplate) void {
     const where = i18n.TrIn("singularity-write", "Moves the file from Templates to the trash.") if t.Kind() == WriteTemplateKind.Folder else i18n.TrIn("singularity-write", "Moves the template to the trash.")
-    const dlg = sinty.NewConfirmDialog(app, i18n.Fill1(i18n.TrIn("singularity-write", "Delete “%s”?"), t.Name()), "user-trash-full", where, i18n.TrIn("singularity-write", "Delete"), sinty.ConfirmActionStyle.Destructive)
+    const dlg = sinty.NewConfirmDialog(parent, i18n.Fill1(i18n.TrIn("singularity-write", "Delete “%s”?"), t.Name()), "user-trash-full", where, i18n.TrIn("singularity-write", "Delete"), sinty.ConfirmActionStyle.Destructive)
     dlg.Dialog.Window.SetTransientFor(parent)
     const t2 = t.Clone()
     discard dlg.OnResponse(fn(r sinty.ConfirmResponse) void capture($t2, parent) {
-        if !r.Same(sinty.ConfirmResponse.Primary) return
+        if !r == .Primary return
         var failure Option<values.Fault> = .None
         while true {
             const done = WriteTemplatesGetDefault().Remove(t2) else fault {

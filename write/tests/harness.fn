@@ -1,0 +1,206 @@
+package write
+
+import sinty.cells
+import sinty.numeric
+import sinty.values
+import std.format
+import std.text as strings
+
+@threadlocal
+var failuresKept i32 = 0
+
+fn Failures() i32 { failuresKept.With(fn(value i32) i32 { value }) }
+
+fn SetFailures(fresh i32) void {
+    failuresKept.Edit(fn(&value i32) void capture(fresh) { value = fresh })
+}
+
+@threadlocal
+var passedKept i32 = 0
+
+fn Passed() i32 { passedKept.With(fn(value i32) i32 { value }) }
+
+fn SetPassed(fresh i32) void {
+    passedKept.Edit(fn(&value i32) void capture(fresh) { value = fresh })
+}
+
+fn Check(ok bool, what String) void {
+    if ok {
+        SetPassed(Passed() + 1)
+    } else {
+        SetFailures(Failures() + 1)
+        values.PrintError("FAIL: " + what + "\n")
+    }
+}
+
+fn CheckEq(got String, want String, what String) void {
+    if got == want {
+        SetPassed(Passed() + 1)
+    } else {
+        SetFailures(Failures() + 1)
+        values.PrintError("FAIL: " + what + "\n  got:  " + got + "\n  want: " + want + "\n")
+    }
+}
+
+fn CheckInt(got i32, want i32, what String) void {
+    CheckEq(format.I32(got), format.I32(want), what)
+}
+
+fn CheckNear(got f64, want f64, tol f64, what String) void {
+    if numeric.Abs(got - want) <= tol {
+        SetPassed(Passed() + 1)
+    } else {
+        SetFailures(Failures() + 1)
+        values.PrintError("FAIL: " + what + "\n  got:  " + values.General(got, 6) + "\n  want: " + values.General(want, 6) + "\n")
+    }
+}
+
+fn Finish(suite String) i32 {
+    values.Print(suite + ": " + format.I32(Passed()) + " passed, " + format.I32(Failures()) + " failed\n")
+    return 0 if Failures() == 0 else 1
+}
+
+fn Fixture(name String) String {
+    const dir = cells.Or(values.EnvironmentText("WRITE_FIXTURES"), "tests/fixtures")
+    return values.JoinPath([strings.Copy(dir), strings.Copy(name)])
+}
+
+fn ReadFixture(name String) values.Octets {
+    var data = values.NewOctets(0)
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = values.ReadFile(Fixture(name)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        data = got.Clone()
+        break
+    }
+    match failure {
+        Some(e): {
+            SetFailures(Failures() + 1)
+            values.PrintError("FAIL: cannot read fixture " + name + ": " + e.Message + "\n")
+        }
+        None: {}
+    }
+    return data.Copy()
+}
+
+fn Scratch(name String) String {
+    const dir = cells.Or(values.EnvironmentText("TMPDIR"), ".")
+    return values.JoinPath([strings.Copy(dir), strings.Copy(name)])
+}
+
+fn BodyText(d Document) String {
+    const sb = cells.NewWriter()
+    for p in d.Paragraphs(false).Items() {
+        sb.Append(p.PlainText(false))
+        sb.AppendChar(10)
+    }
+    return sb.Text()
+}
+
+fn FindPara(d Document, needle String) Paragraph {
+    for p in d.Paragraphs(true).Items() {
+        if strings.Contains(p.PlainText(false), needle) return p.Clone()
+    }
+    return NoParagraph()
+}
+
+fn FindRun(d Document, needle String) Inline {
+    for p in d.Paragraphs(true).Items() {
+        for i in p.Inlines().Items() {
+            const t = i.AsTextRun()
+            if !t.IsNull() && strings.Contains(t.Text(), needle) return t.base.Clone()
+        }
+    }
+    return NoInline()
+}
+
+/// Returns the first Break of a document.
+fn FirstBreak(d Document) Break {
+    for p in d.Paragraphs(true).Items() {
+        for i in p.Inlines().Items() {
+            const found = i.AsBreak()
+            if !found.IsNull() return found
+        }
+    }
+    NoBreak()
+}
+
+/// Returns the first ChartRun of a document.
+fn FirstChartRun(d Document) ChartRun {
+    for p in d.Paragraphs(true).Items() {
+        for i in p.Inlines().Items() {
+            const found = i.AsChartRun()
+            if !found.IsNull() return found
+        }
+    }
+    NoChartRun()
+}
+
+/// Returns the first EquationRun of a document.
+fn FirstEquationRun(d Document) EquationRun {
+    for p in d.Paragraphs(true).Items() {
+        for i in p.Inlines().Items() {
+            const found = i.AsEquationRun()
+            if !found.IsNull() return found
+        }
+    }
+    NoEquationRun()
+}
+
+/// Returns the first FieldRun of a document.
+fn FirstFieldRun(d Document) FieldRun {
+    for p in d.Paragraphs(true).Items() {
+        for i in p.Inlines().Items() {
+            const found = i.AsFieldRun()
+            if !found.IsNull() return found
+        }
+    }
+    NoFieldRun()
+}
+
+/// Returns the first FormField of a document.
+fn FirstFormField(d Document) FormField {
+    for p in d.Paragraphs(true).Items() {
+        for i in p.Inlines().Items() {
+            const found = i.AsFormField()
+            if !found.IsNull() return found
+        }
+    }
+    NoFormField()
+}
+
+/// Returns the first ImageRun of a document.
+fn FirstImageRun(d Document) ImageRun {
+    for p in d.Paragraphs(true).Items() {
+        for i in p.Inlines().Items() {
+            const found = i.AsImageRun()
+            if !found.IsNull() return found
+        }
+    }
+    NoImageRun()
+}
+
+/// Returns the first NoteRef of a document.
+fn FirstNoteRef(d Document) NoteRef {
+    for p in d.Paragraphs(true).Items() {
+        for i in p.Inlines().Items() {
+            const found = i.AsNoteRef()
+            if !found.IsNull() return found
+        }
+    }
+    NoNoteRef()
+}
+
+/// Returns the first ShapeRun of a document.
+fn FirstShapeRun(d Document) ShapeRun {
+    for p in d.Paragraphs(true).Items() {
+        for i in p.Inlines().Items() {
+            const found = i.AsShapeRun()
+            if !found.IsNull() return found
+        }
+    }
+    NoShapeRun()
+}

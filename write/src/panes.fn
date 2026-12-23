@@ -725,7 +725,7 @@ fn WriteNavigationPaneSectionPage(icon String, title String, subtitle String) si
     w.SetSection(true)
     w.SetCompact(true)
     w.SetEmbedded(true)
-    w.SetAppIconName(strings.Copy(icon))
+    w.SetIconName(icon)
     w.SetTitle(title)
     w.SetSubtitle(subtitle)
     w.Root.SetMarginStart(4)

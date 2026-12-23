@@ -1,0 +1,133 @@
+package write
+
+import sinty
+import sinty.cells
+import sinty.platform
+import sinty.values
+import sit
+import std.text as strings
+
+fn proofingMain() i32 {
+    SetFailures(0)
+    SetPassed(0)
+    if !sit.InitCheck() return 77
+    var dir Option<String> = .None
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = platform.MakeTemporaryFolder("write-proofing-XXXXXX") else fault {
+            failure = .Some(fault)
+            break
+        }
+        dir = .Some(strings.Copy(got))
+        discard values.MakeDirectories(values.JoinPath([cells.OrEmpty(dir), "hunspell"]))
+        const done = values.WriteFile(values.JoinPath([cells.OrEmpty(dir), "hunspell", "it_IT.aff"]), values.OctetsOfText("SET UTF-8\n")) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const done2 = values.WriteFile(values.JoinPath([cells.OrEmpty(dir), "hunspell", "it_IT.dic"]), values.OctetsOfText("5\nrichiesta\nconfermata\nverifica\naggiornamento\nperché\n")) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done2
+        const done3 = values.WriteFile(values.JoinPath([cells.OrEmpty(dir), "hunspell", "en_US.aff"]), values.OctetsOfText("SET UTF-8\n")) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done3
+        const done4 = values.WriteFile(values.JoinPath([cells.OrEmpty(dir), "hunspell", "en_US.dic"]), values.OctetsOfText("2\nhello\nworld\n")) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done4
+        break
+    }
+    match failure {
+        Some(e): {
+            values.PrintError(e.Message + "\n")
+            return 1
+        }
+        None: {}
+    }
+    discard platform.SetEnvironment("ENCHANT_CONFIG_DIR", cells.OrEmpty(dir), true)
+    discard platform.SetEnvironment("LANGUAGE", "en_US", true)
+    match sinty.AppSettings("dev.sinty.desktop") {
+        Some(settings): { discard settings.SetStrv("spell-check-languages", values.PlainTexts(cells.TextsOf(["en_US"]))) }
+        None: {}
+    }
+    const first = sinty.SpellCheckerForLanguage("it-IT")
+    Check(first.Available() && first.Check("richiesta"), "explicit language works before desktop checker initializes")
+    Check(first.Same(sinty.SpellCheckerForLanguage("it_IT")), "language tag variants share a checker")
+    const global = sinty.DefaultSpellChecker()
+    Check(global.Available() && !global.Check("richiesta"), "desktop dictionary remains English")
+    const doc = DocumentCreateBlank()
+    doc.SetLang("it-IT")
+    doc.Body().Clear()
+    const p = NewParagraphWithText("Richiesta confermata. Verifica aggiornamento.", "Normal", NoCharProps())
+    doc.Body().Add(p.base)
+    const viewValue = NewWriteDocView()
+    viewValue.SetGrammarEnabled(false)
+    viewValue.SetDocument(doc, NewEditor(doc))
+    CheckInt(viewValue.AllIssues(true).Size(), 0, "Italian document uses Italian spelling")
+    p.Inlines().Clear()
+    p.Inlines().Add(NewTextRun("Richiesta confermtaa", NoCharProps()).base.Clone())
+    p.base.Touch()
+    const issues = viewValue.AllIssues(true)
+    CheckInt(issues.Size(), 1, "Italian typo is underlined")
+    if issues.Size() > 0 {
+        CheckEq(Usub(p.Text(), issues.At(0).Start(), issues.At(0).End()), "confermtaa", "correct Italian word is not underlined")
+        Check(issues.At(0).Suggestions().Contains("confermata"), "suggestions use Italian dictionary")
+    }
+    p.Inlines().Clear()
+    const italian = NewCharProps()
+    italian.SetLang(.Some("it-IT"))
+    p.Inlines().Add(NewTextRun("Richiesta confermata ", italian).base.Clone())
+    p.Inlines().Add(NewTextRun("hello world", NoCharProps()).base.Clone())
+    p.base.Touch()
+    doc.SetLang("en-US")
+    viewValue.RefreshSpelling()
+    CheckInt(viewValue.AllIssues(true).Size(), 0, "selected Italian text and English document use separate dictionaries")
+    p.Inlines().At(0).Props().SetLang(.None)
+    p.base.Touch()
+    Check(viewValue.AllIssues(true).Size() > 0, "removing text language restores document language")
+    doc.SetLang("it_IT")
+    p.Inlines().Clear()
+    p.Inlines().Add(NewTextRun("Richiesta confermata", NoCharProps()).base.Clone())
+    p.base.Touch()
+    CheckInt(viewValue.AllIssues(true).Size(), 0, "underscore language tag works after switching language")
+    doc.SetLang("zz-ZZ")
+    CheckInt(viewValue.AllIssues(true).Size(), 0, "missing dictionary does not check against English")
+    doc.SetLang("it-IT")
+    p.Inlines().Clear()
+    p.Inlines().Add(NewTextRun("sintyproofword", NoCharProps()).base.Clone())
+    p.base.Touch()
+    CheckInt(viewValue.AllIssues(true).Size(), 1, "new personal word starts as a spelling issue")
+    viewValue.SpellCheckerAt(NewPos(p, 0)).AddToDictionary("sintyproofword")
+    viewValue.RefreshSpelling()
+    CheckInt(viewValue.AllIssues(true).Size(), 0, "personal word is added to the text dictionary")
+    Check(!global.Check("sintyproofword"), "personal Italian word is not added to English dictionary")
+    doc.SetLang("it-IT")
+    viewValue.SetDocLang("it-IT")
+    const next = DocumentCreateBlank()
+    next.SetLang("en-US")
+    next.Body().Clear()
+    next.Body().Add(NewParagraphWithText("hello world", "Normal", NoCharProps()).base)
+    viewValue.SetDocument(next, NewEditor(next))
+    CheckInt(viewValue.AllIssues(true).Size(), 0, "opening another document resets proofing language")
+    Check(!global.Check("richiesta") && global.Check("hello"), "document language does not change desktop dictionary")
+    discard values.RemoveFile(values.JoinPath([cells.OrEmpty(dir), "hunspell", "it_IT.aff"]))
+    discard values.RemoveFile(values.JoinPath([cells.OrEmpty(dir), "hunspell", "it_IT.dic"]))
+    discard values.RemoveFile(values.JoinPath([cells.OrEmpty(dir), "hunspell", "en_US.aff"]))
+    discard values.RemoveFile(values.JoinPath([cells.OrEmpty(dir), "hunspell", "en_US.dic"]))
+    discard values.RemoveFile(values.JoinPath([cells.OrEmpty(dir), "it_IT.dic"]))
+    discard values.RemoveFile(values.JoinPath([cells.OrEmpty(dir), "it_IT.exc"]))
+    discard values.RemoveFile(values.JoinPath([cells.OrEmpty(dir), "en_US.dic"]))
+    discard values.RemoveFile(values.JoinPath([cells.OrEmpty(dir), "en_US.exc"]))
+    discard values.RemoveFile(values.JoinPath([cells.OrEmpty(dir), "hunspell"]))
+    discard values.RemoveFile(cells.OrEmpty(dir))
+    return Finish("proofing")
+}
+
+test "proofing" {
+    if proofingMain() != 0 { panic("failed checks") }
+}

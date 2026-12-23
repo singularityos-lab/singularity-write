@@ -54,7 +54,7 @@ fn NewWriteCollabBus(app WriteApp) WriteCollabBus {
 }
 
 fn writeCollabInterface() String {
-    "<node><interface name='dev.sinty.Collab.Write1'><method name='Receive'><arg type='s' name='title' direction='in'/>" +
+    "<node><interface name='dev.sinty.Collab.Document1'><method name='Receive'><arg type='s' name='title' direction='in'/>" +
         "<arg type='s' name='payload' direction='in'/><arg type='s' name='from' direction='in'/></method>" +
         "<method name='Join'><arg type='s' name='session' direction='in'/><arg type='s' name='title' direction='in'/>" +
         "<arg type='s' name='snapshot' direction='in'/><arg type='s' name='role' direction='in'/>" +
@@ -62,15 +62,14 @@ fn writeCollabInterface() String {
 }
 
 fn answerWriteCollab(object WriteCollabBus, call sinty.Invocation, parameters sinty.Variant) void {
-    var outcome Result<bool, values.Fault> = .Ok(true)
-    if call.Method == "Receive" {
-        outcome = object.Receive(parameters.At(0).Text(), parameters.At(1).Text(), parameters.At(2).Text())
+    const outcome = if call.Method == "Receive" {
+        object.Receive(parameters.At(0).Text(), parameters.At(1).Text(), parameters.At(2).Text())
     } else {
-        outcome = object.Join(parameters.At(0).Text(), parameters.At(1).Text(), parameters.At(2).Text(), parameters.At(3).Text(), parameters.At(4).Text())
+        object.Join(parameters.At(0).Text(), parameters.At(1).Text(), parameters.At(2).Text(), parameters.At(3).Text(), parameters.At(4).Text())
     }
     match outcome {
         Ok(_): { call.ReturnEmpty() }
-        Err(fault): { call.Fail("org.freedesktop.DBus.Error.NotSupported", fault.Message) }
+        Err(fault): { call.Fail("org.gtk.GDBus.UnmappedGError.Quark._g_2dio_2derror_2dquark.Code15", fault.Message) }
     }
 }
 
@@ -81,7 +80,7 @@ var writeCollabObject Option<own sinty.Export> = .None
 fn exportWriteCollab(app WriteApp) void {
     const bus = app.base().Bus() else { return }
     const object = NewWriteCollabBus(app)
-    const exported = bus.Export("/dev/sinty/write/Collab", writeCollabInterface(), "dev.sinty.Collab.Write1", fn(call sinty.Invocation, parameters sinty.Variant) void capture($object) { answerWriteCollab(object, call, parameters) }) else problem {
+    const exported = bus.Export("/dev/sinty/write/Collab", writeCollabInterface(), "dev.sinty.Collab.Document1", fn(call sinty.Invocation, parameters sinty.Variant) void capture($object) { answerWriteCollab(object, call, parameters) }) else problem {
         values.Warn(problem)
         return
     }

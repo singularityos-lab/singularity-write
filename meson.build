@@ -132,7 +132,7 @@ if get_option('legacy_vala')
       dependencies: engine_deps + [poppler_dep],
       vala_args: engine_args,
     )
-    test(t, exe, env: ['WRITE_FIXTURES=' + meson.current_source_dir() / 'legacy' / 'tests' / 'fixtures', 'TMPDIR=' + meson.current_build_dir()])
+    test(t, exe, env: ['WRITE_FIXTURES=' + meson.current_source_dir() / 'write' / 'tests' / 'fixtures', 'TMPDIR=' + meson.current_build_dir()])
   endforeach
 
   live_names_test = executable('write-live-names-test',

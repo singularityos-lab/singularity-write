@@ -1629,7 +1629,7 @@ fn WriteDialogsCrossReference(r WriteRichEditor) void {
             const chosen2 = chosen3.Clone()
             discard row.OnActivated(fn() void capture($chosen2, idx, items, row) {
                 chosen2.Set(.Some(format.I32(idx)))
-                items.GetRows().Visit(fn(shown sit.WidgetRef) void { shown.RemoveCssClass("selected") })
+                for shown in range(0, items.RowCount(), 1) { items.RowAt(shown).RemoveCssClass("selected") }
                 row.Row.AddCssClass("selected")
             })
             items.AddRow(row.AsWidget())
@@ -2340,7 +2340,7 @@ fn WriteDialogsBorders(r WriteRichEditor) void {
         const colValue = WriteDialogsHexOf(color)
         const w = numeric.Max(2.0, width.Spin.GetValue()) if st == "thick" else width.Spin.GetValue()
         const k = values.IntOfU32(which2.Selected())
-        const fill = .None if noshade.GetActive() else .Some(WriteDialogsHexOf(shade))
+        const fill Option<String> = .None if noshade.GetActive() else .Some(WriteDialogsHexOf(shade))
         const colValue2 = strings.Copy(colValue)
         const st2 = strings.Copy(st)
         const fill2 = cells.CopyOption(fill)
@@ -4822,6 +4822,6 @@ fn ChartSupportParse(text String, style chartdoc.ChartSpec) chartdoc.ChartSpec {
 /// Puts a widget after another one in the box that holds it.
 fn appendSuffix(beside sit.WidgetRef, added sit.WidgetRef) void {
     const parent = beside.GetParent() else { return }
-    const box = sit.BoxOf(parent) else { return }
+    const box = parent.AsBox() else { return }
     box.Append(added)
 }

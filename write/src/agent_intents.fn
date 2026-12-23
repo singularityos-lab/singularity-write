@@ -575,7 +575,7 @@ fn writeIntentsExport(app WriteApp, args jsondoc.Object) Result<jsondoc.Node, va
     const r = app.AgentEditor() else fault { return .Err(fault) }
     var path = WriteIntentsText(args, "path")
     if !strings.StartsWith(path, "/") {
-        var folder = gio.GetUserSpecialDir(gio.UserDirectory.Documents)
+        var folder = cells.OrEmpty(gio.GetUserSpecialDir(gio.UserDirectory.Documents))
         if folder == "" { folder = values.HomeDirectory() }
         path = values.JoinPath([strings.Copy(folder), strings.Copy(path)])
     }

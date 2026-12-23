@@ -1,0 +1,275 @@
+package write
+
+import sinty.cells
+import sinty.platform
+import sinty.values
+import std.format
+import std.text as strings
+
+fn layoutLorem(n i32) String {
+    const words = cells.TextsOf(["lorem", "ipsum", "dolor", "sit", "amet", "consectetur", "adipiscing", "elit", "sed", "do", "eiusmod", "tempor", "incididunt", "ut", "labore", "et", "dolore", "magna", "aliqua"])
+    const sb = cells.NewWriter()
+    for i in range(0, n, 1) {
+        if i > 0 {
+            sb.AppendChar(32)
+        }
+        sb.Append(words.At(i % words.Size()))
+    }
+    return sb.Text()
+}
+
+fn layoutLongDoc() Document {
+    const d = DocumentCreateBlank()
+    d.Body().Clear()
+    const hdr = NewHeaderFooter()
+    const hp = NewParagraphWithText("Page ", "Header", NoCharProps())
+    hp.Inlines().Add(NewFieldRun("PAGE", "1").base.Clone())
+    hp.Inlines().Add(NewTextRun(" of ", NoCharProps()).base.Clone())
+    hp.Inlines().Add(NewFieldRun("NUMPAGES", "1").base.Clone())
+    hdr.Blocks().Add(hp.base)
+    d.FinalSection().SetHeaderDefault(hdr.Clone())
+    for i in range(0, 12, 1) {
+        const h = NewParagraphWithText("Chapter " + format.I32(i + 1), "Heading1", NoCharProps())
+        d.Body().Add(h.base)
+        for k in range(0, 4, 1) {
+            d.Body().Add(NewParagraphWithText(layoutLorem(60 + i * 3 + k), "Normal", NoCharProps()).base)
+        }
+    }
+    return d
+}
+
+fn layoutLineWith(lay DocLayout, text String) LineBox {
+    for p in lay.Pages().Items() {
+        for lb in p.Lines().Items() {
+            if strings.Contains(lb.Para().PlainText(false), text) return lb.Clone()
+        }
+    }
+    return NoLineBox()
+}
+
+fn layoutTestPagination() void {
+    const d = layoutLongDoc()
+    const engine = NewLayoutEngine(d, NewViewOptions())
+    const lay = engine.Run()
+    Check(lay.Pages().Size() >= 5, "pagination: long document spans pages (" + format.I32(lay.Pages().Size()) + ")")
+    for p in lay.Pages().Items() {
+        for lb in p.Lines().Items() {
+            if lb.Region() != Region.Body continue
+            Check(lb.Top() >= p.BodyTop() - 0.5 && lb.Top() + lb.Height() <= p.BodyBottom() + 0.5, "pagination: line inside body area on page " + format.I32(p.Index() + 1))
+        }
+    }
+    var headers = 0
+    for i in range(0, lay.Pages().Size(), 1) {
+        const p2 = lay.Pages().At(i)
+        for lb in p2.Lines().Items() {
+            if lb.Region() != Region.Header continue
+            const shown = lb.Pl().Text().Text()
+            if strings.Contains(shown, "Page " + format.I32(i + 1) + " of " + format.I32(lay.Pages().Size())) {
+                headers += 1
+            }
+        }
+    }
+    Check(headers == lay.Pages().Size(), "header with live PAGE and NUMPAGES on every page (" + format.I32(headers) + " of " + format.I32(lay.Pages().Size()) + ")")
+    for p2 in lay.Pages().Items() {
+        var lastb = NoLineBox()
+        for lb in p2.Lines().Items() {
+            if lb.Region() == Region.Body {
+                lastb = lb.Clone()
+            }
+        }
+        if !lastb.IsNull() {
+            Check(!strings.StartsWith(lastb.Para().Style(), "Heading") || lastb.Para().base.Same(d.Body().Get(d.Body().Size() - 5)), "keep with next: no heading stranded at page bottom (page " + format.I32(p2.Index() + 1) + ")")
+        }
+    }
+}
+
+fn layoutTestPageBreakAndSections() void {
+    const d = DocumentCreateBlank()
+    d.Body().Clear()
+    const a = NewParagraphWithText("Before break", "Normal", NoCharProps())
+    a.Inlines().Add(NewBreak(BreakKind.Page).base.Clone())
+    a.Inlines().Add(NewTextRun("After break", NoCharProps()).base.Clone())
+    d.Body().Add(a.base)
+    const b = NewParagraphWithText("Next page by property", "Normal", NoCharProps())
+    b.Props().SetPageBreakBefore(Tri.On)
+    d.Body().Add(b.base)
+    const c = NewParagraphWithText("End of portrait section", "Normal", NoCharProps())
+    c.SetSection(NewSection())
+    d.Body().Add(c.base)
+    d.Body().Add(NewParagraphWithText("Landscape text " + layoutLorem(400), "Normal", NoCharProps()).base)
+    d.FinalSection().SetOrientation(true)
+    d.FinalSection().SetColumns(2)
+    const lay = NewLayoutEngine(d, NewViewOptions()).Run()
+    const l1 = layoutLineWith(lay, "Before break")
+    var pBefore = -1
+    var pAfter = -1
+    for p in lay.Pages().Items() {
+        for lb in p.Lines().Items() {
+            const t = cells.Substring(lb.Pl().Text().Text(), lb.Info().StartByte(), lb.Info().EndByte() - lb.Info().StartByte())
+            if strings.Contains(t, "Before break") {
+                pBefore = p.Index()
+            }
+            if strings.Contains(t, "After break") {
+                pAfter = p.Index()
+            }
+        }
+    }
+    Check(!l1.IsNull() && pBefore == 0 && pAfter == 1, "inline page break honoured (" + format.I32(pBefore) + ", " + format.I32(pAfter) + ")")
+    const lb2 = layoutLineWith(lay, "Next page by property")
+    Check(!lb2.IsNull() && lb2.Page() == 2, "page break before honoured")
+    const land = layoutLineWith(lay, "Landscape text")
+    Check(!land.IsNull() && lay.Pages().At(land.Page()).Width() > lay.Pages().At(land.Page()).Height(), "new section starts landscape page")
+    const xs = cells.IntSet()
+    for lb in lay.Pages().At(land.Page()).Lines().Items() {
+        if lb.Region() == Region.Body && strings.StartsWith(lb.Para().PlainText(false), "Landscape") {
+            discard xs.Add(values.IntOfF64(lb.X()))
+        }
+    }
+    Check(xs.Size() == 2, "two columns used (" + format.I32(xs.Size()) + " distinct x)")
+}
+
+fn layoutTestFootnotesTables() void {
+    const d = DocumentCreateBlank()
+    d.Body().Clear()
+    for i in range(0, 6, 1) {
+        d.Body().Add(NewParagraphWithText(layoutLorem(80), "Normal", NoCharProps()).base)
+    }
+    const p = NewParagraphWithText("Reference here", "Normal", NoCharProps())
+    const n = NewNote(NoteKind.Footnote)
+    n.Blocks().Add(NewParagraphWithText("The note body text", "FootnoteText", NoCharProps()).base)
+    p.Inlines().Add(NewNoteRef(n).base.Clone())
+    d.Body().Add(p.base)
+    const t = TableCreate(60, 3, 450.0)
+    t.Rows().At(0).SetHeader(true)
+    t.Rows().At(0).Cells().At(0).Blocks().Get(0).AsParagraph().Inlines().Add(NewTextRun("HeaderCell", NoCharProps()).base.Clone())
+    for r in range(1, 60, 1) {
+        t.Rows().At(r).Cells().At(0).Blocks().Get(0).AsParagraph().Inlines().Add(NewTextRun("Row " + format.I32(r), NoCharProps()).base.Clone())
+    }
+    d.Body().Add(t.base)
+    const lay = NewLayoutEngine(d, NewViewOptions()).Run()
+    const refLine = layoutLineWith(lay, "Reference here")
+    const noteLine = layoutLineWith(lay, "The note body text")
+    Check(!refLine.IsNull() && !noteLine.IsNull() && noteLine.Page() == refLine.Page() && noteLine.Region() == Region.Notes, "footnote on the page of its reference")
+    if !noteLine.IsNull() {
+        Check(noteLine.Top() > refLine.Top() && noteLine.Top() + noteLine.Height() <= lay.Pages().At(noteLine.Page()).BodyBottom() + 0.5, "footnote at page bottom inside body area")
+    }
+    var headerRepeats = 0
+    const pagesWithRows = cells.IntSet()
+    for pg in lay.Pages().Items() {
+        for lb in pg.Lines().Items() {
+            const txt = lb.Para().PlainText(false)
+            if txt == "HeaderCell" {
+                headerRepeats += 1
+            }
+            if strings.StartsWith(txt, "Row ") {
+                discard pagesWithRows.Add(pg.Index())
+            }
+        }
+    }
+    Check(pagesWithRows.Size() >= 2, "table flows over pages")
+    Check(headerRepeats == pagesWithRows.Size(), "table header row repeated on each page (" + format.I32(headerRepeats) + "/" + format.I32(pagesWithRows.Size()) + ")")
+}
+
+fn layoutTestPdf() void {
+    const d = layoutLongDoc()
+    d.Meta().SetTitle("Layout Test")
+    const path = Scratch("layout-test.pdf")
+    var failure Option<values.Fault> = .None
+    while true {
+        const ex = NewPdfExport(d)
+        const done = ex.WriteFile(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const got = poppler.OpenUri(platform.FileForPath(path).GetUri(), .None) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const pdf = got.Clone()
+        const lay = NewLayoutEngine(d, NewViewOptions()).Run()
+        Check(pdf.NPages() == lay.Pages().Size(), "pdf page count matches layout (" + format.I32(pdf.NPages()) + ")")
+        const t2 = pdf.GetPage(1).Text()
+        Check(strings.Contains(t2, "Page 2 of " + format.I32(lay.Pages().Size())), "pdf page 2 header text")
+        Check(strings.Contains(pdf.GetPage(0).Text(), "Chapter 1"), "pdf body text")
+        Check(pdf.Title() == "Layout Test", "pdf metadata title")
+        const written = values.ReadFile(path) else fault {
+            failure = .Some(fault)
+            break
+        }
+        Check(holds(written, "/Outlines "), "pdf outline present")
+        const done2 = PdfExportRenderPng(d, 0, Scratch("layout-page1.png"), 1.5) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done2
+        Check(values.FileExists(Scratch("layout-page1.png")), "png render")
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "pdf: " + e.Message)
+        }
+        None: {}
+    }
+}
+
+fn layoutTestRealDocxLayout() void {
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = DocxReaderLoad(ReadFixture("pandoc-sample.docx")) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const d = got.Clone()
+        const lay = NewLayoutEngine(d, NewViewOptions()).Run()
+        Check(lay.Pages().Size() == 1, "pandoc sample fits one page")
+        var img = false
+        for o in lay.Pages().At(0).Objects().Items() {
+            if o.Item().IsImageRun() {
+                img = true
+            }
+        }
+        Check(img, "image placed in layout")
+        const done = PdfExportRenderPng(d, 0, Scratch("pandoc-sample-page1.png"), 1.5) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "real docx layout: " + e.Message)
+        }
+        None: {}
+    }
+}
+
+fn layoutMain() i32 {
+    SetFailures(0)
+    SetPassed(0)
+    layoutTestPagination()
+    layoutTestPageBreakAndSections()
+    layoutTestFootnotesTables()
+    layoutTestPdf()
+    layoutTestRealDocxLayout()
+    return Finish("layout")
+}
+
+/// Tells whether bytes hold a text.
+fn holds(data values.Octets, wanted String) bool {
+    const mark = values.OctetsOfText(wanted)
+    var at = 0
+    while at + mark.Size() <= data.Size() {
+        var same = 0
+        while same < mark.Size() && data.At(at + same) == mark.At(same) { same += 1 }
+        if same == mark.Size() return true
+        at += 1
+    }
+    false
+}
+
+test "layout" {
+    if layoutMain() != 0 { panic("failed checks") }
+}

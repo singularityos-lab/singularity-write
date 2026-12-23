@@ -1,0 +1,36 @@
+package write
+
+import sinty.values
+
+fn liveNamesTestDisplayNameDisambiguates() void {
+    const s = NewWriteLiveSession("Prova Test")
+    const a = NewWriteLivePeer()
+    a.SetIdValue("a")
+    a.SetName("Prova Test")
+    a.SetHost("node2")
+    s.Peers().Set("a", a.Clone())
+    values.Assert(s.DisplayName(a) == "Prova Test (node2)")
+    const b = NewWriteLivePeer()
+    b.SetIdValue("b")
+    b.SetName("Anna")
+    b.SetHost("node3")
+    s.Peers().Set("b", b.Clone())
+    values.Assert(s.DisplayName(b) == "Anna")
+    const c = NewWriteLivePeer()
+    c.SetIdValue("c")
+    c.SetName("Anna")
+    s.Peers().Set("c", c.Clone())
+    values.Assert(s.DisplayName(b) == "Anna (node3)")
+    values.Assert(s.DisplayName(c) == "Anna")
+}
+
+fn liveNamesMain() i32 {
+    SetFailures(0)
+    SetPassed(0)
+    liveNamesTestDisplayNameDisambiguates()
+    return 0
+}
+
+test "live names" {
+    if liveNamesMain() != 0 { panic("failed checks") }
+}

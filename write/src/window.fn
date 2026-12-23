@@ -67,7 +67,7 @@ fn NewWriteWindow(app WriteApp) WriteWindow {
     const chosen = fn(parameter appcore.Variant) void capture($owner) {
         owner.base().Window.Close()
     }
-    discard closeAct.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantFrom(value)) })
+    discard closeAct.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantSeen(value)) })
     values.Must(made.base().Window.AsApplicationWindow()).AddAction(closeAct)
     made
 }

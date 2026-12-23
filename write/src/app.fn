@@ -86,8 +86,8 @@ struct writeAppData {
     recentMenu Option<sit.Menu>
     docBubbles cells.List<sit.WidgetRef>
     outlineBubble Option<sit.Button>
-    contextSwitcher sinty.Switcher
-    mdSwitcher sinty.Switcher
+    contextSwitcher Option<sinty.Switcher>
+    mdSwitcher Option<sinty.Switcher>
     searchBubble Option<sinty.SearchBubble>
     mdSwitchSync bool
 }
@@ -126,9 +126,13 @@ struct WriteApp implements cells.Handle<WriteApp> {
 
     fn SetMdOutlineEmpty(self, value sit.WidgetRef) void { self.cell.Edit(fn(&data writeAppData) void capture(value) { data.mdOutlineEmpty = value }) }
 
+    fn HasWordCountLabel(self) bool { cells.Read(self.cell, fn(data writeAppData) bool { data.wordCountLabel.IsSome() }) }
+
     fn WordCountLabel(self) sit.Label { cells.Read(self.cell, fn(data writeAppData) sit.Label { values.Must(data.wordCountLabel) }) }
 
     fn SetWordCountLabel(self, value sit.Label) void { self.cell.Edit(fn(&data writeAppData) void capture(value) { data.wordCountLabel = .Some(value) }) }
+
+    fn HasLayoutStack(self) bool { cells.Read(self.cell, fn(data writeAppData) bool { data.layoutStack.IsSome() }) }
 
     fn LayoutStack(self) sit.Stack { cells.Read(self.cell, fn(data writeAppData) sit.Stack { values.Must(data.layoutStack) }) }
 
@@ -182,9 +186,13 @@ struct WriteApp implements cells.Handle<WriteApp> {
 
     fn SetMdSourceView(self, value sit.TextView) void { self.cell.Edit(fn(&data writeAppData) void capture(value) { data.mdSourceView = .Some(value) }) }
 
+    fn HasMdSourceViewS(self) bool { cells.Read(self.cell, fn(data writeAppData) bool { data.mdSourceViewS.IsSome() }) }
+
     fn MdSourceViewS(self) sit.TextView { cells.Read(self.cell, fn(data writeAppData) sit.TextView { values.Must(data.mdSourceViewS) }) }
 
     fn SetMdSourceViewS(self, value sit.TextView) void { self.cell.Edit(fn(&data writeAppData) void capture(value) { data.mdSourceViewS = .Some(value) }) }
+
+    fn HasMdBuffer(self) bool { cells.Read(self.cell, fn(data writeAppData) bool { data.mdBuffer.IsSome() }) }
 
     fn MdBuffer(self) sit.TextBuffer { cells.Read(self.cell, fn(data writeAppData) sit.TextBuffer { values.Must(data.mdBuffer) }) }
 
@@ -213,6 +221,8 @@ struct WriteApp implements cells.Handle<WriteApp> {
     fn MdPreviewStackVKept(self) Option<sit.Stack> { cells.Read(self.cell, fn(data writeAppData) Option<sit.Stack> { data.mdPreviewStackV }) }
 
     fn SetMdPreviewStackV(self, value sit.Stack) void { self.cell.Edit(fn(&data writeAppData) void capture(value) { data.mdPreviewStackV = .Some(value) }) }
+
+    fn HasMdStack(self) bool { cells.Read(self.cell, fn(data writeAppData) bool { data.mdStack.IsSome() }) }
 
     fn MdStack(self) sit.Stack { cells.Read(self.cell, fn(data writeAppData) sit.Stack { values.Must(data.mdStack) }) }
 
@@ -250,13 +260,23 @@ struct WriteApp implements cells.Handle<WriteApp> {
 
     fn SetOutlineBubble(self, value Option<sit.Button>) void { self.cell.Edit(fn(&data writeAppData) void capture(value) { data.outlineBubble = value }) }
 
-    fn ContextSwitcher(self) sinty.Switcher { cells.Read(self.cell, fn(data writeAppData) sinty.Switcher { data.contextSwitcher.Clone() }) }
+    fn HasContextSwitcher(self) bool { cells.Read(self.cell, fn(data writeAppData) bool { data.contextSwitcher.IsSome() }) }
 
-    fn SetContextSwitcher(self, value sinty.Switcher) void { self.cell.Edit(fn(&data writeAppData) void capture(value) { data.contextSwitcher = value.Clone() }) }
+    fn ContextSwitcher(self) sinty.Switcher { cells.Read(self.cell, fn(data writeAppData) sinty.Switcher { match data.contextSwitcher {
+        Some(kept): kept.Clone()
+        None: sinty.NewBubbleSwitcher()
+    } }) }
 
-    fn MdSwitcher(self) sinty.Switcher { cells.Read(self.cell, fn(data writeAppData) sinty.Switcher { data.mdSwitcher.Clone() }) }
+    fn SetContextSwitcher(self, value sinty.Switcher) void { self.cell.Edit(fn(&data writeAppData) void capture(value) { data.contextSwitcher = .Some(value.Clone()) }) }
 
-    fn SetMdSwitcher(self, value sinty.Switcher) void { self.cell.Edit(fn(&data writeAppData) void capture(value) { data.mdSwitcher = value.Clone() }) }
+    fn HasMdSwitcher(self) bool { cells.Read(self.cell, fn(data writeAppData) bool { data.mdSwitcher.IsSome() }) }
+
+    fn MdSwitcher(self) sinty.Switcher { cells.Read(self.cell, fn(data writeAppData) sinty.Switcher { match data.mdSwitcher {
+        Some(kept): kept.Clone()
+        None: sinty.NewBubbleSwitcher()
+    } }) }
+
+    fn SetMdSwitcher(self, value sinty.Switcher) void { self.cell.Edit(fn(&data writeAppData) void capture(value) { data.mdSwitcher = .Some(value.Clone()) }) }
 
     fn SearchBubble(self) Option<sinty.SearchBubble> { cells.Read(self.cell, fn(data writeAppData) Option<sinty.SearchBubble> { data.searchBubble }) }
 
@@ -286,7 +306,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
 
     fn isMainWindow(self, window sit.Window) bool {
         if self.MainWindow().IsNull() return false
-        window.AsWidget().Id() == self.MainWindow().base().Window.AsWidget().Id()
+        sameWidget(window.Id(), self.MainWindow().base().Window.Id())
     }
 
     fn PresentExisting(self) bool {
@@ -514,6 +534,13 @@ struct WriteApp implements cells.Handle<WriteApp> {
         })
     }
 
+    fn dropSwitchers(self) void {
+        self.cell.Edit(fn(&data writeAppData) void {
+            data.contextSwitcher = .None
+            data.mdSwitcher = .None
+        })
+    }
+
     fn DropWindow(self) void {
         if self.AutosaveId() != 0 {
             discard sit.RemoveSource(self.AutosaveId())
@@ -525,12 +552,11 @@ struct WriteApp implements cells.Handle<WriteApp> {
         }
         const old = self.MainWindow()
         self.SetMainWindow(NoWriteWindow())
+        self.dropSwitchers()
         self.SetMdUiBuilt(false)
         self.SetIsMarkdown(false)
         self.SetDocBubbles(cells.NewList<sit.WidgetRef>(fn(value sit.WidgetRef) sit.WidgetRef { value }, fn(left sit.WidgetRef, right sit.WidgetRef) bool { false }))
         self.SetOutlineBubble(.None)
-        self.SetContextSwitcher(sinty.Switcher { Root = sit.NoWidget() })
-        self.SetMdSwitcher(sinty.Switcher { Root = sit.NoWidget() })
         self.SetSearchBubble(.None)
         self.SetRecentListBox(.None)
         self.SetRecoveredBox(.None)
@@ -551,7 +577,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
 
     fn Layout(self) String {
         var chosen String = ""
-        if !self.LayoutStack().IsNull() {
+        if self.HasLayoutStack() {
             const found = self.LayoutStack().GetVisibleChildName()
             chosen = strings.Copy(found) if !false else "start"
         } else {
@@ -583,14 +609,14 @@ struct WriteApp implements cells.Handle<WriteApp> {
             next.Call()
             return
         }
-        const dlg = sinty.NewConfirmDialog(self.base().Native, i18n.TrIn("singularity-write", "Save Changes?"), "dialog-warning-symbolic", i18n.TrIn("singularity-write", "The current document has unsaved changes."), i18n.TrIn("singularity-write", "Discard"), sinty.ConfirmActionStyle.Destructive)
+        const dlg = sinty.NewConfirmDialog(self.MainWindow().base().Window, i18n.TrIn("singularity-write", "Save Changes?"), "dialog-warning-symbolic", i18n.TrIn("singularity-write", "The current document has unsaved changes."), i18n.TrIn("singularity-write", "Discard"), sinty.ConfirmActionStyle.Destructive)
         dlg.SetSecondary(i18n.TrIn("singularity-write", "Save"), sinty.ConfirmActionStyle.Suggested)
         dlg.Dialog.Window.SetTransientFor(self.MainWindow().base().Window)
         const owner = self.Clone()
         const next3 = next.Clone()
         discard dlg.OnResponse(fn(r sinty.ConfirmResponse) void capture($owner, $next3) {
-            if r.Same(sinty.ConfirmResponse.Cancel) return
-            if r.Same(sinty.ConfirmResponse.Secondary) {
+            if r == .Cancel return
+            if r == .Secondary {
                 const next2 = next3.Clone()
                 owner.SaveCurrent(NewDone(fn() void capture($next2) {
                     next2.Call()
@@ -699,8 +725,8 @@ struct WriteApp implements cells.Handle<WriteApp> {
                 if !owner2.InRich() return
                 owner2.Rich().Run(name2, v)
             }
-            discard values.Must(act).OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantFrom(value)) })
-            self.base().Native.AddAction(act)
+            discard values.Must(act).OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantSeen(value)) })
+            self.base().Native.AddAction(values.Must(act))
         }
         const accels = values.GridOf<String>(cells.TextsOf(["app.doc-bold", "<Control>b", "app.doc-italic", "<Control>i", "app.doc-underline", "<Control>u", "app.doc-double-underline", "<Control><Shift>d", "app.doc-superscript", "<Control><Shift>plus", "app.doc-subscript", "<Control>equal", "app.doc-smallcaps", "<Control><Shift>k", "app.doc-allcaps", "<Control><Shift>a", "app.doc-grow-font", "<Control><Shift>greater", "app.doc-shrink-font", "<Control><Shift>less", "app.doc-clear-formatting", "<Control>space", "app.doc-font-dialog", "<Control>d", "app.doc-align::left", "<Control>l", "app.doc-align::center", "<Control>e", "app.doc-align::right", "<Control>r", "app.doc-align::justify", "<Control>j", "app.doc-line-spacing::1", "<Control>1", "app.doc-line-spacing::1.5", "<Control>5", "app.doc-line-spacing::2", "<Control>2", "app.doc-indent-more", "<Control>m", "app.doc-indent-less", "<Control><Shift>m", "app.doc-bullets", "<Control><Shift>l", "app.doc-style::Normal", "<Control><Shift>n", "app.doc-style::Heading1", "<Control><Alt>1", "app.doc-style::Heading2", "<Control><Alt>2", "app.doc-style::Heading3", "<Control><Alt>3", "app.doc-styles-pane", "<Control><Alt><Shift>s", "app.doc-change-case::toggle", "<Shift>F3", "app.doc-page-break", "<Control>Return", "app.doc-column-break", "<Control><Shift>Return", "app.doc-equation", "<Alt>equal", "app.doc-footnote", "<Control><Alt>f", "app.doc-endnote", "<Control><Alt>d", "app.doc-new-comment", "<Control><Alt>m", "app.doc-link", "<Control>k", "app.doc-index-entry", "<Alt><Shift>x", "app.doc-spelling", "F7", "app.doc-thesaurus", "<Shift>F7", "app.doc-word-count", "<Control><Shift>g", "app.doc-track-changes", "<Control><Shift>e", "app.doc-update-fields", "F9", "app.doc-marks", "<Control><Shift>asterisk", "app.doc-navigation", "<Control><Alt>n", "app.doc-zoom-in", "<Control>plus", "app.doc-zoom-out", "<Control>minus", "app.doc-zoom::100", "<Control>0", "app.doc-paste-text", "<Control><Shift>v", "app.doc-paste-special", "<Control><Alt>v", "app.doc-goto", "<Control>g", "app.doc-format-painter", "<Control><Shift>c", "app.doc-reveal-formatting", "<Shift>F1", "app.doc-view::outline", "<Control><Alt>o", "app.doc-view::print", "<Control><Alt>p", "app.doc-view::draft", "<Control><Alt>r", "app.doc-read-aloud", "<Control><Alt>space"]), 2)
         var i = 0
@@ -873,7 +899,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
         const chosen = fn(v appcore.Variant) void capture($owner) {
             owner.DoOpen(platform.FileForUri(v.GetString()))
         }
-        discard openRecent.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantFrom(value)) })
+        discard openRecent.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantSeen(value)) })
         self.base().Native.AddAction(openRecent)
         const onSave = self.Clone()
         self.AddSimple("save", fn() void capture($onSave) {
@@ -881,7 +907,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
         })
         const onSaveAs = self.Clone()
         self.AddSimple("save-as", fn() void capture($onSaveAs) {
-            onSaveAs.OnSaveAs(NoDone())
+            onSaveAs.OnSaveAs(NoDone(), false)
         })
         const onOpenOnline = self.Clone()
         self.AddSimple("open-online", fn() void capture($onOpenOnline) {
@@ -897,7 +923,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
         const chosen2 = fn(v appcore.Variant) void capture($owner2) {
             owner2.ExportAs(FileFormatFromExtension("x." + v.GetString()))
         }
-        discard exportAct.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen2) { chosen2(appcore.VariantFrom(value)) })
+        discard exportAct.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen2) { chosen2(appcore.VariantSeen(value)) })
         self.base().Native.AddAction(exportAct)
         const onPrint = self.Clone()
         self.AddSimple("print", fn() void capture($onPrint) {
@@ -1011,18 +1037,18 @@ struct WriteApp implements cells.Handle<WriteApp> {
         const mdView = sit.NewSimpleActionStateful("md-view", .Some("s"), appcore.VariantString("S").Value())
         const owner3 = self.Clone()
         const chosen3 = fn(v appcore.Variant) void capture($owner3) {
-            if !owner3.MdStack().IsNull() {
+            if owner3.HasMdStack() {
                 owner3.MdStack().SetVisibleChildName(v.GetString())
             }
         }
-        discard mdView.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen3) { chosen3(appcore.VariantFrom(value)) })
+        discard mdView.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen3) { chosen3(appcore.VariantSeen(value)) })
         self.base().Native.AddAction(mdView)
         const outline = sit.NewSimpleActionStateful("outline", .None, appcore.VariantBoolean(false).Value())
         const owner4 = self.Clone()
         const chosen4 = fn(parameter appcore.Variant) void capture($owner4) {
             owner4.ToggleSidebar()
         }
-        discard outline.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen4) { chosen4(appcore.VariantFrom(value)) })
+        discard outline.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen4) { chosen4(appcore.VariantSeen(value)) })
         self.base().Native.AddAction(outline)
         const fullscreenAct = sit.NewSimpleActionStateful("fullscreen", .None, appcore.VariantBoolean(false).Value())
         const owner5 = self.Clone()
@@ -1033,14 +1059,14 @@ struct WriteApp implements cells.Handle<WriteApp> {
                 owner5.MainWindow().base().Window.Fullscreen()
             }
         }
-        discard fullscreenAct.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen5) { chosen5(appcore.VariantFrom(value)) })
+        discard fullscreenAct.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen5) { chosen5(appcore.VariantSeen(value)) })
         self.base().Native.AddAction(fullscreenAct)
         const actSettings = sit.NewSimpleAction("settings", .None)
         const chosen6 = fn(parameter appcore.Variant) void {
             discard parameter
             if !sinty.OpenAppSettings("dev.sinty.write") { values.Warn("Failed to open settings") }
         }
-        discard actSettings.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen6) { chosen6(appcore.VariantFrom(value)) })
+        discard actSettings.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen6) { chosen6(appcore.VariantSeen(value)) })
         self.base().Native.AddAction(actSettings)
         self.base().SetAccels("app.new", ["<Control>n"])
         self.base().SetAccels("app.new-from-template", ["<Control><Shift>t"])
@@ -1070,7 +1096,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
     fn AddSimple(self, name String, $run fn() void) void {
         const act = sit.NewSimpleAction(name, .None)
         discard act.OnActivate(fn(_value Option<gvariant.Variant>) void capture($run) { run() })
-        self.base().Native.AddAction(act)
+        self.base().Native.AddAction(values.Must(act))
     }
 
     fn FindAgain(self, forward bool) void {
@@ -1095,7 +1121,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
             if !f.QueryExists() continue
             shown += 1
             const item = sit.NewMenuItem(f.GetBasename(), .None)
-            item.SetActionAndTargetValue(.Some("app.open-recent"), .Some(appcore.VariantString(uri)))
+            item.SetActionAndTargetValue(.Some("app.open-recent"), .Some(appcore.VariantString(uri).Value()))
             self.RecentMenu().AppendItem(item)
         }
         if shown == 0 {
@@ -1111,11 +1137,11 @@ struct WriteApp implements cells.Handle<WriteApp> {
     }
 
     fn SyncActions(self) void {
-        if self.LayoutStack().IsNull() || self.MainWindow().IsNull() return
+        if !self.HasLayoutStack() || self.MainWindow().IsNull() return
         const doc = self.Layout() != "start"
         const md = self.InMarkdown()
         const rich = self.InRich()
-        const editable = self.Rich().Editable() if rich else md && !self.MdStack().IsNull() && self.MdStack().GetVisibleChildName() != "V"
+        const editable = self.Rich().Editable() if rich else md && self.HasMdStack() && self.MdStack().GetVisibleChildName() != "V"
         for name in cells.TextsOf(["save", "save-as", "save-online", "print", "close-document", "find", "find-replace", "find-next", "find-previous", "export", "page-setup", "save-as-template", "select-all", "copy"]).Items() {
             self.SetEnabled(name, doc)
         }
@@ -1126,9 +1152,9 @@ struct WriteApp implements cells.Handle<WriteApp> {
             self.SetEnabled("cut", editable)
             self.SetEnabled("paste", editable)
         } else {
-            self.SetEnabled("undo", md && !self.MdBuffer().IsNull() && self.MdBuffer().GetCanUndo())
-            self.SetEnabled("redo", md && !self.MdBuffer().IsNull() && self.MdBuffer().GetCanRedo())
-            self.SetEnabled("cut", editable && !self.MdBuffer().IsNull() && self.MdBuffer().GetHasSelection())
+            self.SetEnabled("undo", md && self.HasMdBuffer() && self.MdBuffer().GetCanUndo())
+            self.SetEnabled("redo", md && self.HasMdBuffer() && self.MdBuffer().GetCanRedo())
+            self.SetEnabled("cut", editable && self.HasMdBuffer() && self.MdBuffer().GetHasSelection())
             self.SetEnabled("paste", editable)
         }
         self.SetEnabled("md-view", md)
@@ -1140,7 +1166,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
             }
         }
         const mdView = self.base().Native.LookupAction("md-view")
-        if !mdView.IsNone() && !self.MdStack().IsNull() {
+        if !mdView.IsNone() && self.HasMdStack() {
             const found = self.MdStack().GetVisibleChildName()
             values.Must(mdView).SetState(appcore.VariantString(strings.Copy(found) if !false else "S").Value())
         }
@@ -1152,11 +1178,11 @@ struct WriteApp implements cells.Handle<WriteApp> {
         if !fullscreenAct.IsNone() {
             values.Must(fullscreenAct).SetState(appcore.VariantBoolean(self.MainWindow().base().Window.IsFullscreen()).Value())
         }
-        if !self.ContextSwitcher().IsNull() {
-            values.Must(self.ContextSwitcher()).Root.SetVisible(rich && self.Rich().Fbar().base().Root.GetVisible())
+        if self.HasContextSwitcher() {
+            self.ContextSwitcher().Root.SetVisible(rich && self.Rich().Fbar().base().Root.GetVisible())
         }
-        if !self.MdSwitcher().IsNull() {
-            values.Must(self.MdSwitcher()).Root.SetVisible(md)
+        if self.HasMdSwitcher() {
+            self.MdSwitcher().Root.SetVisible(md)
         }
     }
 
@@ -1273,13 +1299,13 @@ struct WriteApp implements cells.Handle<WriteApp> {
             w.SetVisible(visible)
         }
         if visible {
-            if !self.MdSwitcher().IsNull() {
-                values.Must(self.MdSwitcher()).Root.SetVisible(self.InMarkdown())
+            if self.HasMdSwitcher() {
+                self.MdSwitcher().Root.SetVisible(self.InMarkdown())
             }
-            if !self.ContextSwitcher().IsNull() {
-                values.Must(self.ContextSwitcher()).Root.SetVisible(self.InRich() && self.Rich().Fbar().base().Root.GetVisible())
+            if self.HasContextSwitcher() {
+                self.ContextSwitcher().Root.SetVisible(self.InRich() && self.Rich().Fbar().base().Root.GetVisible())
             }
-            if !self.WordCountLabel().IsNull() {
+            if self.HasWordCountLabel() {
                 self.WordCountLabel().SetVisible(self.InMarkdown())
             }
         }
@@ -1302,20 +1328,20 @@ struct WriteApp implements cells.Handle<WriteApp> {
         self.TrackBubble(values.Must(self.OutlineBubble()))
         self.Rich().Fbar().base().Attach(self.MainWindow())
         self.SetContextSwitcher(self.Rich().Fbar().base().Tabs())
-        self.MainWindow().base().SetBubblePriority(values.Must(self.ContextSwitcher()).Root, 10)
+        self.MainWindow().base().SetBubblePriority(self.ContextSwitcher().Root, 10)
         self.TrackBubble(self.ContextSwitcher())
         self.SetMdSwitcher(sinty.NewBubbleSwitcher())
-        values.Must(self.MdSwitcher()).AddOption("R", i18n.TrIn("singularity-write", "Source"))
-        values.Must(self.MdSwitcher()).AddOption("S", i18n.TrIn("singularity-write", "Split"))
-        values.Must(self.MdSwitcher()).AddOption("V", i18n.TrIn("singularity-write", "Preview"))
-        values.Must(self.MdSwitcher()).SetActive("S")
+        self.MdSwitcher().AddOption("R", i18n.TrIn("singularity-write", "Source"))
+        self.MdSwitcher().AddOption("S", i18n.TrIn("singularity-write", "Split"))
+        self.MdSwitcher().AddOption("V", i18n.TrIn("singularity-write", "Preview"))
+        self.MdSwitcher().SetActive("S")
         const owner3 = self.Clone()
-        discard values.Must(self.MdSwitcher()).OnSelected(fn(n String) void capture($owner3) {
-            if owner3.MdSwitchSync() || owner3.MdStack().IsNull() return
+        discard self.MdSwitcher().OnSelected(fn(n String) void capture($owner3) {
+            if owner3.MdSwitchSync() || !owner3.HasMdStack() return
             owner3.MdStack().SetVisibleChildName(n)
         })
-        self.MainWindow().base().AddBubbleWidget(values.Must(self.MdSwitcher()).Root)
-        self.MainWindow().base().SetBubblePriority(values.Must(self.MdSwitcher()).Root, 10)
+        self.MainWindow().base().AddBubbleWidget(self.MdSwitcher().Root)
+        self.MainWindow().base().SetBubblePriority(self.MdSwitcher().Root, 10)
         self.TrackBubble(self.MdSwitcher())
         const owner4 = self.Clone()
         self.SetSearchBubble(.Some(self.MainWindow().base().AddBubbleSearch(i18n.TrIn("singularity-write", "Search Document"), fn(t String) void capture($owner4) {
@@ -1373,7 +1399,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
                     const owner12 = owner16.Clone()
                     const ext2 = strings.Copy(ext)
                     ex.AddItem(formats.At(i, 0), "", fn() void capture($owner12, $ext2) {
-                        owner12.base().Native.ActivateAction("export", .Some(appcore.VariantString(ext2)))
+                        owner12.base().Native.ActivateAction("export", .Some(appcore.VariantString(ext2).Value()))
                     })
                     i += 1
                 }
@@ -1405,7 +1431,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
         })
         match self.base().Native.LookupAction("share") {
             Some(share): {
-                const shares = share.AsSimpleAction()
+                const shares = share
                 shareBtn.SetSensitive(shares.GetEnabled())
                 discard shares.OnEnabledNotify(fn() void capture(shares, shareBtn) { shareBtn.SetSensitive(shares.GetEnabled()) })
             }
@@ -1496,7 +1522,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
 
     fn BuildStartPage(self) void {
         const wp = sinty.NewWelcomePage("", "", "")
-        wp.SetAppIconName("dev.sinty.write")
+        wp.SetIconName("dev.sinty.write")
         wp.SetTitle(i18n.TrIn("singularity-write", "Write"))
         wp.SetSubtitle(i18n.TrIn("singularity-write", "Documents, letters, reports and Markdown notes"))
         const owner = self.Clone()
@@ -1918,9 +1944,9 @@ struct WriteApp implements cells.Handle<WriteApp> {
                     return false
                 })
             }
-            if !owner2.MdSwitcher().IsNull() {
+            if owner2.HasMdSwitcher() {
                 owner2.SetMdSwitchSync(true)
-                values.Must(owner2.MdSwitcher()).SetActive(cur)
+                owner2.MdSwitcher().SetActive(cur)
                 owner2.SetMdSwitchSync(false)
             }
             owner2.SyncActions()
@@ -2102,7 +2128,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
         if !FormulaBridgeEdit(target, .None) return
         const tex = FormulaBridgeLatexFor(target)
         FormulaBridgeDiscard(target)
-        if tex.IsNone() || self.MdBuffer().IsNull() return
+        if tex.IsNone() || !self.HasMdBuffer() return
         self.MdBuffer().InsertAtCursor("$$" + cells.OrEmpty(tex) + "$$", -1)
     }
 
@@ -2126,7 +2152,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
     }
 
     fn ActiveView(self) sit.TextView {
-        if !self.MdStack().IsNull() && self.MdStack().GetVisibleChildName() == "S" && !self.MdSourceViewS().IsNull() return self.MdSourceViewS()
+        if self.HasMdStack() && self.MdStack().GetVisibleChildName() == "S" && self.HasMdSourceViewS() return self.MdSourceViewS()
         return self.MdSourceView()
     }
 
@@ -2262,11 +2288,11 @@ struct WriteApp implements cells.Handle<WriteApp> {
         self.Rich().Nav().Refresh()
         self.UpdateTitle()
         if self.Rich().HasDocumentScripts() {
-            const dlg = sinty.NewConfirmDialog(self.base().Native, i18n.TrIn("singularity-write", "Enable Scripts?"), "dialog-warning-symbolic", i18n.TrIn("singularity-write", "This document contains scripts that can change it when it is opened, saved or printed. Enable them only if you trust where the document comes from."), i18n.TrIn("singularity-write", "Enable Scripts"), sinty.ConfirmActionStyle.Suggested)
+            const dlg = sinty.NewConfirmDialog(self.MainWindow().base().Window, i18n.TrIn("singularity-write", "Enable Scripts?"), "dialog-warning-symbolic", i18n.TrIn("singularity-write", "This document contains scripts that can change it when it is opened, saved or printed. Enable them only if you trust where the document comes from."), i18n.TrIn("singularity-write", "Enable Scripts"), sinty.ConfirmActionStyle.Suggested)
             dlg.Dialog.Window.SetTransientFor(self.MainWindow().base().Window)
             const owner2 = self.Clone()
             discard dlg.OnResponse(fn(r sinty.ConfirmResponse) void capture($owner2) {
-                if !r.Same(sinty.ConfirmResponse.Primary) return
+                if !r == .Primary return
                 owner2.Rich().LoadDocumentScripts(true)
                 owner2.Rich().FireScriptEvent("open")
             })
@@ -2594,8 +2620,9 @@ struct WriteApp implements cells.Handle<WriteApp> {
         flist.Apply(fd)
         match fd.GetFilters() {
             Some(offered): {
-                for at in range(0, offered.Len()) {
-                    const one = offered.At(at, fn(value sit.FileFilter) sit.FileFilter { value }) else { break }
+                var kinds = offered
+                for at in range(0, kinds.Len(), 1) {
+                    const one = kinds.At(at, fn(value sit.FileFilter) sit.FileFilter { value }) else { break }
                     if at == 0 || one.GetName() == WriteFilesFormatFilterName(def.Get()) { fd.SetDefaultFilter(one) }
                 }
             }
@@ -2728,7 +2755,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
             ChartSupportPrepareAll(self.Rich().Doc())
             return self.Rich().Doc()
         }
-        if self.InMarkdown() && !self.MdBuffer().IsNull() {
+        if self.InMarkdown() && self.HasMdBuffer() {
             var failure Option<values.Fault> = .None
             while true {
                 const got = FormatsLoad(values.OctetsOfText(sit.TextBufferText(self.MdBuffer())), FileFormat.Markdown) else fault {
@@ -2897,8 +2924,8 @@ fn writeAppFields() writeAppData {
         recentMenu = .Some(sit.NewMenu())
         docBubbles = cells.NewList<sit.WidgetRef>(fn(value sit.WidgetRef) sit.WidgetRef { value }, fn(left sit.WidgetRef, right sit.WidgetRef) bool { false })
         outlineBubble = .None
-        contextSwitcher = sinty.Switcher { Root = sit.NoWidget() }
-        mdSwitcher = sinty.Switcher { Root = sit.NoWidget() }
+        contextSwitcher = .None
+        mdSwitcher = .None
         searchBubble = .None
         mdSwitchSync = false
     }
@@ -2939,3 +2966,6 @@ fn WriteAppMenuOf(sections cells.List<sit.Menu>) sit.Menu {
     }
     return m
 }
+
+/// Tells whether two numbers name the same widget.
+fn sameWidget(left sit.WidgetId, right sit.WidgetId) bool { left.Slot == right.Slot && left.Generation == right.Generation }

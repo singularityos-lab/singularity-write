@@ -1,0 +1,298 @@
+package write
+
+import sinty.cells
+import sinty.values
+import std.text as strings
+
+fn formatsTestSniff() void {
+    Check(FormatsSniff(ReadFixture("pandoc-sample.docx"), "x.bin") == FileFormat.Docx, "sniff docx by content")
+    Check(FormatsSniff(ReadFixture("pandoc-sample.odt"), "x.docx") == FileFormat.Odt, "sniff odt despite wrong extension")
+    Check(FormatsSniff(ReadFixture("pandoc-sample.rtf"), "x.txt") == FileFormat.Rtf, "sniff rtf")
+    Check(FormatsSniff(ReadFixture("docbook-template.dot"), "t.dot") == FileFormat.Doc, "sniff binary word")
+    Check(FormatsSniff(values.OctetsOfText("# Title\n"), "a.md") == FileFormat.Markdown, "sniff markdown")
+    Check(FormatsSniff(values.OctetsOfText("<!DOCTYPE html><p>x"), "a.html") == FileFormat.Html, "sniff html")
+    const png = ReadFixture("dot.png")
+    Check(FormatsSniff(png, "a.docx") == FileFormat.Unknown, "binary junk named .docx is not treated as a document")
+    const z = NewZipWriter()
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = z.AddText("[Content_Types].xml", "<Types><Override ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/></Types>", true) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const done2 = z.AddText("xl/workbook.xml", "<workbook/>", true) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done2
+        break
+    }
+    Check(FormatsSniff(z.Finish(), "a.xlsx") == FileFormat.OtherOffice, "sniff spreadsheet as other office")
+    var refused = false
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const got = FormatsLoad(png, FileFormat.Unknown) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        break
+    }
+    match failure2 {
+        Some(e): {
+            refused = true
+        }
+        None: {}
+    }
+    Check(refused, "unknown format refused")
+}
+
+fn formatsTestRtf() void {
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = RtfReaderLoad(ReadFixture("pandoc-sample.rtf")) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const d = got.Clone()
+        Check(!FindPara(d, "Introduction").IsNull() && FindPara(d, "Introduction").Props().Outline() == 0, "rtf: heading outline level")
+        const b = FindRun(d, "bold")
+        Check(!b.IsNull() && b.Props().Bold() == Tri.On, "rtf: bold")
+        const l = FindRun(d, "link")
+        Check(!l.IsNull() && cells.IsText(l.Props().Link(), "https://example.org"), "rtf: hyperlink field")
+        const n = FirstNoteRef(d)
+        Check(!n.IsNull() && !n.Note().Blocks().FirstParagraph().IsNull() && strings.Contains(n.Note().Blocks().FirstParagraph().PlainText(false), "The footnote text."), "rtf: footnote")
+        Check(FindRun(d, "Helvetica").IsNull(), "rtf: font table not leaked into text")
+        var t = NoTable()
+        for bl in d.Body().Items().Items() {
+            if bl.IsTable() {
+                t = bl.AsTable()
+            }
+        }
+        Check(!t.IsNull() && t.Rows().Size() == 3 && t.Rows().At(2).Cells().Size() == 2 && t.Rows().At(2).Cells().At(1).PlainText() == "22", "rtf: table")
+        Check(!FirstImageRun(d).IsNull(), "rtf: picture")
+        const rich = BuildRich()
+        const bytes = RtfWriterSave(rich)
+        const done = values.WriteFile(Scratch("roundtrip-rich.rtf"), bytes) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const got2 = RtfReaderLoad(bytes) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const d2 = got2.Clone()
+        const styled = FindRun(d2, "Styled")
+        Check(!styled.IsNull() && cells.IsText(styled.Props().Font(), "Liberation Sans") && styled.Props().Size() == 14.0 && cells.IsText(styled.Props().Color(), "#aa0000") && styled.Props().Caps() == Caps.Small, "rtf roundtrip: char props")
+        const p = FindPara(d2, "commented")
+        Check(!p.IsNull() && p.Props().Align() == Align.Justify && p.Props().IndLeft() == 36.0 && p.Props().SpaceAfter() == 12.0, "rtf roundtrip: para props")
+        var hs = false
+        for hp in d2.Paragraphs(false).Items() {
+            if hp.PlainText(false) == "Chapter One" && hp.Style() == "Heading1" && hp.base.Parent().Same(d2.Body()) {
+                hs = true
+            }
+        }
+        Check(hs, "rtf roundtrip: heading style")
+        var toc = NoFieldBlock()
+        for bl2 in d2.Body().Items().Items() {
+            if bl2.IsFieldBlock() {
+                toc = bl2.AsFieldBlock()
+            }
+        }
+        Check(!toc.IsNull() && toc.Kind() == "TOC" && toc.Result().Size() == 1, "rtf roundtrip: toc block")
+        var del = false
+        var ins = false
+        for i in p.Inlines().Items() {
+            if !i.Rev().IsNull() && i.Rev().Kind() == RevKind.Delete {
+                del = true
+            }
+            if !i.Rev().IsNull() && i.Rev().Kind() == RevKind.Insert && i.Rev().Author() == "Grace" {
+                ins = true
+            }
+        }
+        Check(del && ins, "rtf roundtrip: revisions")
+        Check(d2.FinalSection().Landscape() && !d2.FinalSection().HeaderDefault().IsNull(), "rtf roundtrip: landscape and header")
+        var t2 = NoTable()
+        for bl3 in d2.Body().Items().Items() {
+            if bl3.IsTable() {
+                t2 = bl3.AsTable()
+            }
+        }
+        Check(!t2.IsNull() && t2.Rows().Size() == 2, "rtf roundtrip: table")
+        const li = FindPara(d2, "Listed")
+        Check(!li.IsNull() && li.Props().NumId() > 0, "rtf roundtrip: list")
+        Check(d2.Comments().Size() >= 1 && d2.Comments().At(0).Text() == "Check this.", "rtf roundtrip: comment")
+        Check(!FirstFieldRun(d2).IsNull(), "rtf roundtrip: field")
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "rtf: " + e.Message)
+        }
+        None: {}
+    }
+}
+
+fn formatsTestHtmlMd() void {
+    const rich = BuildRich()
+    const html = HtmlWriterSave(rich)
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = values.WriteFile(Scratch("export.html"), values.OctetsOfText(html)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    Check(strings.Contains(html, "<h1") && strings.Contains(html, "Chapter One") && strings.Contains(html, "<table") && strings.Contains(html, "footnotes") == false || strings.Contains(html, "An endnote."), "html export content")
+    const d = HtmlReaderLoad(html, .None)
+    var hh = false
+    for hp in d.Paragraphs(false).Items() {
+        if hp.PlainText(false) == "Chapter One" && hp.Style() == "Heading1" {
+            hh = true
+        }
+    }
+    Check(hh, "html roundtrip heading")
+    const st = FindRun(d, "Styled")
+    Check(!st.IsNull() && cells.IsText(st.Props().Color(), "#aa0000") && st.Props().Size() == 14.0, "html roundtrip char props")
+    var t = NoTable()
+    for b in d.Body().Items().Items() {
+        if b.IsTable() {
+            t = b.AsTable()
+        }
+    }
+    Check(!t.IsNull() && t.Rows().Size() == 2, "html roundtrip table")
+    const md = MarkdownWriterSave(rich)
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const done = values.WriteFile(Scratch("export.md"), values.OctetsOfText(md)) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    Check(strings.Contains(md, "# Chapter One") && strings.Contains(md, "- Listed") && strings.Contains(md, "[^1]"), "markdown export")
+    const parser = NewParser()
+    const back = HtmlReaderLoadFragment(parser.ToHtml(md))
+    Check(!FindPara(back, "Chapter One").IsNull() && !FindPara(back, "Listed").IsNull() && FindPara(back, "Listed").Props().NumId() > 0, "markdown import via html")
+    const pd = HtmlReaderLoadFragment(parser.ToHtml("Some **bold** and *it* text [^n]\n\n[^n]: A note.\n"))
+    const bb = FindRun(pd, "bold")
+    Check(!bb.IsNull() && bb.Props().Bold() == Tri.On, "markdown bold imported")
+    const nr = FirstNoteRef(pd)
+    Check(!nr.IsNull() && nr.Note().Blocks().Size() > 0 && strings.Contains(nr.Note().Blocks().FirstParagraph().PlainText(false), "A note."), "markdown footnote imported")
+    const txt = FormatsToText(rich)
+    Check(strings.Contains(txt, "Chapter One\n") && strings.Contains(txt, "• Listed"), "text export with list labels")
+    const td = FormatsFromText("a\tb\nc\n")
+    Check(td.Body().Size() == 2 && td.Body().Get(0).AsParagraph().Inlines().Size() == 3, "text import with tabs")
+}
+
+fn formatsTestDoc() void {
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = DocReaderLoad(ReadFixture("docbook-template.dot")) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const d = got.Clone()
+        const txt = BodyText(d)
+        const done = values.WriteFile(Scratch("doc.txt"), values.OctetsOfText(txt)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        Check(cells.Strip(txt) == "Generic DocBook roundtrip template - 2008-10-09-01.", "doc: body text of a real Word 97 file")
+        Check(d.Meta().Title() == "This document left intentionally blank" && d.Meta().Author() == "Steve Ball", "doc: summary properties")
+        const got2 = DocxWriterSave(d, false) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const saved = got2.Clone()
+        const got3 = DocxReaderLoad(saved) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const back = got3.Clone()
+        CheckEq(BodyText(back), BodyText(d), "doc converted to docx keeps text")
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "doc: " + e.Message)
+        }
+        None: {}
+    }
+}
+
+fn formatsTestNotesClip() void {
+    const html = ReadFixture("notes-clip.html").Text()
+    const d = HtmlReaderLoad(html, .None)
+    const h = FindPara(d, "Launch notes")
+    Check(!h.IsNull() && h.Style() == "Heading2", "notes clip: first heading keeps its style")
+    const draft = FindPara(d, "Draft the announcement")
+    var boxes = 0
+    var glyph = false
+    if !draft.IsNull() {
+        for i in draft.Inlines().Items() {
+            if i.IsFormField() {
+                boxes += 1
+            }
+            if i.IsTextRun() && (strings.Contains(i.AsTextRun().Text(), "☐") || strings.Contains(i.AsTextRun().Text(), "☑")) {
+                glyph = true
+            }
+        }
+    }
+    Check(boxes == 1 && !glyph, "notes clip: one real checkbox and no fallback glyph")
+    Check(!draft.IsNull() && draft.Props().NumId() == 0, "notes clip: to do items carry no bullet")
+    const checkedBox = draft.Inlines().At(0).AsFormField() if !draft.IsNull() else NoFormField()
+    Check(!checkedBox.IsNull() && checkedBox.Checked(), "notes clip: checked state kept")
+    const login = FindPara(d, "Check the login flow")
+    Check(!login.IsNull() && login.Props().IndLeft() > 0.0, "notes clip: nested to do item indented")
+    const prepare = FindPara(d, "Prepare")
+    const freeze = FindPara(d, "Freeze the features")
+    const rome = FindPara(d, "Rome")
+    Check(!prepare.IsNull() && prepare.Props().NumId() > 0 && prepare.Props().NumLevel() == 0, "notes clip: outer bullet at level 0")
+    Check(!freeze.IsNull() && freeze.Props().NumLevel() == 1 && freeze.Props().NumId() == prepare.Props().NumId(), "notes clip: nested bullet at level 1")
+    Check(!rome.IsNull() && rome.Props().NumLevel() == 2 && rome.Props().NumId() > 0 && !d.Numbering().DefFor(rome.Props().NumId()).IsBullet(), "notes clip: nested ordered list at level 2")
+    const lv = d.Numbering().Level(rome.Props().NumId(), 2) if !rome.IsNull() else NoListLevel()
+    Check(!lv.IsNull() && lv.Format() == NumFormat.LowerRoman && lv.IndLeft() > d.Numbering().Level(prepare.Props().NumId(), 0).IndLeft(), "notes clip: roman numbering and deeper indent")
+    Check(!prepare.IsNull() && !freeze.IsNull() && !rome.IsNull() && prepare.Props().IndLeft() < freeze.Props().IndLeft() && freeze.Props().IndLeft() < rome.Props().IndLeft(), "notes clip: nested items are laid out deeper")
+    var t = NoTable()
+    for b in d.Body().Items().Items() {
+        if b.IsTable() {
+            t = b.AsTable()
+        }
+    }
+    Check(!t.IsNull() && t.Rows().Size() == 3, "notes clip: table read")
+    Check(!t.IsNull() && cells.IsText(t.Rows().At(0).Cells().At(0).Shading(), "#d0ebff") && cells.IsText(t.Rows().At(1).Cells().At(1).Shading(), "#fff3bf") && t.Rows().At(1).Cells().At(0).Shading().IsNone(), "notes clip: cell shading from style")
+    const doc = DocumentCreateBlank()
+    const ed = NewEditor(doc)
+    const existing = doc.Numbering().AddInstance(doc.Numbering().MakeNumbers(cells.NullList<NumFormat>()))
+    const nums = doc.Numbering().Merge(d.Numbering())
+    Check(nums.Has(prepare.Props().NumId()) && values.ValueOr<i32>(nums.Get(prepare.Props().NumId()), 0) != existing && doc.Numbering().DefFor(values.ValueOr<i32>(nums.Get(prepare.Props().NumId()), 0)).IsBullet(), "notes clip: pasted lists get their own numbering")
+    for p in StoryParagraphs(d.Body()).Items() {
+        if p.Props().NumId() > 0 && nums.Has(p.Props().NumId()) {
+            p.Props().SetNumId(values.ValueOr<i32>(nums.Get(p.Props().NumId()), 0))
+        }
+    }
+    ed.InsertBlocks(d.Body(), true)
+    const ph = FindPara(doc, "Launch notes")
+    Check(!ph.IsNull() && ph.Style() == "Heading2", "notes clip: heading style survives paste into an empty paragraph")
+}
+
+fn formatsMain() i32 {
+    SetFailures(0)
+    SetPassed(0)
+    formatsTestSniff()
+    formatsTestRtf()
+    formatsTestHtmlMd()
+    formatsTestDoc()
+    formatsTestNotesClip()
+    return Finish("formats")
+}
+
+test "formats" {
+    if formatsMain() != 0 { panic("failed checks") }
+}

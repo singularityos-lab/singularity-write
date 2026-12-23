@@ -27,13 +27,6 @@ methods Tri {
     }
 }
 
-/// Returns the value with a number, or the first one.
-fn TriOf(value i32) Tri {
-    if value == 0 return Tri.Off
-    if value == 1 return Tri.On
-    Tri.Inherit
-}
-
 fn TriOf(v bool) Tri {
     return Tri.On if v else Tri.Off
 }
@@ -3036,7 +3029,7 @@ fn ImageRunSniff(d values.Octets) String {
         head.Append(values.ByteText(d.At(i)))
         i += 1
     }
-    if cells.Contains(head.Text(), "<svg") return "image/svg+xml"
+    if strings.Contains(head.Text(), "<svg") return "image/svg+xml"
     return "application/octet-stream"
 }
 

@@ -376,7 +376,7 @@ fn WriteTemplatesScan(l cells.List<WriteTemplate>, path String, kind WriteTempla
 }
 
 fn WriteTemplatesExpand(text String, title String, user String, now platform.DateTime) String {
-    if !cells.Contains(text, "{{") return strings.Copy(text)
+    if !strings.Contains(text, "{{") return strings.Copy(text)
     const sb = cells.NewWriter()
     var i = 0
     while i < cells.Length(text) {
@@ -412,7 +412,7 @@ fn WriteTemplatesPlaceholder(key String, title String, user String, now platform
 
 fn WriteTemplatesCurrentUser() String {
     const real = values.RealName()
-    if !false && real != "" && real != "Unknown" return real
+    if real != "" && real != "Unknown" return real
     return values.UserName()
 }
 

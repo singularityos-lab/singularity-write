@@ -1,0 +1,221 @@
+package write
+
+import sinty.cells
+import sinty.values
+import std.text as strings
+
+fn odtCheckPandocOdt(d Document, label String) void {
+    const h1 = FindPara(d, "Introduction")
+    Check(!h1.IsNull() && h1.Style() == "Heading1", label + ": heading 1")
+    const bold = FindRun(d, "bold")
+    Check(!bold.IsNull() && d.Styles().ResolveChar(FindPara(d, "bold"), bold.Props()).Bold() == Tri.On, label + ": bold")
+    const ital = FindRun(d, "italic")
+    Check(!ital.IsNull() && d.Styles().ResolveChar(FindPara(d, "italic"), ital.Props()).Italic() == Tri.On, label + ": italic")
+    const link = FindRun(d, "link")
+    Check(!link.IsNull() && cells.IsText(link.Props().Link(), "https://example.org"), label + ": link")
+    const note = FirstNoteRef(d)
+    Check(!note.IsNull() && strings.Contains(note.Note().Blocks().FirstParagraph().PlainText(false), "The footnote text."), label + ": footnote")
+    const bullet = FindPara(d, "First bullet")
+    Check(!bullet.IsNull() && bullet.Props().NumId() > 0 && d.Numbering().DefFor(bullet.Props().NumId()).IsBullet(), label + ": bullet list")
+    const nested = FindPara(d, "Nested bullet")
+    Check(!nested.IsNull() && nested.Props().NumLevel() == 1, label + ": nested level")
+    var table = NoTable()
+    for b in d.Body().Items().Items() {
+        if b.IsTable() {
+            table = b.AsTable()
+        }
+    }
+    Check(!table.IsNull() && table.Rows().Size() == 3 && table.Rows().At(2).Cells().At(1).PlainText() == "22", label + ": table")
+    const img = FirstImageRun(d)
+    Check(!img.IsNull() && img.Mime() == "image/png" && img.Data().Size() == 93, label + ": image")
+    CheckEq(d.Meta().Title(), "Quarterly Report", label + ": title")
+}
+
+fn odtTestPandocOdt() void {
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = OdtReaderLoad(ReadFixture("pandoc-sample.odt")) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const d = got.Clone()
+        odtCheckPandocOdt(d, "pandoc odt")
+        const got2 = OdtWriterSave(d, false) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const bytes = got2.Clone()
+        const done = values.WriteFile(Scratch("roundtrip-pandoc.odt"), bytes) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const got3 = NewZipReader(bytes) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const z = got3.Clone()
+        const got4 = z.ReadText("mimetype") else fault {
+            failure = .Some(fault)
+            break
+        }
+        Check(cells.IsText(got4, "application/vnd.oasis.opendocument.text"), "odt: mimetype")
+        for n in z.Names().Items() {
+            if !strings.EndsWith(n, ".xml") continue
+            const got5 = z.ReadText(n) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const got6 = XParse(cells.OrEmpty(got5)) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const x = got6.Clone()
+        }
+        if !failure.IsNone() break
+        SetPassed(Passed() + 1)
+        const got5 = OdtReaderLoad(bytes) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const d2 = got5.Clone()
+        odtCheckPandocOdt(d2, "pandoc odt roundtrip")
+        CheckEq(BodyText(d2), BodyText(d), "pandoc odt roundtrip text")
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "pandoc odt: " + e.Message)
+        }
+        None: {}
+    }
+}
+
+fn odtTestRichOdt() void {
+    var failure Option<values.Fault> = .None
+    while true {
+        const d = BuildRich()
+        const got = OdtWriterSave(d, false) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const bytes = got.Clone()
+        const done = values.WriteFile(Scratch("roundtrip-rich.odt"), bytes) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const got2 = OdtReaderLoad(bytes) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const d2 = got2.Clone()
+        CheckRich(d2, "rich odt roundtrip", true)
+        const got3 = OdtWriterSave(d2, false) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const got4 = OdtReaderLoad(got3) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const d3 = got4.Clone()
+        CheckRich(d3, "rich odt second roundtrip", true)
+        CheckEq(BodyText(d3), BodyText(d2), "rich odt stable text")
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "rich odt: " + e.Message)
+        }
+        None: {}
+    }
+}
+
+fn odtTestCrossFormat() void {
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = DocxReaderLoad(ReadFixture("pandoc-sample.docx")) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const d = got.Clone()
+        const got2 = OdtWriterSave(d, false) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const odt = got2.Clone()
+        const got3 = OdtReaderLoad(odt) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const back = got3.Clone()
+        Check(!FindPara(back, "Introduction").IsNull() && !FirstNoteRef(back).IsNull() && !FirstImageRun(back).IsNull(), "docx to odt keeps structure")
+        const got4 = DocxWriterSave(back, false) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const docx = got4.Clone()
+        const got5 = DocxReaderLoad(docx) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const again = got5.Clone()
+        Check(!FindRun(again, "bold").IsNull() && again.Meta().Title() == "Quarterly Report", "odt to docx keeps content")
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "cross format: " + e.Message)
+        }
+        None: {}
+    }
+}
+
+fn odtTestLegacyWriteOdt() void {
+    const legacy = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\"><office:automatic-styles><style:style style:name=\"s_bold\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style></office:automatic-styles><office:body><office:text><text:h text:outline-level=\"1\" text:style-name=\"Heading_1\">Old</text:h><text:p text:style-name=\"Text_Body\">plain <text:span text:style-name=\"s_bold\">strong</text:span></text:p></office:text></office:body></office:document-content>"
+    var failure Option<values.Fault> = .None
+    while true {
+        const z = NewZipWriter()
+        const done = z.AddText("mimetype", "application/vnd.oasis.opendocument.text", false) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const done2 = z.AddText("content.xml", legacy, true) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done2
+        const got = OdtReaderLoad(z.Finish()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const d = got.Clone()
+        const h = FindPara(d, "Old")
+        Check(!h.IsNull() && h.Style() == "Heading1", "legacy odt heading")
+        const s = FindRun(d, "strong")
+        Check(!s.IsNull() && s.Props().Bold() == Tri.On, "legacy odt bold span")
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "legacy odt: " + e.Message)
+        }
+        None: {}
+    }
+}
+
+fn odtMain() i32 {
+    SetFailures(0)
+    SetPassed(0)
+    odtTestPandocOdt()
+    odtTestRichOdt()
+    odtTestCrossFormat()
+    odtTestLegacyWriteOdt()
+    return Finish("odt")
+}
+
+test "odt" {
+    if odtMain() != 0 { panic("failed checks") }
+}

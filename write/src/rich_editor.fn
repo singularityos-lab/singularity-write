@@ -63,7 +63,7 @@ struct writeRichEditorData {
     statusId u32
     recoveryId String
     authorOverride Option<String>
-    viewSwitch sinty.Switcher
+    viewSwitch Option<sinty.Switcher>
     statsCache Option<DocStats>
     statsDoc weakDocument
     painterSticky bool
@@ -255,9 +255,12 @@ struct WriteRichEditor implements cells.Handle<WriteRichEditor> {
 
     fn SetAuthorOverride(self, value Option<String>) void { self.cell.Edit(fn(&data writeRichEditorData) void capture(value) { data.authorOverride = cells.CopyOption(value) }) }
 
-    fn ViewSwitch(self) sinty.Switcher { cells.Read(self.cell, fn(data writeRichEditorData) sinty.Switcher { data.viewSwitch.Clone() }) }
+    fn ViewSwitch(self) sinty.Switcher { cells.Read(self.cell, fn(data writeRichEditorData) sinty.Switcher { match data.viewSwitch {
+        Some(kept): kept.Clone()
+        None: sinty.NewBubbleSwitcher()
+    } }) }
 
-    fn SetViewSwitch(self, value sinty.Switcher) void { self.cell.Edit(fn(&data writeRichEditorData) void capture(value) { data.viewSwitch = value.Clone() }) }
+    fn SetViewSwitch(self, value sinty.Switcher) void { self.cell.Edit(fn(&data writeRichEditorData) void capture(value) { data.viewSwitch = .Some(value.Clone()) }) }
 
     fn StatsCache(self) Option<DocStats> { cells.Read(self.cell, fn(data writeRichEditorData) Option<DocStats> { data.statsCache }) }
 
@@ -2211,7 +2214,7 @@ fn writeRichEditorFields() writeRichEditorData {
         statusId = 0
         recoveryId = ""
         authorOverride = .None
-        viewSwitch = sinty.Switcher { Root = sit.NoWidget() }
+        viewSwitch = .None
         statsCache = .None
         statsDoc = NoDocument().Weak()
         painterSticky = false

@@ -1,0 +1,1168 @@
+package write
+
+import sinty.cells
+import sinty.numeric
+import sinty.sqlite
+import sinty.values
+import std.text as strings
+
+fn featuresSimple(lines cells.List<String>) Document {
+    const d = DocumentCreateBlank()
+    d.Body().Clear()
+    for l in lines.Items() {
+        d.Body().Add(NewParagraphWithText(l, "Normal", NoCharProps()).base)
+    }
+    return d
+}
+
+fn featuresTestEditing() void {
+    const d = featuresSimple(cells.TextsOf(["Hello world", "Second line"]))
+    const ed = NewEditor(d)
+    const p0 = d.Body().Get(0).AsParagraph()
+    ed.SetCaret(NewPos(p0, 5), false)
+    ed.Checkpoint("typing", false)
+    ed.InsertText(", dear", NoCharProps())
+    CheckEq(p0.PlainText(false), "Hello, dear world", "insert text")
+    ed.SplitParagraph()
+    CheckInt(d.Body().Size(), 3, "split paragraph")
+    CheckEq(d.Body().Get(1).AsParagraph().PlainText(false), " world", "split tail")
+    ed.DeleteBackward(false)
+    CheckInt(d.Body().Size(), 2, "backspace merges paragraphs")
+    CheckEq(p0.PlainText(false), "Hello, dear world", "merge restores text")
+    ed.Select(NewPos(p0, 0), NewPos(p0, 5))
+    ed.FormatChars(NewCharMutator(fn(c CharProps) void {
+        c.SetBold(Tri.On)
+    }))
+    const r = p0.Inlines().At(0)
+    Check(r.IsTextRun() && r.AsTextRun().Text() == "Hello" && r.Props().Bold() == Tri.On, "bold applied to selection only")
+    const p1 = d.Body().Get(1).AsParagraph()
+    ed.Select(NewPos(p0, 7), NewPos(p1, 7))
+    ed.Checkpoint("delete", false)
+    ed.DeleteSelection()
+    CheckInt(d.Body().Size(), 1, "cross paragraph delete merges")
+    CheckEq(d.Body().Get(0).AsParagraph().PlainText(false), "Hello, line", "cross paragraph delete text")
+    discard ed.DoUndo()
+    CheckInt(d.Body().Size(), 2, "undo restores paragraphs")
+    CheckEq(d.Body().Get(1).AsParagraph().PlainText(false), "Second line", "undo restores text")
+    discard ed.DoRedo()
+    CheckInt(d.Body().Size(), 1, "redo reapplies")
+    discard ed.DoUndo()
+    discard ed.DoUndo()
+    CheckEq(d.Body().Get(0).AsParagraph().PlainText(false), "Hello world", "undo back to start")
+    const frag = NewBlockList(.None)
+    frag.Add(NewParagraphWithText("A", "Normal", NoCharProps()).base)
+    frag.Add(NewParagraphWithText("B", "Normal", NoCharProps()).base)
+    frag.Add(NewParagraphWithText("C", "Normal", NoCharProps()).base)
+    ed.SetCaret(NewPos(d.Body().Get(0).AsParagraph(), 5), false)
+    ed.InsertBlocks(frag, true)
+    CheckEq(d.Body().Get(0).AsParagraph().PlainText(false), "HelloA", "paste first joins")
+    CheckEq(d.Body().Get(1).AsParagraph().PlainText(false), "B", "paste middle paragraph")
+    CheckEq(d.Body().Get(2).AsParagraph().PlainText(false), "C world", "paste last joins tail")
+    ed.Select(NewPos(d.Body().Get(0).AsParagraph(), 0), NewPos(d.Body().Get(2).AsParagraph(), 1))
+    const copy = ed.CopySelection()
+    CheckInt(copy.Size(), 3, "copy selection blocks")
+    CheckEq(copy.Get(2).AsParagraph().PlainText(false), "C", "copy last partial")
+}
+
+fn featuresTestTracked() void {
+    const d = featuresSimple(cells.TextsOf(["The quick fox"]))
+    d.SetTrackChanges(true)
+    const ed = NewEditor(d)
+    ed.SetAuthor("Tester")
+    const p = d.Body().Get(0).AsParagraph()
+    ed.SetCaret(NewPos(p, 4), false)
+    ed.InsertText("very ", NoCharProps())
+    ed.Select(NewPos(p, 9), NewPos(p, 15))
+    ed.DeleteSelection()
+    CheckEq(p.PlainText(false), "The very fox", "tracked view without deletions")
+    CheckEq(p.PlainText(true), "The very quick fox", "deleted text kept")
+    const revs = ReviewCollect(d)
+    CheckInt(revs.Size(), 2, "two revisions")
+    const accepted = d.Copy()
+    discard ReviewResolveAll(accepted, true, .None)
+    CheckEq(accepted.Body().Get(0).AsParagraph().PlainText(true), "The very fox", "accept all")
+    const rejected = d.Copy()
+    discard ReviewResolveAll(rejected, false, .None)
+    CheckEq(rejected.Body().Get(0).AsParagraph().PlainText(true), "The quick fox", "reject all")
+    const got = DocxWriterSave(d, false) else fault { panic(fault.Message) }
+    const bytes = got.Clone()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got2 = DocxReaderLoad(bytes) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const back = got2.Clone()
+        CheckInt(ReviewCollect(back).Size(), 2, "revisions survive docx")
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, e.Message)
+        }
+        None: {}
+    }
+    const fmt = featuresSimple(cells.TextsOf(["Plain"]))
+    fmt.SetTrackChanges(true)
+    const fe = NewEditor(fmt)
+    const fp = fmt.Body().Get(0).AsParagraph()
+    fe.Select(NewPos(fp, 0), NewPos(fp, 5))
+    fe.FormatChars(NewCharMutator(fn(c CharProps) void {
+        c.SetItalic(Tri.On)
+    }))
+    Check(!fp.Inlines().At(0).FmtRev().IsNull() && fp.Inlines().At(0).Props().Italic() == Tri.On, "format change tracked")
+    discard ReviewResolveAll(fmt, false, .None)
+    Check(fp.Inlines().At(0).Props().Italic() != Tri.On, "format change rejected")
+}
+
+fn featuresTestCompare() void {
+    const a = featuresSimple(cells.TextsOf(["Alpha beta gamma.", "Removed paragraph.", "Stays."]))
+    const b = featuresSimple(cells.TextsOf(["Alpha delta gamma.", "Stays.", "New paragraph."]))
+    const c = ReviewCompare(a, b, "Compare")
+    var finals = ""
+    var originals = ""
+    const acc = c.Copy()
+    discard ReviewResolveAll(acc, true, .None)
+    for p in acc.Paragraphs(false).Items() {
+        finals += p.PlainText(true) + "|"
+    }
+    const rej = c.Copy()
+    discard ReviewResolveAll(rej, false, .None)
+    for p2 in rej.Paragraphs(false).Items() {
+        originals += p2.PlainText(true) + "|"
+    }
+    CheckEq(finals, "Alpha delta gamma.|Stays.|New paragraph.|", "compare accept gives revised")
+    CheckEq(originals, "Alpha beta gamma.|Removed paragraph.|Stays.|", "compare reject gives original")
+}
+
+fn featuresTestFieldsToc() void {
+    const d = featuresSimple(cells.TextsOf(["Intro"]))
+    d.Body().Clear()
+    d.Body().Add(FieldUpdaterMakeToc(3).base)
+    const h1 = NewParagraphWithText("First", "Heading1", NoCharProps())
+    d.Body().Add(h1.base)
+    const cap = FieldUpdaterMakeCaption(d, "Figure", "A chart")
+    d.Body().Add(cap.base)
+    const cap2 = FieldUpdaterMakeCaption(d, "Figure", "Another")
+    d.Body().Add(cap2.base)
+    const h2 = NewParagraphWithText("Second", "Heading2", NoCharProps())
+    d.Body().Add(h2.base)
+    const xp = NewParagraphWithText("Term here", "Normal", NoCharProps())
+    xp.Inlines().Add(NewMark(MarkKind.IndexEntry, "Zebra").base.Clone())
+    xp.Inlines().Add(NewMark(MarkKind.IndexEntry, "Apple").base.Clone())
+    d.Body().Add(xp.base)
+    const bm = FieldUpdaterBookmarkOf(cap2)
+    const refp = NewParagraphWithText("See ", "Normal", NoCharProps())
+    refp.Inlines().Add(NewFieldRun("REF " + cells.OrEmpty(bm) + " \\h", "?").base.Clone())
+    refp.Inlines().Add(NewTextRun(" and total ", NoCharProps()).base.Clone())
+    refp.Inlines().Add(NewFieldRun("= 2*(3+4)", "").base.Clone())
+    d.Body().Add(refp.base)
+    const t = TableCreate(3, 1, 200.0)
+    t.Rows().At(0).Cells().At(0).Blocks().Get(0).AsParagraph().Inlines().Add(NewTextRun("10", NoCharProps()).base.Clone())
+    t.Rows().At(1).Cells().At(0).Blocks().Get(0).AsParagraph().Inlines().Add(NewTextRun("32", NoCharProps()).base.Clone())
+    t.Rows().At(2).Cells().At(0).Blocks().Get(0).AsParagraph().Inlines().Add(NewFieldRun("=SUM(ABOVE)", "").base.Clone())
+    d.Body().Add(t.base)
+    const idx = NewFieldBlock("INDEX")
+    d.Body().Add(idx.base)
+    const src = NewBibSource()
+    src.SetTag("Doe20")
+    src.SetAuthors(cells.TextsOf(["Doe, Jane"]))
+    src.SetTitle("A Study")
+    src.SetYear("2020")
+    src.SetPublisher("Pub")
+    d.Sources().Add(src.Clone())
+    const cp = NewParagraphWithText("As shown ", "Normal", NoCharProps())
+    cp.Inlines().Add(NewFieldRun("CITATION Doe20", "").base.Clone())
+    d.Body().Add(cp.base)
+    const bib = NewFieldBlock("BIBLIOGRAPHY")
+    d.Body().Add(bib.base)
+    const engine = NewLayoutEngine(d, NewViewOptions())
+    const lay = engine.Run()
+    const lay2 = lay.Clone()
+    const up = NewFieldUpdater(d, NewPageLookup(fn(p Paragraph) i32 capture($lay2) {
+        const pi = lay2.PageOf(p)
+        return lay2.Pages().At(pi).Number() if pi >= 0 else 1
+    }))
+    discard up.UpdateAll()
+    const toc = d.Body().Get(0).AsFieldBlock()
+    Check(toc.Result().Size() == 2 && strings.StartsWith(toc.Result().Get(0).AsParagraph().PlainText(false), "First\t") && toc.Result().Get(1).AsParagraph().Style() == "TOC2", "toc generated with levels")
+    Check(!toc.Result().Get(0).AsParagraph().Inlines().At(0).Props().Link().IsNone(), "toc entries are hyperlinks")
+    Check(strings.Contains(cap2.PlainText(false), "Figure 2"), "caption numbering")
+    Check(strings.Contains(refp.PlainText(false), "See Figure 2"), "cross reference to caption (" + refp.PlainText(false) + ")")
+    Check(strings.Contains(refp.PlainText(false), "total 14"), "formula field")
+    Check(t.Rows().At(2).Cells().At(0).PlainText() == "42", "table SUM(ABOVE) (" + t.Rows().At(2).Cells().At(0).PlainText() + ")")
+    Check(idx.Result().Size() >= 4 && strings.StartsWith(idx.Result().Get(1).AsParagraph().PlainText(false), "Apple") && strings.StartsWith(idx.Result().Get(3).AsParagraph().PlainText(false), "Zebra"), "index sorted with letters")
+    Check(strings.Contains(cp.PlainText(false), "(Doe, 2020)"), "APA citation (" + cp.PlainText(false) + ")")
+    Check(bib.Result().Size() == 1 && strings.StartsWith(bib.Result().Get(0).AsParagraph().PlainText(false), "Doe, J. (2020). A Study"), "bibliography entry (" + bib.Result().Get(0).AsParagraph().PlainText(false) + ")")
+    d.SetBibStyle("IEEE")
+    discard up.UpdateAll()
+    Check(strings.Contains(cp.PlainText(false), "[1]"), "IEEE citation")
+}
+
+fn featuresTestFindReplace() void {
+    const d = featuresSimple(cells.TextsOf(["Colour and colour and COLOUR", "cats catalog cat"]))
+    const o = NewFindOptions()
+    o.SetQuery("colour")
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = FinderFindAll(d, o) else fault {
+            failure = .Some(fault)
+            break
+        }
+        CheckInt(got.Size(), 3, "case insensitive find")
+        o.SetMatchCase(true)
+        const got2 = FinderFindAll(d, o) else fault {
+            failure = .Some(fault)
+            break
+        }
+        CheckInt(got2.Size(), 1, "match case")
+        o.SetMatchCase(false)
+        o.SetQuery("cat")
+        o.SetWholeWord(true)
+        const got3 = FinderFindAll(d, o) else fault {
+            failure = .Some(fault)
+            break
+        }
+        CheckInt(got3.Size(), 1, "whole word")
+        o.SetWholeWord(false)
+        o.SetWildcards(true)
+        o.SetQuery("<cat*>")
+        const got4 = FinderFindAll(d, o) else fault {
+            failure = .Some(fault)
+            break
+        }
+        CheckInt(got4.Size(), 3, "wildcard word start")
+        o.SetQuery("(c)(a)(t)")
+        const ed = NewEditor(d)
+        const got5 = FinderReplaceAll(ed, o, "\\3\\2\\1", NoCharMutator()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const n = got5
+        Check(n == 3 && d.Body().Get(1).AsParagraph().PlainText(false) == "tacs tacalog tac", "wildcard groups replace (" + d.Body().Get(1).AsParagraph().PlainText(false) + ")")
+        const fo = NewFindOptions()
+        fo.SetQuery("and")
+        const got6 = FinderReplaceAll(ed, fo, "^t", NoCharMutator()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const k = got6
+        Check(k == 2 && strings.Contains(d.Body().Get(0).AsParagraph().PlainText(false), "\t"), "special replacement tab")
+        const bo = NewFindOptions()
+        const bd = featuresSimple(cells.TextsOf(["one two"]))
+        const bp = bd.Body().Get(0).AsParagraph()
+        const be = NewEditor(bd)
+        be.Select(NewPos(bp, 4), NewPos(bp, 7))
+        be.FormatChars(NewCharMutator(fn(c CharProps) void {
+            c.SetBold(Tri.On)
+        }))
+        bo.SetBold(Tri.On)
+        bo.SetQuery("two")
+        const got7 = FinderFindAll(bd, bo) else fault {
+            failure = .Some(fault)
+            break
+        }
+        CheckInt(got7.Size(), 1, "find with formatting")
+        bo.SetQuery("one")
+        const got8 = FinderFindAll(bd, bo) else fault {
+            failure = .Some(fault)
+            break
+        }
+        CheckInt(got8.Size(), 0, "format filter excludes")
+        break
+    }
+    match failure {
+        Some(raised): {
+            if raised.Matches("GLib.RegexError") {
+                const e = raised.Clone()
+                Check(false, e.Message)
+            } else {
+            }
+        }
+        None: {}
+    }
+}
+
+fn featuresTestMerge() void {
+    const d = featuresSimple(cells.TextsOf(["Dear "]))
+    const p = d.Body().Get(0).AsParagraph()
+    p.Inlines().Add(NewFieldRun("MERGEFIELD First", "").base.Clone())
+    p.Inlines().Add(NewTextRun(", you owe ", NoCharProps()).base.Clone())
+    p.Inlines().Add(NewFieldRun("MERGEFIELD Amount \\b \"EUR \"", "").base.Clone())
+    const csv = "First,Amount\n\"Ada, Countess\",10\nGrace,\n"
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = values.WriteFile(Scratch("merge.csv"), values.OctetsOfText(csv)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const got = DataSourceLoad(Scratch("merge.csv")) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const ds = got.Clone()
+        Check(ds.Records().Size() == 2 && cells.IsText(ds.Records().At(0).Get("First"), "Ada, Countess"), "csv parse with quotes")
+        const merged = MailMergeMergeAll(d, ds, 0, -1)
+        const paras = merged.Paragraphs(false)
+        Check(paras.Size() == 2 && paras.At(0).PlainText(false) == "Dear Ada, Countess, you owe EUR 10" && paras.At(1).PlainText(false) == "Dear Grace, you owe ", "merge result (" + paras.At(0).PlainText(false) + ")")
+        Check(!paras.At(0).Section().IsNull(), "records separated by section breaks")
+        const done2 = values.WriteFile(Scratch("merge.vcf"), values.OctetsOfText("BEGIN:VCARD\nVERSION:3.0\nFN:Linus T\nN:T;Linus;;;\nEMAIL:l@example.org\nADR:;;Main St 1;Town;;12345;FI\nEND:VCARD\n")) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done2
+        const got2 = DataSourceLoad(Scratch("merge.vcf")) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const vc = got2.Clone()
+        Check(vc.Records().Size() == 1 && cells.IsText(vc.Records().At(0).Get("City"), "Town") && cells.IsText(vc.Records().At(0).Get("FirstName"), "Linus"), "vcard source")
+        discard values.RemoveFile(Scratch("merge.sqlite"))
+        var sdb = sqlite.NilDatabase()
+        var made = sqlite.NilDatabase()
+        const code = sqlite.Open(Scratch("merge.sqlite"), &made)
+        sdb = made.Clone()
+        discard sdb.Exec("CREATE TABLE Notes(x TEXT); CREATE TABLE Customers(First TEXT, Amount TEXT); INSERT INTO Customers VALUES('Bianchi Design','40'),('Casa Verde','15');")
+        const got3 = DataSourceLoad(Scratch("merge.sqlite")) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const sq = got3.Clone()
+        Check(sq.Records().Size() == 2 && sq.Columns().Size() == 2 && cells.IsText(sq.Records().At(1).Get("First"), "Casa Verde"), "sqlite source picks the table with rows")
+        const sqMerged = MailMergeMergeAll(d, sq, 0, -1).Paragraphs(false)
+        Check(sqMerged.Size() == 2 && sqMerged.At(0).PlainText(false) == "Dear Bianchi Design, you owe EUR 40", "merge from sqlite (" + sqMerged.At(0).PlainText(false) + ")")
+        const tmpl = NewBlockList(.None)
+        const lp = NewParagraph("NoSpacing")
+        lp.Inlines().Add(NewFieldRun("MERGEFIELD Name", "").base.Clone())
+        tmpl.Add(lp.base)
+        const labels = MailMergeLabels(tmpl, vc, MailMergeLabelSpecs().At(0), "")
+        Check(labels.Body().Get(0).IsTable() && labels.Body().Get(0).AsTable().Rows().At(0).Cells().At(0).PlainText() == "Linus T", "labels from data")
+        const lay = NewLayoutEngine(labels, NewViewOptions()).Run()
+        Check(lay.Pages().Size() == 1, "label sheet on one page")
+        const env = MailMergeEnvelope("Me\nHere", "You\nThere", true)
+        Check(env.FinalSection().PageW() > env.FinalSection().PageH(), "envelope landscape")
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "merge: " + e.Message)
+        }
+        None: {}
+    }
+}
+
+fn featuresTestProofing() void {
+    const g = NewGrammarChecker()
+    const p = NewParagraphWithText("this is is a example.  We could of done it .", "Normal", NoCharProps())
+    const issues = g.Check(p, "en_US")
+    const kinds = cells.NewWriter()
+    var rep = false
+    var art = false
+    var could = false
+    var cap = false
+    var sp = false
+    var pun = false
+    for i in issues.Items() {
+        kinds.Append(i.Message() + ";")
+        if strings.Contains(i.Message(), "Repeated") {
+            rep = true
+        }
+        if strings.Contains(i.Message(), "“an”") {
+            art = true
+        }
+        if strings.Contains(i.Message(), "have") {
+            could = true
+        }
+        if strings.Contains(i.Message(), "capital") {
+            cap = true
+        }
+        if strings.Contains(i.Message(), "Multiple spaces") {
+            sp = true
+        }
+        if strings.Contains(i.Message(), "before punctuation") {
+            pun = true
+        }
+    }
+    Check(rep && art && could && cap && sp && pun, "grammar rules fire: " + kinds.Text())
+    const it = g.Check(NewParagraphWithText("Non so perchè sia qual'è.", "Normal", NoCharProps()), "it_IT")
+    Check(it.Size() >= 2, "italian rules fire")
+    const ac = NewAutoCorrect(Scratch("ac.json"))
+    var remove = 0
+    var ins Option<String> = .None
+    var result String = ""
+    const outcome = ac.Correct("I think teh", &remove, &result)
+    ins = .Some(strings.Copy(result))
+    Check(outcome && cells.IsText(ins, "the") && remove == 3, "autocorrect replacement")
+    var result2 String = ""
+    const outcome2 = ac.Correct("Done. next", &remove, &result2)
+    ins = .Some(strings.Copy(result2))
+    Check(outcome2 && cells.IsText(ins, "Next"), "capitalize sentence start")
+    var result3 String = ""
+    const outcome3 = ac.Correct("I met HEllo", &remove, &result3)
+    ins = .Some(strings.Copy(result3))
+    Check(outcome3 && cells.IsText(ins, "Hello"), "two initial caps")
+    var result4 String = ""
+    const outcome4 = ac.Correct("see (c)", &remove, &result4)
+    ins = .Some(strings.Copy(result4))
+    Check(outcome4 && cells.IsText(ins, "©"), "symbol replacement")
+    var failure Option<values.Fault> = .None
+    while true {
+        ac.Entries().Set("zz", "sleep")
+        const done = ac.Save() else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const ac2 = NewAutoCorrect(Scratch("ac.json"))
+        ac2.Load()
+        Check(cells.IsText(ac2.Entries().Get("zz"), "sleep"), "autocorrect list persisted")
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, e.Message)
+        }
+        None: {}
+    }
+    const hp = HyphenPatternsParse("UTF-8\nLEFTHYPHENMIN 2\nRIGHTHYPHENMIN 2\n.hy3ph\nhe2n\nhena4\nhen5at\n1na\nn2at\n1tio\n2io\no2n\n", false)
+    HyphenatorGetDefault().Register("xx", hp)
+    CheckEq(HyphenatorGetDefault().HyphenateWord("hyphenation", "xx"), "hy-phen-ation", "hyphenation with patterns")
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const done = values.WriteFile(Scratch("th_xx_v2.dat"), values.OctetsOfText("UTF-8\nbig|2\n(adj)|large|huge\n(adj)|important\nsmall|1\n(adj)|little\n")) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        discard done
+        const th = ThesaurusGetDefault()
+        th.Dirs().Insert(0, Scratch(""))
+        const m = th.Lookup("big", "xx")
+        Check(m.Size() == 2 && m.At(0).Synonyms().At(0) == "large" && m.At(1).Synonyms().At(0) == "important", "mythes thesaurus lookup")
+        break
+    }
+    match failure2 {
+        Some(e): {
+            Check(false, e.Message)
+        }
+        None: {}
+    }
+    const ad = featuresSimple(cells.TextsOf(["Title missing"]))
+    const img = NewImageRun(ReadFixture("dot.png"), "image/png")
+    ad.Body().Get(0).AsParagraph().Inlines().Add(img.base.base.Clone())
+    ad.Meta().SetTitle("")
+    const lowc = NewCharProps()
+    lowc.SetColor(.Some("#dddddd"))
+    ad.Body().Get(0).AsParagraph().Inlines().Add(NewTextRun("pale", lowc).base.Clone())
+    ad.Body().Add(NewParagraphWithText("H1", "Heading1", NoCharProps()).base)
+    ad.Body().Add(NewParagraphWithText("H3", "Heading3", NoCharProps()).base)
+    ad.Body().Add(TableCreate(2, 2, 200.0).base)
+    const found = AccessibilityCheckerCheck(ad)
+    var alt = false
+    var title = false
+    var contrast = false
+    var skip = false
+    var header = false
+    for f in found.Items() {
+        if f.Fix() == "alt" {
+            alt = true
+        }
+        if f.Fix() == "properties" {
+            title = true
+        }
+        if strings.Contains(f.Title(), "contrast") {
+            contrast = true
+        }
+        if strings.Contains(f.Title(), "Skipped") {
+            skip = true
+        }
+        if f.Fix() == "header-row" {
+            header = true
+        }
+    }
+    Check(alt && title && contrast && skip && header, "accessibility checker findings")
+}
+
+fn featuresTestEpub() void {
+    const d = BuildRich()
+    d.Body().Add(NewParagraphWithText("Second chapter", "Heading1", NoCharProps()).base)
+    d.Body().Add(NewParagraphWithText("More text", "Normal", NoCharProps()).base)
+    const img = NewParagraph("Normal")
+    const ir = NewImageRun(ReadFixture("dot.png"), "image/png")
+    ir.base.SetAlt("dot")
+    img.Inlines().Add(ir.base.base.Clone())
+    d.Body().Add(img.base)
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = EpubWriterSave(d) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const bytes = got.Clone()
+        const done = values.WriteFile(Scratch("book.epub"), bytes) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const got2 = NewZipReader(bytes) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const z = got2.Clone()
+        const got3 = z.ReadText("mimetype") else fault {
+            failure = .Some(fault)
+            break
+        }
+        Check(cells.IsText(got3, "application/epub+zip") && z.Has("OEBPS/content.opf") && z.Has("OEBPS/nav.xhtml"), "epub package parts")
+        for n in z.Names().Items() {
+            if !strings.EndsWith(n, ".xhtml") && !strings.EndsWith(n, ".opf") && !strings.EndsWith(n, ".xml") continue
+            const got4 = z.ReadText(n) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const got5 = XParse(cells.OrEmpty(got4)) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const x = got5.Clone()
+        }
+        if !failure.IsNone() break
+        SetPassed(Passed() + 1)
+        const got4 = EpubReaderLoad(bytes) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const back = got4.Clone()
+        Check(!FindPara(back, "Second chapter").IsNull() && !FindPara(back, "More text").IsNull(), "epub text round trip")
+        var hh = false
+        for p in back.Paragraphs(false).Items() {
+            if p.PlainText(false) == "Chapter One" && p.Style() == "Heading1" {
+                hh = true
+            }
+        }
+        Check(hh, "epub heading style round trip")
+        Check(!FirstImageRun(back).IsNull() && FirstImageRun(back).Data().Size() == 93, "epub image round trip")
+        Check(back.Meta().Title() == "Rich", "epub title")
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "epub: " + e.Message)
+        }
+        None: {}
+    }
+}
+
+fn featuresTestOmml() void {
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = DocxReaderLoad(ReadFixture("pandoc-sample.docx")) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const d = got.Clone()
+        const eq = FirstEquationRun(d)
+        Check(!eq.IsNull() && strings.Contains(eq.Mathml(), "<msup>") && strings.Contains(eq.Mathml(), "<mi>a</mi>"), "omml converted to mathml (" + (eq.Mathml() if !eq.IsNull() else "") + ")")
+        const mml = "<math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mfrac><mrow><mi>a</mi></mrow><mrow><msqrt><mi>x</mi></msqrt></mrow></mfrac><msubsup><mo>∑</mo><mi>i</mi><mn>9</mn></msubsup></math>"
+        const om = OmmlFromMathml(mml, true)
+        Check(!om.IsNone() && strings.Contains(cells.OrEmpty(om), "<m:f>") && strings.Contains(cells.OrEmpty(om), "<m:rad>") && strings.Contains(cells.OrEmpty(om), "<m:nary>") && strings.Contains(cells.OrEmpty(om), "oMathPara"), "mathml to omml")
+        const back = OmmlToMathml(cells.OrEmpty(om), true)
+        Check(!back.IsNone() && strings.Contains(cells.OrEmpty(back), "<mfrac>") && strings.Contains(cells.OrEmpty(back), "<msqrt>") && strings.Contains(cells.OrEmpty(back), "∑"), "omml back to mathml")
+        const nd = DocumentCreateBlank()
+        const p = nd.Body().Get(0).AsParagraph()
+        const e2 = NewEquationRun(mml)
+        e2.SetDisplay(true)
+        p.Inlines().Add(e2.base.Clone())
+        const got2 = DocxWriterSave(nd, false) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const bytes = got2.Clone()
+        const got3 = NewZipReader(bytes) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const z = got3.Clone()
+        const got4 = z.ReadText("word/document.xml") else fault {
+            failure = .Some(fault)
+            break
+        }
+        Check(strings.Contains(cells.OrEmpty(got4), "<m:oMathPara"), "edited equation written as OMML")
+        const got5 = OdtWriterSave(nd, false) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const odt = got5.Clone()
+        const got6 = NewZipReader(odt) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const oz = got6.Clone()
+        var holds = oz.Has("Object 1/content.xml")
+        if holds {
+            const got7 = oz.ReadText("Object 1/content.xml") else fault {
+                failure = .Some(fault)
+                break
+            }
+            holds = strings.Contains(cells.OrEmpty(got7), "mfrac")
+        }
+        Check(holds, "equation written as ODF formula object")
+        const got8 = OdtReaderLoad(odt) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const od = got8.Clone()
+        const oe = FirstEquationRun(od)
+        Check(!oe.IsNull() && strings.Contains(oe.Mathml(), "mfrac"), "ODF formula object read back")
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "omml: " + e.Message)
+        }
+        None: {}
+    }
+}
+
+fn featuresTestCharts() void {
+    var failure Option<values.Fault> = .None
+    while true {
+        const d = DocumentCreateBlank()
+        const ch = NewChartRun()
+        ch.SetChartXml("<?xml version=\"1.0\" encoding=\"UTF-8\"?><c:chartSpace xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart><c:plotArea><c:barChart><c:barDir val=\"col\"/></c:barChart></c:plotArea></c:chart></c:chartSpace>")
+        ch.SetOdfContent("<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:chart=\"urn:oasis:names:tc:opendocument:xmlns:chart:1.0\"><office:body><office:chart><chart:chart chart:class=\"chart:bar\"/></office:chart></office:body></office:document-content>")
+        ch.SetEdited(true)
+        ch.base.SetAlt("Sales chart")
+        d.Body().Get(0).AsParagraph().Inlines().Add(ch.base.base.Clone())
+        const got = DocxWriterSave(d, false) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const bytes = got.Clone()
+        const got2 = NewZipReader(bytes) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const z = got2.Clone()
+        var holds = z.Has("word/charts/chart1.xml")
+        if holds {
+            const got3 = z.ReadText("word/charts/chart1.xml") else fault {
+                failure = .Some(fault)
+                break
+            }
+            holds = strings.Contains(cells.OrEmpty(got3), "barChart")
+        }
+        Check(holds, "chart part written to DOCX")
+        const got4 = z.ReadText("[Content_Types].xml") else fault {
+            failure = .Some(fault)
+            break
+        }
+        Check(strings.Contains(cells.OrEmpty(got4), "drawingml.chart+xml"), "chart content type declared")
+        const got5 = z.ReadText("word/_rels/document.xml.rels") else fault {
+            failure = .Some(fault)
+            break
+        }
+        Check(strings.Contains(cells.OrEmpty(got5), "relationships/chart"), "chart relationship written")
+        const got6 = DocxReaderLoad(bytes) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const back = got6.Clone()
+        const rc = FirstChartRun(back)
+        Check(!rc.IsNull() && strings.Contains(rc.ChartXml(), "barChart"), "DOCX chart read back as a chart object")
+        Check(!rc.IsNull() && rc.base.Alt() == "Sales chart", "chart alt text read back")
+        const got7 = DocxWriterSave(back, false) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const got8 = NewZipReader(got7) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const again = got8.Clone()
+        Check(again.Has("word/charts/chart1.xml"), "unedited chart passes through a second save")
+        const got9 = OdtWriterSave(d, false) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const odt = got9.Clone()
+        const got10 = NewZipReader(odt) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const oz = got10.Clone()
+        var holds2 = oz.Has("Object 1/content.xml")
+        if holds2 {
+            const got11 = oz.ReadText("META-INF/manifest.xml") else fault {
+                failure = .Some(fault)
+                break
+            }
+            holds2 = strings.Contains(cells.OrEmpty(got11), "opendocument.chart")
+        }
+        Check(holds2, "chart written as ODF chart object")
+        const got12 = OdtReaderLoad(odt) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const od = got12.Clone()
+        const oc = FirstChartRun(od)
+        Check(!oc.IsNull() && strings.Contains(oc.OdfContent(), "chart:bar"), "ODF chart read back as a chart object")
+        const got13 = FormatsSave(d, FileFormat.Html) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const html = got13.Text()
+        Check(!strings.Contains(html, "chartSpace"), "chart without preview does not leak XML into HTML")
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "charts: " + e.Message)
+        }
+        None: {}
+    }
+}
+
+fn featuresBodyText(d Document) String {
+    const sb = cells.NewWriter()
+    for b in d.Body().Items().Items() {
+        const p = b.AsParagraph()
+        if !p.IsNull() {
+            sb.Append(p.PlainText(false))
+            sb.Append("|")
+        } else {
+            sb.Append("#|")
+        }
+    }
+    return sb.Text()
+}
+
+fn featuresTestLive() void {
+    const a = DocumentCreateBlank()
+    a.Body().Get(0).AsParagraph().InsertText(0, "Alpha one", NewCharProps(), NoRevision())
+    const p2 = NewParagraph("Normal")
+    p2.InsertText(0, "Beta two", NewCharProps(), NoRevision())
+    a.Body().Add(p2.base)
+    const p3 = NewParagraph("Normal")
+    p3.InsertText(0, "Gamma three", NewCharProps(), NoRevision())
+    a.Body().Add(p3.base)
+    const la = NewLiveDoc("a")
+    const lb = NewLiveDoc("b")
+    const b = DocumentCreateBlank()
+    const stateValue = la.FullState(a)
+    const wire = LivePacketFromJson(stateValue.ToJson())
+    discard lb.Apply(b, wire)
+    for i in range(b.Body().Size() - 1, 0 - 1, -1) {
+        if !wire.Order().Contains(b.Body().Get(i).Uid()) {
+            discard b.Body().Items().RemoveAt(i)
+        }
+    }
+    lb.MarkSynced(b)
+    Check(featuresBodyText(b) == featuresBodyText(a), "joining peer receives the whole document")
+    a.Body().Get(0).AsParagraph().InsertText(5, " big", NewCharProps(), NoRevision())
+    a.Body().Get(0).Touch()
+    b.Body().Get(2).AsParagraph().InsertText(11, " done", NewCharProps(), NoRevision())
+    b.Body().Get(2).Touch()
+    var pa = la.Collect(a)
+    var pb = lb.Collect(b)
+    Check(!pa.IsNull() && pa.Dirty().Size() == 1 && !pb.IsNull() && pb.Dirty().Size() == 1, "only the edited paragraph travels")
+    discard lb.Apply(b, LivePacketFromJson(pa.ToJson()))
+    discard la.Apply(a, LivePacketFromJson(pb.ToJson()))
+    Check(featuresBodyText(a) == featuresBodyText(b) && strings.Contains(featuresBodyText(a), "Alpha big one") && strings.Contains(featuresBodyText(a), "Gamma three done"), "edits in different paragraphs merge on both sides")
+    a.Body().Get(1).AsParagraph().InsertText(0, "Very ", NewCharProps(), NoRevision())
+    a.Body().Get(1).Touch()
+    b.Body().Get(1).AsParagraph().InsertText(8, " indeed", NewCharProps(), NoRevision())
+    b.Body().Get(1).Touch()
+    pa = la.Collect(a)
+    pb = lb.Collect(b)
+    discard lb.Apply(b, LivePacketFromJson(pa.ToJson()))
+    discard la.Apply(a, LivePacketFromJson(pb.ToJson()))
+    Check(a.Body().Get(1).AsParagraph().PlainText(false) == "Very Beta two indeed" && b.Body().Get(1).AsParagraph().PlainText(false) == "Very Beta two indeed", "concurrent edits in the same paragraph merge at operation level")
+    a.Body().Get(2).AsParagraph().InsertText(0, "[A]", NewCharProps(), NoRevision())
+    a.Body().Get(2).Touch()
+    b.Body().Get(2).AsParagraph().InsertText(0, "[B]", NewCharProps(), NoRevision())
+    b.Body().Get(2).Touch()
+    pa = la.Collect(a)
+    pb = lb.Collect(b)
+    discard lb.Apply(b, LivePacketFromJson(pa.ToJson()))
+    discard la.Apply(a, LivePacketFromJson(pb.ToJson()))
+    for round in range(0, 3, 1) {
+        const ra = la.Collect(a)
+        const rb = lb.Collect(b)
+        if !ra.IsNull() {
+            discard lb.Apply(b, LivePacketFromJson(ra.ToJson()))
+        }
+        if !rb.IsNull() {
+            discard la.Apply(a, LivePacketFromJson(rb.ToJson()))
+        }
+    }
+    Check(a.Body().Get(2).AsParagraph().PlainText(false) == b.Body().Get(2).AsParagraph().PlainText(false) && strings.StartsWith(a.Body().Get(2).AsParagraph().PlainText(false), "[A][B]"), "inserts at the same point converge in the same order: " + a.Body().Get(2).AsParagraph().PlainText(false) + " / " + b.Body().Get(2).AsParagraph().PlainText(false))
+    a.Body().Get(1).AsParagraph().InsertText(4, "X", NewCharProps(), NoRevision())
+    a.Body().Get(1).Touch()
+    pa = la.Collect(a)
+    discard lb.Apply(b, LivePacketFromJson(pa.ToJson()))
+    b.Body().Get(1).AsParagraph().InsertText(0, "Y", NewCharProps(), NoRevision())
+    b.Body().Get(1).Touch()
+    a.Body().Get(1).AsParagraph().InsertText(0, "Z", NewCharProps(), NoRevision())
+    a.Body().Get(1).Touch()
+    pa = la.Collect(a)
+    pb = lb.Collect(b)
+    discard lb.Apply(b, LivePacketFromJson(pa.ToJson()))
+    discard la.Apply(a, LivePacketFromJson(pb.ToJson()))
+    for round in range(0, 3, 1) {
+        const ra = la.Collect(a)
+        const rb = lb.Collect(b)
+        if !ra.IsNull() {
+            discard lb.Apply(b, LivePacketFromJson(ra.ToJson()))
+        }
+        if !rb.IsNull() {
+            discard la.Apply(a, LivePacketFromJson(rb.ToJson()))
+        }
+    }
+    Check(a.Body().Get(1).AsParagraph().PlainText(false) == b.Body().Get(1).AsParagraph().PlainText(false) && cells.IndexOf(a.Body().Get(1).AsParagraph().PlainText(false), "X", 0) > 0 && cells.CharCount(a.Body().Get(1).AsParagraph().PlainText(false)) == 23, "an edit already seen is not duplicated: " + a.Body().Get(1).AsParagraph().PlainText(false) + " / " + b.Body().Get(1).AsParagraph().PlainText(false))
+    const np = NewParagraph("Normal")
+    np.InsertText(0, "Inserted by A", NewCharProps(), NoRevision())
+    a.Body().Insert(1, np.base)
+    discard b.Body().Items().RemoveAt(2)
+    pa = la.Collect(a)
+    pb = lb.Collect(b)
+    discard lb.Apply(b, LivePacketFromJson(pa.ToJson()))
+    discard la.Apply(a, LivePacketFromJson(pb.ToJson()))
+    Check(featuresBodyText(a) == featuresBodyText(b), "insert and delete converge: " + featuresBodyText(a) + " / " + featuresBodyText(b))
+    Check(strings.Contains(featuresBodyText(a), "Inserted by A") && !strings.Contains(featuresBodyText(a), "Gamma"), "inserted paragraph present and deleted one gone")
+    const pos = NewPos(a.Body().Get(0).AsParagraph(), 3)
+    const lp = LiveDocPositionOf(a, pos)
+    const back = LiveDocResolve(b, lp) if !lp.IsNull() else NoPos()
+    Check(!back.IsNull() && back.Offset() == 3 && back.Para().PlainText(false) == a.Body().Get(0).AsParagraph().PlainText(false), "remote cursor position resolves on the other peer")
+}
+
+fn featuresTestScript() void {
+    const d = DocumentCreateBlank()
+    d.Body().Get(0).AsParagraph().InsertText(0, "Intro TODO", NewCharProps(), NoRevision())
+    for s in cells.TextsOf(["Plan", "Budget TODO", "Risks"]).Items() {
+        const p = NewParagraph("Normal")
+        p.InsertText(0, s, NewCharProps(), NoRevision())
+        d.Body().Add(p.base)
+    }
+    const t = TableCreate(2, 2, 400.0)
+    d.Body().Add(t.base)
+    const ed = NewEditor(d)
+    const r = NewScriptRunner(d, ed)
+    const actions = values.NewVar<cells.List<String>>(cells.Texts(), fn(value cells.List<String>) cells.List<String> { value.Clone() })
+    const actions2 = actions.Clone()
+    r.SetAction(NewScriptAction(fn(n String, p Option<String>) bool capture($actions2) {
+        actions2.Get().Add(strings.Copy(n))
+        return true
+    }))
+    const src = "\n# headings for short paragraphs, counting with a loop\nlet n = 0\nlet todo = []\nfunc shout(s) {\n    return upper(s) + \"!\"\n}\nfor p in paragraphs() {\n    if p.in_table { continue }\n    if contains(p.text, \"TODO\") {\n        push(todo, p.text)\n        p.text = replace(p.text, \" TODO\", \"\")\n    } else if len(p.text) < 6 {\n        set_style(p, \"Heading1\")\n        n += 1\n    }\n}\nlet i = 0\nwhile i < 3 {\n    i = i + 1\n    if i == 2 { break }\n}\nlet tb = tables()[0]\nset_cell(tb, 0, 0, \"Item\")\nset_cell(tb, 0, 1, shout(\"cost\"))\nlet row = add_row(tb)\nset_cell(tb, row, 0, str(n))\nlet last = append(\"Open items: \" + join(todo, \"; \"), \"Normal\")\nformat(last, \"bold\")\nrun(\"update-fields\")\non save {\n    set_variable(\"saved\", \"yes\")\n}\nprint(\"done\", n, i)\n"
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = r.Run(src) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        Check(r.Output().Size() == 1 && r.Output().At(0) == "done 2 2", "script variables, loops, conditions, break and functions: " + (r.Output().At(0) if r.Output().Size() > 0 else ""))
+        Check(d.Body().Get(1).AsParagraph().Style() == "Heading1" && d.Body().Get(3).AsParagraph().Style() == "Heading1", "script sets paragraph styles")
+        Check(d.Body().Get(0).AsParagraph().PlainText(false) == "Intro" && d.Body().Get(2).AsParagraph().PlainText(false) == "Budget", "script edits paragraph text")
+        Check(t.Rows().Size() == 3, "script adds a table row")
+        const c00 = t.CellAtGrid(t.Rows().At(0), 1).Blocks().FirstParagraph()
+        Check(!c00.IsNull() && c00.PlainText(false) == "COST!", "script writes table cells")
+        var found = false
+        for b in d.Body().Items().Items() {
+            if b.IsParagraph() && b.AsParagraph().PlainText(false) == "Open items: Intro TODO; Budget TODO" {
+                found = b.AsParagraph().Inlines().At(0).Props().Bold().On()
+            }
+        }
+        Check(found, "script appends a formatted paragraph")
+        Check(actions.Get().Size() == 1 && actions.Get().At(0) == "update-fields", "script runs editor commands")
+        const done2 = r.Fire("save") else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done2
+        Check(cells.IsText(d.Variables().Get("saved"), "yes"), "document event handler runs")
+        break
+    }
+    match failure {
+        Some(raised): {
+            if raised.Matches("Write.ScriptError") {
+                const e = raised.Clone()
+                Check(false, "script: " + e.Message)
+            } else {
+            }
+        }
+        None: {}
+    }
+    var failure2 Option<values.Fault> = .None
+    while true {
+        const sd = DocumentCreateBlank()
+        const script = "script:Tidy\non save {\n    set_title(\"Saved \" + str(word_count()))\n}\n"
+        sd.Macros().Add(strings.Copy(script))
+        const got = DocxWriterSave(sd, false) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        const got2 = DocxReaderLoad(got) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        const back = got2.Clone()
+        Check(back.Macros().Size() == 1 && back.Macros().At(0) == script, "document scripts survive a DOCX round trip")
+        const got3 = OdtWriterSave(sd, false) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        const got4 = OdtReaderLoad(got3) else fault {
+            failure2 = .Some(fault)
+            break
+        }
+        const odtBack = got4.Clone()
+        Check(odtBack.Macros().Size() == 1 && odtBack.Macros().At(0) == script, "document scripts survive an ODT round trip")
+        break
+    }
+    match failure2 {
+        Some(e): {
+            Check(false, "script storage: " + e.Message)
+        }
+        None: {}
+    }
+    var failure3 Option<values.Fault> = .None
+    while true {
+        const done = NewScriptRunner(d, ed).Run("let x = 1\nwhile true { x = x + 1 }") else fault {
+            failure3 = .Some(fault)
+            break
+        }
+        discard done
+        Check(false, "endless loop is stopped")
+        break
+    }
+    match failure3 {
+        Some(raised): {
+            if raised.Matches("Write.ScriptError") {
+                const e = raised.Clone()
+                Check(strings.Contains(e.Message, "too long"), "endless loop is stopped")
+            } else {
+            }
+        }
+        None: {}
+    }
+    var failure4 Option<values.Fault> = .None
+    while true {
+        const done = NewScriptRunner(d, ed).Run("if 1 {") else fault {
+            failure4 = .Some(fault)
+            break
+        }
+        discard done
+        Check(false, "syntax error reported")
+        break
+    }
+    match failure4 {
+        Some(raised): {
+            if raised.Matches("Write.ScriptError") {
+                const e = raised.Clone()
+                Check(e.Matches("Write.ScriptError.SYNTAX"), "syntax error reported")
+            } else {
+            }
+        }
+        None: {}
+    }
+}
+
+fn featuresTestProtection() void {
+    var failure Option<values.Fault> = .None
+    while true {
+        const d = DocumentCreateBlank()
+        d.Protection().SetKind(ProtectKind.ReadOnly)
+        d.Protection().SetEnforced(true)
+        d.Protection().SetSpin(1000)
+        d.Protection().SetPassword("s3cret")
+        const got = DocxWriterSave(d, false) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const bytes = got.Clone()
+        const got2 = NewZipReader(bytes) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const z = got2.Clone()
+        const got3 = z.ReadText("word/settings.xml") else fault {
+            failure = .Some(fault)
+            break
+        }
+        const st = cells.CopyOption(got3)
+        Check(strings.Contains(cells.OrEmpty(st), "w:algorithmName=\"SHA-512\"") && strings.Contains(cells.OrEmpty(st), "w:spinCount=\"1000\""), "protection written with modern hash attributes")
+        const got4 = DocxReaderLoad(bytes) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const back = got4.Clone()
+        Check(back.Protection().Enforced() && back.Protection().Kind() == ProtectKind.ReadOnly, "protection kind read back")
+        Check(back.Protection().CheckPassword("s3cret"), "right password unlocks after round trip")
+        Check(!back.Protection().CheckPassword("wrong"), "wrong password rejected after round trip")
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "protection: " + e.Message)
+        }
+        None: {}
+    }
+}
+
+fn featuresRevSummary(d Document) String {
+    const sb = cells.NewWriter()
+    for r in ReviewCollect(d).Items() {
+        sb.Append(cells.TextsOf(["insert", "delete", "format"]).At(r.Rev().Kind().Value()) + "|" + r.Rev().Author() + "|" + cells.Substring(r.Rev().Date(), 0, numeric.MinInt(16, cells.Length(r.Rev().Date()))) + "|" + r.Description() + ";")
+    }
+    return sb.Text()
+}
+
+fn featuresCheckRevisions(d Document, label String, odt bool) void {
+    const list = ReviewCollect(d)
+    var ins = 0
+    var del = 0
+    var fmt = 0
+    const authors = cells.TextSet()
+    for r in list.Items() {
+        if r.Rev().Kind() == RevKind.Insert {
+            ins += 1
+        } else {
+            if r.Rev().Kind() == RevKind.Delete {
+                del += 1
+            } else {
+                fmt += 1
+            }
+        }
+        discard authors.Add(r.Rev().Author())
+    }
+    Check(ins >= (3 if odt else 1), label + ": insertions read (" + featuresRevSummary(d) + ")")
+    Check(del >= 1, label + ": deletion read")
+    Check(fmt >= (1 if odt else 2), label + ": formatting changes read")
+    Check(authors.Has("Ada Reviewer") && authors.Has("Bob Editor"), label + ": authors kept")
+    const ir = FindRun(d, "reviewed every year")
+    Check(!ir.IsNull() && !ir.Rev().IsNull() && ir.Rev().Kind() == RevKind.Insert && strings.StartsWith(ir.Rev().Date(), "2026-10-05T14:00"), label + ": inserted run carries author date")
+    const dr = FindRun(d, "old wording")
+    Check(!dr.IsNull() && !dr.Rev().IsNull() && dr.Rev().Kind() == RevKind.Delete, label + ": deleted text kept as deletion")
+    if odt {
+        const a = FindRun(d, "First added paragraph")
+        const b = FindRun(d, "Second added paragraph")
+        Check(!a.IsNull() && !a.Rev().IsNull() && !b.IsNull() && !b.Rev().IsNull(), label + ": insertion spanning paragraphs")
+        const u = FindRun(d, "Unchanged closing line")
+        Check(!u.IsNull() && u.Rev().IsNull(), label + ": text after the change is not marked")
+    } else {
+        const cp = FindPara(d, "Centered by a reviewer")
+        Check(!cp.IsNull() && !cp.PropsRev().IsNull() && !cp.PropsOld().IsNull() && cp.PropsOld().Align() == Align.Left, label + ": paragraph property change read")
+    }
+}
+
+fn featuresTestRevisions() void {
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = OdtReaderLoad(ReadFixture("revisions.odt")) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const od = got.Clone()
+        featuresCheckRevisions(od, "odt revisions", true)
+        const got2 = OdtWriterSave(od, false) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const got3 = OdtReaderLoad(got2) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const od2 = got3.Clone()
+        featuresCheckRevisions(od2, "odt revisions roundtrip", true)
+        const got4 = DocxReaderLoad(ReadFixture("revisions.docx")) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const dd = got4.Clone()
+        featuresCheckRevisions(dd, "docx revisions", false)
+        const got5 = DocxWriterSave(dd, false) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const bytes = got5.Clone()
+        const done = values.WriteFile(Scratch("revisions-roundtrip.docx"), bytes) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const got6 = DocxReaderLoad(bytes) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const dd2 = got6.Clone()
+        featuresCheckRevisions(dd2, "docx revisions roundtrip", false)
+        const got7 = DocxWriterSave(od, false) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const got8 = DocxReaderLoad(got7) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const odx = got8.Clone()
+        featuresCheckRevisions(odx, "odt to docx revisions", true)
+        const got9 = OdtWriterSave(od, false) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const done2 = values.WriteFile(Scratch("revisions-roundtrip.odt"), got9) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done2
+        const cp = FindPara(dd2, "Centered by a reviewer")
+        for r in ReviewCollect(dd2).Items() {
+            if r.Para().Same(cp) && r.ParaProps() {
+                ReviewResolve(dd2, r, false)
+            }
+        }
+        Check(cp.Props().Align() == Align.Left && cp.PropsRev().IsNull(), "reject paragraph change restores old properties")
+        const n = ReviewResolveAll(od, true, .None)
+        Check(n > 0 && ReviewCollect(od).Size() == 0 && FindRun(od, "old wording").IsNull() && FindRun(od, "reviewed every year").Rev().IsNull(), "accept all resolves every revision")
+        const got10 = DocxReaderLoad(ReadFixture("revisions.docx")) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const dr = got10.Clone()
+        discard ReviewResolveAll(dr, false, .None)
+        Check(FindRun(dr, "reviewed every year").IsNull() && !FindRun(dr, "old wording").IsNull(), "reject all removes insertions and keeps deleted text")
+        break
+    }
+    match failure {
+        Some(e): {
+            Check(false, "revisions: " + e.Message)
+        }
+        None: {}
+    }
+}
+
+fn featuresMain() i32 {
+    SetFailures(0)
+    SetPassed(0)
+    featuresTestProtection()
+    featuresTestScript()
+    featuresTestLive()
+    featuresTestCharts()
+    featuresTestOmml()
+    featuresTestEditing()
+    featuresTestTracked()
+    featuresTestCompare()
+    featuresTestFieldsToc()
+    featuresTestFindReplace()
+    featuresTestMerge()
+    featuresTestProofing()
+    featuresTestEpub()
+    featuresTestRevisions()
+    return Finish("features")
+}
+
+test "features" {
+    if featuresMain() != 0 { panic("failed checks") }
+}

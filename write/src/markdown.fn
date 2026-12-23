@@ -479,7 +479,7 @@ struct Parser implements cells.Handle<Parser> {
     }
 
     fn IsTableRow(self, line String) bool {
-        return cells.Contains(line, "|")
+        return strings.Contains(line, "|")
     }
 
     fn IsTableSeparator(self, line String) bool {

@@ -1,0 +1,269 @@
+package write
+
+import sinty.cells
+import std.text as strings
+
+fn BuildRich() Document {
+    const d = DocumentCreateBlank()
+    d.Meta().SetTitle("Rich")
+    d.Meta().Custom().Set("Project", "Apollo")
+    d.Body().Clear()
+    const title = NewParagraphWithText("Main Title", "Title", NoCharProps())
+    d.Body().Add(title.base)
+    const toc = NewFieldBlock("TOC \\o \"1-3\" \\h \\z \\u")
+    toc.Result().Add(NewParagraphWithText("Chapter One\t1", "TOC1", NoCharProps()).base)
+    d.Body().Add(toc.base)
+    const h = NewParagraphWithText("Chapter One", "Heading1", NoCharProps())
+    h.Inlines().Insert(0, NewMark(MarkKind.BookmarkStart, "_Toc1").base.Clone())
+    h.Inlines().Add(NewMark(MarkKind.BookmarkEnd, "_Toc1").base.Clone())
+    d.Body().Add(h.base)
+    const p = NewParagraph("Normal")
+    const cp = NewCharProps()
+    cp.SetFont(.Some("Liberation Sans"))
+    cp.SetSize(14.0)
+    cp.SetColor(.Some("#aa0000"))
+    cp.SetHighlight(.Some("#ffff00"))
+    cp.SetCaps(Caps.Small)
+    cp.SetUnderline(Underline.Double)
+    p.Inlines().Add(NewTextRun("Styled ", cp).base.Clone())
+    const cid = "5"
+    p.Inlines().Add(NewMark(MarkKind.CommentStart, cid).base.Clone())
+    p.Inlines().Add(NewTextRun("commented", NoCharProps()).base.Clone())
+    p.Inlines().Add(NewMark(MarkKind.CommentEnd, cid).base.Clone())
+    const ins = NewTextRun(" inserted", NoCharProps())
+    ins.base.SetRev(NewRevision(RevKind.Insert, "Grace", "2026-09-01T10:00:00Z"))
+    p.Inlines().Add(ins.base.Clone())
+    const del = NewTextRun(" removed", NoCharProps())
+    del.base.SetRev(NewRevision(RevKind.Delete, "Grace", "2026-09-01T10:00:00Z"))
+    p.Inlines().Add(del.base.Clone())
+    p.Inlines().Add(NewTab().base.Clone())
+    p.Inlines().Add(NewFieldRun("PAGE", "1").base.Clone())
+    p.Inlines().Add(NewFieldRun("DATE \\@ \"d MMMM yyyy\"", "1 September 2026").base.Clone())
+    p.Inlines().Add(NewFieldRun("CITATION Knu84", "(Knuth, 1984)").base.Clone())
+    const note = NewNote(NoteKind.Endnote)
+    note.Blocks().Add(NewParagraphWithText("An endnote.", "Normal", NoCharProps()).base)
+    p.Inlines().Add(NewNoteRef(note).base.Clone())
+    p.Props().SetAlign(Align.Justify)
+    p.Props().SetIndLeft(36.0)
+    p.Props().SetIndFirst(-18.0)
+    p.Props().SetSpaceBefore(6.0)
+    p.Props().SetSpaceAfter(12.0)
+    p.Props().SetLine(1.5)
+    p.Props().SetKeepNext(Tri.On)
+    p.Props().SetBorderBottom(NewBorderWith("single", 1.0, "#123456"))
+    p.Props().SetShading(.Some("#eeeeee"))
+    p.Props().SetTabs(cells.Handles<TabStop>())
+    p.Props().Tabs().Add(NewTabStop(300.0, TabAlign.Right, TabLeader.Dot))
+    d.Body().Add(p.base)
+    const com = NewComment(cid, "Grace Hopper")
+    com.Blocks().Add(NewParagraphWithText("Check this.", "Normal", NoCharProps()).base)
+    d.Comments().Add(com.Clone())
+    const reply = NewComment("6", "Ada")
+    reply.SetParentId(.Some(strings.Copy(cid)))
+    reply.SetDone(true)
+    reply.Blocks().Add(NewParagraphWithText("Done.", "Normal", NoCharProps()).base)
+    d.Comments().Add(reply.Clone())
+    const cstyle = NewStyle("MyStyle", "My Style", StyleType.Paragraph)
+    cstyle.SetBasedOn(.Some("Normal"))
+    cstyle.SetCustom(true)
+    cstyle.SetQuick(true)
+    cstyle.Chr().SetBold(Tri.On)
+    cstyle.Para().SetSpaceAfter(20.0)
+    d.Styles().Add(cstyle)
+    const ps = NewParagraphWithText("Custom styled", "MyStyle", NoCharProps())
+    ps.SetSection(NewSection())
+    ps.Section().SetColumns(2)
+    ps.Section().SetColumnSpace(24.0)
+    ps.Section().SetStart(SectionStart.Continuous)
+    d.Body().Add(ps.base)
+    const t = TableCreate(2, 3, 450.0)
+    t.Rows().At(0).SetHeader(true)
+    t.Rows().At(0).Cells().At(0).SetSpan(2)
+    discard t.Rows().At(0).Cells().RemoveAt(1)
+    t.Rows().At(0).Cells().At(0).SetShading(.Some("#ddeeff"))
+    t.Rows().At(1).Cells().At(2).Blocks().Get(0).AsParagraph().Inlines().Add(NewTextRun("cell", NoCharProps()).base.Clone())
+    t.Rows().At(1).Cells().At(0).SetVmerge(VMerge.Restart)
+    d.Body().Add(t.base)
+    const sp = NewParagraph("Normal")
+    const box = NewShapeRun(ShapeKind.TextBox)
+    box.base.SetWrap(Wrap.Square)
+    box.base.SetWidth(120.0)
+    box.base.SetHeight(60.0)
+    box.base.SetHoff(30.0)
+    box.Text().Add(NewParagraphWithText("In a box", "Normal", NoCharProps()).base)
+    sp.Inlines().Add(box.base.base.Clone())
+    const chk = NewFormField(FormKind.Checkbox)
+    chk.SetName("Agree")
+    chk.SetChecked(true)
+    sp.Inlines().Add(chk.base.Clone())
+    sp.Inlines().Add(NewBreak(BreakKind.Page).base.Clone())
+    sp.Inlines().Add(NewMark(MarkKind.IndexEntry, "Apollo").base.Clone())
+    d.Body().Add(sp.base)
+    const src = NewBibSource()
+    src.SetTag("Knu84")
+    src.SetAuthors(cells.TextsOf(["Knuth, Donald E."]))
+    src.SetTitle("The TeXbook")
+    src.SetYear("1984")
+    src.SetPublisher("Addison-Wesley")
+    d.Sources().Add(src.Clone())
+    const hdr = NewHeaderFooter()
+    const hp = NewParagraphWithText("Header text ", "Header", NoCharProps())
+    hp.Inlines().Add(NewFieldRun("PAGE", "1").base.Clone())
+    hdr.Blocks().Add(hp.base)
+    d.FinalSection().SetHeaderDefault(hdr.Clone())
+    const firstFtr = NewHeaderFooter()
+    firstFtr.Blocks().Add(NewParagraphWithText("First footer", "Footer", NoCharProps()).base)
+    d.FinalSection().SetFooterFirst(firstFtr.Clone())
+    d.FinalSection().SetTitlePage(true)
+    d.FinalSection().SetOrientation(true)
+    d.FinalSection().SetPageStart(5)
+    d.FinalSection().SetPageFormat(NumFormat.UpperRoman)
+    d.SetTrackChanges(true)
+    d.Protection().SetKind(ProtectKind.Comments)
+    d.SetWatermark(NoWatermark())
+    d.SetPageColor(.Some("#fdf6e3"))
+    const bl = d.Numbering().MakeBullets(cells.NullList<String>())
+    const nid = d.Numbering().AddInstance(bl)
+    const li = NewParagraphWithText("Listed", "ListParagraph", NoCharProps())
+    li.Props().SetNumId(nid)
+    li.Props().SetNumLevel(0)
+    d.Body().Add(li.base)
+    return d
+}
+
+fn CheckRich(d Document, label String, odt bool) void {
+    Check(!FindPara(d, "Main Title").IsNull() && FindPara(d, "Main Title").Style() == "Title", label + ": title style")
+    var toc = NoFieldBlock()
+    for b in d.Body().Items().Items() {
+        if b.IsFieldBlock() {
+            toc = b.AsFieldBlock()
+        }
+    }
+    Check(!toc.IsNull() && toc.Kind() == "TOC", label + ": TOC field block")
+    if !toc.IsNull() {
+        Check(toc.Result().Size() >= 1 && strings.Contains(toc.Result().Get(0).AsParagraph().PlainText(false), "Chapter One"), label + ": TOC result kept")
+    }
+    const h = FindPara(d, "Chapter One")
+    var bm = false
+    for p in d.Paragraphs(false).Items() {
+        for i in p.Inlines().Items() {
+            if i.IsMark() && i.AsMark().Kind() == MarkKind.BookmarkStart && i.AsMark().Name() == "_Toc1" {
+                bm = true
+            }
+        }
+    }
+    Check(!h.IsNull() && bm, label + ": bookmark")
+    const styled = FindRun(d, "Styled")
+    Check(!styled.IsNull(), label + ": styled run")
+    if !styled.IsNull() {
+        const c = styled.Props()
+        Check(cells.IsText(c.Font(), "Liberation Sans") && c.Size() == 14.0 && cells.IsText(c.Color(), "#aa0000") && cells.IsText(c.Highlight(), "#ffff00") && c.Caps() == Caps.Small && c.Underline() == Underline.Double, label + ": char props")
+    }
+    const p2 = FindPara(d, "commented")
+    Check(!p2.IsNull(), label + ": comment paragraph")
+    if !p2.IsNull() {
+        const pp = p2.Props()
+        Check(pp.Align() == Align.Justify && pp.IndLeft() == 36.0 && pp.IndFirst() == -18.0 && pp.SpaceBefore() == 6.0 && pp.SpaceAfter() == 12.0, label + ": para props")
+        CheckNear(pp.Line(), 1.5, 0.001, label + ": line spacing")
+        Check(pp.KeepNext() == Tri.On && !pp.BorderBottom().IsNull() && pp.BorderBottom().Color() == "#123456" && cells.IsText(pp.Shading(), "#eeeeee"), label + ": para borders shading keep")
+        Check(!pp.Tabs().IsNull() && pp.Tabs().Size() == 1 && pp.Tabs().At(0).Align() == TabAlign.Right && pp.Tabs().At(0).Leader() == TabLeader.Dot, label + ": tab stops")
+        var cs = false
+        var ce = false
+        var ins = false
+        var del = false
+        var page = false
+        var date = false
+        var cite = false
+        var endnote = false
+        for i in p2.Inlines().Items() {
+            const m = i.AsMark()
+            if !m.IsNull() && m.Kind() == MarkKind.CommentStart {
+                cs = true
+            }
+            if !m.IsNull() && m.Kind() == MarkKind.CommentEnd {
+                ce = true
+            }
+            if !i.Rev().IsNull() && i.Rev().Kind() == RevKind.Insert && i.Rev().Author() == "Grace" {
+                ins = true
+            }
+            if !i.Rev().IsNull() && i.Rev().Kind() == RevKind.Delete && i.AsTextRun().Text() == " removed" {
+                del = true
+            }
+            const f = i.AsFieldRun()
+            if !f.IsNull() && f.Kind() == "PAGE" {
+                page = true
+            }
+            if !f.IsNull() && f.Kind() == "DATE" && strings.Contains(f.Code(), "MMMM") {
+                date = true
+            }
+            if !f.IsNull() && f.Kind() == "CITATION" {
+                cite = true
+            }
+            const n = i.AsNoteRef()
+            if !n.IsNull() && n.Note().Kind() == NoteKind.Endnote && strings.Contains(n.Note().Blocks().FirstParagraph().PlainText(false), "An endnote.") {
+                endnote = true
+            }
+        }
+        Check(cs && ce, label + ": comment range")
+        Check(ins && del, label + ": tracked insert and delete")
+        Check(page && date && cite, label + ": fields")
+        Check(endnote, label + ": endnote")
+    }
+    Check(d.Comments().Size() == 2 && d.Comments().At(0).Author() == "Grace Hopper" && d.Comments().At(0).Text() == "Check this.", label + ": comment content")
+    if d.Comments().Size() == 2 {
+        Check(cells.IsText(d.Comments().At(1).ParentId(), d.Comments().At(0).IdValue()) && d.Comments().At(1).Done(), label + ": comment reply and resolved")
+    }
+    const st = d.Styles().Get(.Some("MyStyle"))
+    Check(!st.IsNull() && st.Custom() && cells.IsText(st.BasedOn(), "Normal") && st.Chr().Bold() == Tri.On && st.Para().SpaceAfter() == 20.0, label + ": custom style")
+    const csPara = FindPara(d, "Custom styled")
+    Check(!csPara.IsNull() && !csPara.Section().IsNull() && csPara.Section().Columns() == 2 && (odt || csPara.Section().Start() == SectionStart.Continuous), label + ": section with columns")
+    var t = NoTable()
+    for b2 in d.Body().Items().Items() {
+        if b2.IsTable() {
+            t = b2.AsTable()
+        }
+    }
+    Check(!t.IsNull() && t.Rows().Size() == 2 && t.Rows().At(0).Header() && t.Rows().At(0).Cells().At(0).Span() == 2 && cells.IsText(t.Rows().At(0).Cells().At(0).Shading(), "#ddeeff"), label + ": table header span shading")
+    if !t.IsNull() {
+        Check((odt || t.Rows().At(1).Cells().At(0).Vmerge() == VMerge.Restart) && t.Rows().At(1).Cells().At(2).PlainText() == "cell", label + ": table merge and text")
+    }
+    const box = FirstShapeRun(d)
+    Check(!box.IsNull() && box.Kind() == ShapeKind.TextBox && box.base.Wrap() == Wrap.Square && box.Text().FirstParagraph().PlainText(false) == "In a box", label + ": text box")
+    if !box.IsNull() {
+        CheckNear(box.base.Hoff(), 30.0, 0.1, label + ": text box offset")
+    }
+    const chk = FirstFormField(d)
+    if !odt {
+        Check(!chk.IsNull() && chk.Kind() == FormKind.Checkbox && chk.Checked() && chk.Name() == "Agree", label + ": checkbox form field")
+    }
+    const br = FirstBreak(d)
+    var pb = !br.IsNull() && br.Kind() == BreakKind.Page
+    if odt {
+        for bp in d.Paragraphs(false).Items() {
+            if bp.Props().PageBreakBefore() == Tri.On {
+                pb = true
+            }
+        }
+    }
+    Check(pb, label + ": page break")
+    var xe = false
+    for pp2 in d.Paragraphs(false).Items() {
+        for i in pp2.Inlines().Items() {
+            if i.IsMark() && i.AsMark().Kind() == MarkKind.IndexEntry && i.AsMark().Name() == "Apollo" {
+                xe = true
+            }
+        }
+    }
+    Check(xe, label + ": index entry")
+    Check(d.Sources().Size() == 1 && d.Sources().At(0).Tag() == "Knu84" && d.Sources().At(0).Authors().At(0) == "Knuth, Donald E." && d.Sources().At(0).Year() == "1984", label + ": bibliography source")
+    const s = d.FinalSection()
+    Check(!s.HeaderDefault().IsNull() && strings.StartsWith(s.HeaderDefault().Blocks().FirstParagraph().PlainText(false), "Header text"), label + ": header")
+    Check(!s.FooterFirst().IsNull() && s.TitlePage(), label + ": first page footer")
+    Check(s.Landscape() && s.PageW() > s.PageH(), label + ": landscape")
+    Check((odt || s.PageStart() == 5) && s.PageFormat() == NumFormat.UpperRoman, label + ": page numbering")
+    Check(d.TrackChanges() && (odt || d.Protection().Kind() == ProtectKind.Comments), label + ": settings")
+    Check(cells.IsText(d.PageColor(), "#fdf6e3"), label + ": page color")
+    Check(d.Meta().Title() == "Rich" && cells.IsText(d.Meta().Custom().Get("Project"), "Apollo"), label + ": properties")
+    const li = FindPara(d, "Listed")
+    Check(!li.IsNull() && li.Props().NumId() > 0 && d.Numbering().DefFor(li.Props().NumId()).IsBullet(), label + ": list")
+}

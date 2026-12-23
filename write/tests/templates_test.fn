@@ -1,0 +1,290 @@
+package write
+
+import sinty.cells
+import sinty.platform
+import sinty.values
+import std.text as strings
+
+@threadlocal
+var rootDirKept String = ""
+
+fn templatesRootDir() String { rootDirKept.With(fn(value String) String { strings.Copy(value) }) }
+
+fn templatesSetRootDir(fresh String) void {
+    rootDirKept.Edit(fn(&value String) void capture(fresh) { value = strings.Copy(fresh) })
+}
+
+fn templatesFixedNow() platform.DateTime {
+    return platform.DateTimeLocal(2026, 9, 28, 9, 5, 0.0)
+}
+
+fn templatesMakeDir(name String) String {
+    const path = values.JoinPath([templatesRootDir(), strings.Copy(name)])
+    discard values.MakeDirectories(path)
+    return path
+}
+
+fn templatesWriteFile(dir String, name String, body String) void {
+    var failure Option<values.Fault> = .None
+    while true {
+        const done = values.WriteFile(values.JoinPath([strings.Copy(dir), strings.Copy(name)]), values.OctetsOfText(body)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        break
+    }
+    match failure {
+        Some(e): {
+            panic("not reached")
+        }
+        None: {}
+    }
+}
+
+fn templatesTestExpandKnown() void {
+    const outText = WriteTemplatesExpand("# {{title}}\n{{date}} {{time}} by {{user}} ({{weekday}}, {{isodate}}, {{year}})", "Notes", "Ada Lovelace", templatesFixedNow())
+    values.Assert(outText == "# Notes\n28 September 2026 09:05 by Ada Lovelace (Monday, 2026-09-28, 2026)")
+}
+
+fn templatesTestExpandSpacingAndCase() void {
+    values.Assert(WriteTemplatesExpand("{{ Date }}|{{TITLE}}", "T", "U", templatesFixedNow()) == "28 September 2026|T")
+}
+
+fn templatesTestExpandUnknownAndUnclosed() void {
+    values.Assert(WriteTemplatesExpand("{{nope}} and {{user}}", "T", "U", templatesFixedNow()) == "{{nope}} and U")
+    values.Assert(WriteTemplatesExpand("open {{user", "T", "U", templatesFixedNow()) == "open {{user")
+    values.Assert(WriteTemplatesExpand("no placeholders", "T", "U", templatesFixedNow()) == "no placeholders")
+    values.Assert(WriteTemplatesExpand("", "T", "U", templatesFixedNow()) == "")
+}
+
+fn templatesTestExpandRepeated() void {
+    values.Assert(WriteTemplatesExpand("{{user}}{{user}}", "T", "Bo", templatesFixedNow()) == "BoBo")
+}
+
+fn templatesTestBuiltinTemplates() void {
+    const list = WriteTemplatesBuiltin()
+    values.Assert(list.Size() == 12)
+    values.Assert(list.At(0).IdValue() == WriteTemplatesBlank())
+    values.Assert(list.At(0).LoadBody() == "")
+    const ids = cells.TextSet()
+    for t in list.Items() {
+        values.Assert(!ids.Has(t.IdValue()))
+        discard ids.Add(t.IdValue())
+        values.Assert(t.Name() != "" && t.Description() != "")
+        values.Assert(!t.Removable())
+        const body = t.LoadBody()
+        if t.IdValue() != WriteTemplatesBlank() {
+            values.Assert(cells.Length(body) > 100)
+        }
+        const expanded = WriteTemplatesExpand(body, t.Name(), "Ada", templatesFixedNow())
+        values.Assert(!strings.Contains(expanded, "{{"))
+    }
+}
+
+fn templatesTestDiscovery() void {
+    const user = templatesMakeDir("user")
+    const folder = templatesMakeDir("folder")
+    templatesWriteFile(user, "Standup.md", "# Standup\n")
+    templatesWriteFile(user, "alpha notes.markdown", "a")
+    templatesWriteFile(user, "ignored.txt", "x")
+    templatesWriteFile(user, ".hidden.md", "x")
+    discard values.MakeDirectories(values.JoinPath([strings.Copy(user), "sub.md"]))
+    templatesWriteFile(folder, "Invoice.md", "# Invoice\n")
+    templatesWriteFile(folder, "Sheet.ods", "x")
+    const found = WriteTemplatesDiscover(.Some(strings.Copy(user)), .Some(strings.Copy(folder)))
+    values.Assert(found.Size() == 3)
+    values.Assert(found.At(0).Name() == "alpha notes")
+    values.Assert(found.At(0).Kind() == WriteTemplateKind.User)
+    values.Assert(found.At(1).Name() == "Standup")
+    values.Assert(found.At(1).LoadBody() == "# Standup\n")
+    values.Assert(found.At(1).Removable())
+    values.Assert(found.At(2).Name() == "Invoice")
+    values.Assert(found.At(2).Kind() == WriteTemplateKind.Folder)
+    values.Assert(strings.StartsWith(found.At(2).IdValue(), "folder:"))
+    values.Assert(WriteTemplatesDiscover(.Some(values.JoinPath([strings.Copy(user), "missing"])), .None).Size() == 0)
+    values.Assert(WriteTemplatesDiscover(.Some(strings.Copy(user)), .Some(strings.Copy(user))).Size() == 2)
+}
+
+fn templatesTestSaveRenameRemove() void {
+    const data = values.EnvironmentText("XDG_DATA_HOME")
+    const store = WriteTemplatesGetDefault()
+    const changes = values.NewIntVar(0)
+    const changes2 = changes.Clone()
+    discard store.OnChanged(fn() void capture($changes2) {
+        changes2.Set(changes2.Get() + 1)
+    })
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = store.Save("  Team/Sync ", "Hello {{user}}") else fault {
+            failure = .Some(fault)
+            break
+        }
+        const f = got.Clone()
+        values.Assert(cells.IsText(f.GetBasename(), "Team-Sync.md"))
+        values.Assert(strings.StartsWith(cells.OrEmpty(f.GetPath()), values.JoinPath([cells.OrEmpty(data), "singularity-write", "templates"])))
+        const t = store.Find("user:" + cells.OrEmpty(f.GetPath()))
+        values.Assert(!t.IsNull())
+        values.Assert(t.Name() == "Team-Sync")
+        const done = store.Rename(t, "Weekly Sync") else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const renamed = store.Find("user:" + values.JoinPath([WriteTemplatesUserDir(), "Weekly Sync.md"]))
+        values.Assert(!renamed.IsNull())
+        values.Assert(renamed.LoadBody() == "Hello {{user}}")
+        const got2 = store.Save("Other", "x") else fault {
+            failure = .Some(fault)
+            break
+        }
+        var refused = false
+        var failure2 Option<values.Fault> = .None
+        while true {
+            const done2 = store.Rename(renamed, "Other") else fault {
+                failure2 = .Some(fault)
+                break
+            }
+            discard done2
+            break
+        }
+        match failure2 {
+            Some(e): {
+                refused = true
+            }
+            None: {}
+        }
+        values.Assert(refused)
+        var emptyRefused = false
+        var failure3 Option<values.Fault> = .None
+        while true {
+            const got3 = store.Save("  ", "x") else fault {
+                failure3 = .Some(fault)
+                break
+            }
+            break
+        }
+        match failure3 {
+            Some(e): {
+                emptyRefused = true
+            }
+            None: {}
+        }
+        values.Assert(emptyRefused)
+        const done2 = store.Remove(renamed) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done2
+        values.Assert(!renamed.File().QueryExists())
+        break
+    }
+    match failure {
+        Some(e): {
+            values.PrintError(e.Message + "\n")
+            panic("not reached")
+        }
+        None: {}
+    }
+    values.Assert(changes.Get() == 4)
+}
+
+fn templatesTestDisplayName() void {
+    values.Assert(WriteTemplatesDisplayName("Report.md") == "Report")
+    values.Assert(WriteTemplatesDisplayName("a.b.MARKDOWN") == "a.b")
+    values.Assert(WriteTemplatesSafeName("..hidden") == "hidden")
+}
+
+fn templatesTestParserFeatures() void {
+    const p = NewParser()
+    const html = p.ToHtml("---\ntitle: \"Hi\"\ntags: [a, b]\n---\n\n# Hello World\n\n- [ ] todo\n- [x] done\n- plain\n\nText[^n] here.\n\nLine one  \nLine two\n\n[^n]: The note.\n")
+    values.Assert(strings.Contains(html, "<dl class=\"front-matter\">"))
+    values.Assert(strings.Contains(html, "<dt>title</dt><dd>Hi</dd>"))
+    values.Assert(strings.Contains(html, "<dd>a, b</dd>"))
+    values.Assert(strings.Contains(html, "<h1 id=\"hello-world\">"))
+    values.Assert(strings.Contains(html, "<input type=\"checkbox\" disabled>todo"))
+    values.Assert(strings.Contains(html, "<input type=\"checkbox\" disabled checked>done"))
+    values.Assert(strings.Contains(html, "<li>plain</li>"))
+    values.Assert(strings.Contains(html, "<sup class=\"fn\"><a href=\"#fn-1\">1</a></sup>"))
+    values.Assert(strings.Contains(html, "<li id=\"fn-1\">The note.</li>"))
+    values.Assert(!strings.Contains(html, "[^n]:"))
+    values.Assert(strings.Contains(html, "<p>Line one<br>\nLine two</p>"))
+    const slash = p.ToHtml("First\\\nSecond\n")
+    values.Assert(strings.Contains(slash, "<p>First<br>\nSecond</p>"))
+    const dup = p.ToHtml("## Notes\n\n## Notes\n")
+    values.Assert(strings.Contains(dup, "id=\"notes\"") && strings.Contains(dup, "id=\"notes-1\""))
+    const hr = p.ToHtml("text\n\n---\n\nmore")
+    values.Assert(strings.Contains(hr, "<hr>"))
+}
+
+fn templatesRemoveTree(dir platform.File) void {
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = platform.EnumerateChildren(dir, false) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const en = got.Clone()
+        var info = platform.NoFileInfo()
+        while true {
+            info = en.NextFile()
+            if !(!info.IsNull()) break
+            const child = dir.GetChild(info.GetName())
+            if info.GetFileType() == platform.FileKind.Directory {
+                templatesRemoveTree(child)
+            } else {
+                const got2 = child.Delete() else fault {
+                    failure = .Some(fault)
+                    break
+                }
+            }
+        }
+        if !failure.IsNone() break
+        const got2 = dir.Delete() else fault {
+            failure = .Some(fault)
+            break
+        }
+        break
+    }
+}
+
+fn templatesMain() i32 {
+    SetFailures(0)
+    SetPassed(0)
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = platform.MakeTemporaryFolder("write-templates-XXXXXX") else fault {
+            failure = .Some(fault)
+            break
+        }
+        templatesSetRootDir(strings.Copy(got))
+        break
+    }
+    match failure {
+        Some(e): {
+            return 1
+        }
+        None: {}
+    }
+    for v in cells.TextsOf(["XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"]).Items() {
+        const d = values.JoinPath([templatesRootDir(), values.Down(v)])
+        discard values.MakeDirectories(d)
+        discard platform.SetEnvironment(v, d, true)
+    }
+    templatesTestExpandKnown()
+    templatesTestExpandSpacingAndCase()
+    templatesTestExpandUnknownAndUnclosed()
+    templatesTestExpandRepeated()
+    templatesTestBuiltinTemplates()
+    templatesTestDiscovery()
+    templatesTestSaveRenameRemove()
+    templatesTestDisplayName()
+    templatesTestParserFeatures()
+    const status = 0
+    templatesRemoveTree(platform.FileForPath(templatesRootDir()))
+    return status
+}
+
+test "templates" {
+    if templatesMain() != 0 { panic("failed checks") }
+}
