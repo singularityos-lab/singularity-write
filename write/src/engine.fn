@@ -1798,7 +1798,7 @@ struct LayoutEngine implements cells.Handle<LayoutEngine> {
     }
 
     fn CollectLines(self, pl ParaLayout, layout typeset.Paragraph, byteBase i32, y0 f64) void {
-        const iter = layout
+        const iter = layout.Clone()
         var n = 0
         var y = y0
         while true {
@@ -2517,7 +2517,7 @@ struct LayoutEngine implements cells.Handle<LayoutEngine> {
                 layout.SetAttributes(attrs)
             }
             layout.SetIndent(0)
-            const iter = layout
+            const iter = layout.Clone()
             const line = iter.Line(0)
             var h = 0.0
             var b = 0.0

@@ -120,19 +120,20 @@ fn WriteFilesLoad(f platform.File, &fmt FileFormat) Result<Document, values.Faul
     }
     const got = values.ReadFile(cells.OrEmpty(path)) else fault { return .Err(fault) }
     data = got.Clone()
-    fmt = FormatsSniff(data, cells.OrEmpty(f.GetBasename()))
-    if fmt == FileFormat.OtherOffice {
+    const sniffed = FormatsSniff(data, cells.OrEmpty(f.GetBasename()))
+    fmt = sniffed
+    if sniffed == FileFormat.OtherOffice {
         return .Err(values.NewFault("Write.FormatError.UNSUPPORTED", i18n.TrIn("singularity-write", "This is a spreadsheet or presentation, not a text document. Open it with Spreadsheet or Slides.")))
     }
-    if fmt == FileFormat.Pdf {
+    if sniffed == FileFormat.Pdf {
         return .Err(values.NewFault("Write.FormatError.UNSUPPORTED", i18n.TrIn("singularity-write", "PDF files open in the document viewer.")))
     }
-    if fmt == FileFormat.Unknown {
+    if sniffed == FileFormat.Unknown {
         return .Err(values.NewFault("Write.FormatError.UNSUPPORTED", i18n.TrIn("singularity-write", "Write does not recognise the format of this file.")))
     }
-    const got2 = FormatsLoad(data, fmt) else fault { return .Err(fault) }
+    const got2 = FormatsLoad(data, sniffed) else fault { return .Err(fault) }
     const d = got2.Clone()
-    if d.Meta().Title() == "" && (fmt == FileFormat.Text || fmt == FileFormat.Html) {
+    if d.Meta().Title() == "" && (sniffed == FileFormat.Text || sniffed == FileFormat.Html) {
         d.Meta().SetTitle("")
     }
     return .Ok(d)

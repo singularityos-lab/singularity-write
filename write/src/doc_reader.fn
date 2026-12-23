@@ -85,7 +85,7 @@ struct CfbReader implements cells.Handle<CfbReader> {
         return ((u32.From(self.Data().At(i)) | (u32.From(self.Data().At(i + 1)) << 8)) | (u32.From(self.Data().At(i + 2)) << 16)) | (u32.From(self.Data().At(i + 3)) << 24)
     }
 
-    fn Chain(self, start u32, table cells.List<u32>, ssize i32, limit u32) values.Octets {
+    fn Chain(self, start u32, table cells.List<u32>, ssize i32, limit Option<u32>) values.Octets {
         const outBuf = values.NewOctets(0)
         var s = start
         var guard = 0
@@ -112,11 +112,11 @@ struct CfbReader implements cells.Handle<CfbReader> {
                 }
                 outBuf.AddAll(self.Data().Slice(off, off + ssize))
             }
-            if !values.IsGap(limit) && values.UintOfI32(outBuf.Size()) >= limit break
+            if limit.IsSome() && values.UintOfI32(outBuf.Size()) >= values.Must(limit) break
             s = table.At(values.IntOfU32(s))
         }
-        if !values.IsGap(limit) && values.UintOfI32(outBuf.Size()) > limit {
-            outBuf.Resize(values.IntOfU32(limit))
+        if limit.IsSome() && values.UintOfI32(outBuf.Size()) > values.Must(limit) {
+            outBuf.Resize(values.IntOfU32(values.Must(limit)))
         }
         return outBuf.Clone()
     }
@@ -125,8 +125,8 @@ struct CfbReader implements cells.Handle<CfbReader> {
         if !self.Entries().Has(name) return values.NoOctets()
         const idx = values.ValueOr<i32>(self.Entries().Get(name), 0)
         const size = self.Sizes().At(idx)
-        if size < self.MiniCutoff() return self.Chain(self.Starts().At(idx), self.Minifat(), self.MiniSize(), size)
-        return self.Chain(self.Starts().At(idx), self.Fat(), self.SectorSize(), size)
+        if size < self.MiniCutoff() return self.Chain(self.Starts().At(idx), self.Minifat(), self.MiniSize(), .Some(size))
+        return self.Chain(self.Starts().At(idx), self.Fat(), self.SectorSize(), .Some(size))
     }
 }
 
@@ -203,7 +203,7 @@ fn NewCfbReader(data values.Octets) Result<CfbReader, values.Fault> {
         }
         i += 1
     }
-    const dir = made.Chain(dirStart, made.Fat(), made.SectorSize(), 0)
+    const dir = made.Chain(dirStart, made.Fat(), made.SectorSize(), .None)
     var i2 = 0
     while i2 + 128 <= dir.Size() {
         const nameLen = i32.From(dir.At(i2 + 0x40)) | (i32.From(dir.At(i2 + 0x41)) << 8)
@@ -219,7 +219,7 @@ fn NewCfbReader(data values.Octets) Result<CfbReader, values.Fault> {
         made.Starts().Add(start)
         made.Sizes().Add(size)
         if typeValue == 5 {
-            made.SetMinistream(made.Chain(start, made.Fat(), made.SectorSize(), size))
+            made.SetMinistream(made.Chain(start, made.Fat(), made.SectorSize(), .Some(size)))
         } else {
             if typeValue == 2 && !made.Entries().Has(sb.Text()) {
                 made.Entries().Set(sb.Text(), made.Starts().Size() - 1)
@@ -228,7 +228,7 @@ fn NewCfbReader(data values.Octets) Result<CfbReader, values.Fault> {
         i2 += 128
     }
     if minifatStart != 0xFFFFFFFE {
-        const mf = made.Chain(minifatStart, made.Fat(), made.SectorSize(), 0)
+        const mf = made.Chain(minifatStart, made.Fat(), made.SectorSize(), .None)
         var i3 = 0
         while i3 + 4 <= mf.Size() {
             made.Minifat().Add(((u32.From(mf.At(i3)) | (u32.From(mf.At(i3 + 1)) << 8)) | (u32.From(mf.At(i3 + 2)) << 16)) | (u32.From(mf.At(i3 + 3)) << 24))

@@ -126,7 +126,7 @@ fn RunWrite(args [String]) i32 {
     }
     sinty.RunApp<writeState>("dev.sinty.write", "singularity-write", "Write", true, args, fn(host sinty.AppHost) writeState {
         const app = NewWriteApp(host)
-        writeState { app = app search = NewWriteSearchProvider(app) }
+        writeState { app = app.Clone() search = NewWriteSearchProvider(app) }
     })
 }
 

@@ -1411,7 +1411,7 @@ fn HtmlReaderCssColor(v String) Option<String> {
             }
         }
     }
-    const rgba = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+    var rgba = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
     const parsed = sit.ParseRgba(s)
     match parsed {
         Some(color): { rgba = color }

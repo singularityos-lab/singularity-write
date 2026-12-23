@@ -942,10 +942,11 @@ struct WriteRichEditor implements cells.Handle<WriteRichEditor> {
     }
 
     fn ShowLeft(self, show bool) void {
-        const w = self.App().MainWindow()
+        const w = sinty.AppWindowOf(self.Window())
         self.SetSidebarOn(show)
-        if !w.IsNull() {
-            w.base().SetSidebarVisible(show)
+        match w {
+            Some(shown): { shown.SetSidebarVisible(show) }
+            None: {}
         }
         if !self.Settings().IsNull() {
             discard self.Settings().SetBoolean("show-outline", show)
@@ -1406,7 +1407,7 @@ struct WriteRichEditor implements cells.Handle<WriteRichEditor> {
         if !sr.IsNull() && !self.Ed().HasSelection() {
             const p = self.Ed().Focus().Para()
             const word = Usub(p.Text(), sr.Start(), sr.End())
-            const sugg = sr.Issue().Suggestions().Copy() if sr.Grammar() && !sr.Issue().IsNull() else self.View().SpellCheckerAt(NewPos(p, sr.Start())).Suggest(word, 5)
+            const sugg = sr.Issue().Suggestions().Copy() if sr.Grammar() && !sr.Issue().IsNull() else values.PlainList(self.View().SpellCheckerAt(NewPos(p, sr.Start())).Suggest(word, 5))
             if sr.Grammar() && !sr.Issue().IsNull() {
                 menu.AddItem(sr.Issue().Message(), "dialog-information-symbolic", fn() void {
 
@@ -1622,20 +1623,20 @@ struct WriteRichEditor implements cells.Handle<WriteRichEditor> {
                 break
             }
             const docx = got.Clone()
-            providers.Add(sit.NewContentProviderForBytes("application/x-singularity-write", docx.Copy()))
-            providers.Add(sit.NewContentProviderForBytes("application/vnd.openxmlformats-officedocument.wordprocessingml.document", docx.Copy()))
+            providers.Add(sit.NewContentProviderForBytes("application/x-singularity-write", docx.ToBytes()))
+            providers.Add(sit.NewContentProviderForBytes("application/vnd.openxmlformats-officedocument.wordprocessingml.document", docx.ToBytes()))
             break
         }
         const html = HtmlWriterSave(fd)
-        providers.Add(sit.NewContentProviderForBytes("text/html", values.OctetsOfText(html)))
-        providers.Add(sit.NewContentProviderForBytes("text/rtf", RtfWriterSave(fd)))
+        providers.Add(sit.NewContentProviderForBytes("text/html", values.OctetsOfText(html).ToBytes()))
+        providers.Add(sit.NewContentProviderForBytes("text/rtf", RtfWriterSave(fd).ToBytes()))
         const text = self.Ed().SelectedText()
-        providers.Add(sit.NewContentProviderForValue(strings.Copy(text)))
+        providers.Add(sit.NewContentProviderForValue(sit.ContentValueOfString(text)))
         if !self.View().SelectedObj().IsNull() && self.View().SelectedObj().Item().IsImageRun() {
             const img = self.View().SelectedObj().Item().AsImageRun()
-            providers.Add(sit.NewContentProviderForBytes(img.Mime(), img.Data()))
+            providers.Add(sit.NewContentProviderForBytes(img.Mime(), img.Data().ToBytes()))
         }
-        discard self.base().GetClipboard().SetContent(sit.NewContentProviderUnion(providers.Copy()))
+        discard self.base().GetClipboard().SetContent(providerOf(providers))
         if cut && self.Editable() {
             self.Ed().Checkpoint(i18n.TrIn("singularity-write", "Cut"), false)
             self.Ed().DeleteSelection()
@@ -2449,9 +2450,10 @@ fn NewWriteRichEditor(window sit.Window, app sit.Application, settings appcore.S
     const drop = sit.NewDropTarget("SitFileList", sit.DragActionCopy())
     const owner28 = made.Clone()
     discard drop.OnDrop(fn(val sit.ContentValue, x f64, y f64) bool capture($owner28) {
-        const dropped = val.GetFiles()
-        for at in range(0, dropped.Len(), 1) {
-            const f = platform.FileForUri(dropped.At(at))
+        var dropped = val.GetFiles()
+        while true {
+            const place = dropped.PopFront() else { break }
+            const f = platform.FileForUri(place)
             const n = values.Down(cells.Or(f.GetBasename(), ""))
             if strings.EndsWith(n, ".png") || strings.EndsWith(n, ".jpg") || strings.EndsWith(n, ".jpeg") || strings.EndsWith(n, ".gif") || strings.EndsWith(n, ".svg") || strings.EndsWith(n, ".webp") {
                 owner28.InsertPictureFile(f)
@@ -2534,4 +2536,11 @@ fn WriteRichEditorUnpackSnapshots(v appcore.Variant, list cells.List<Snapshot>) 
             break
         }
     }
+}
+
+/// Joins several clipboard contents in one, the first ones preferred.
+fn providerOf(parts cells.List<sit.ContentProvider>) sit.ContentProvider {
+    var joined = parts.At(0)
+    for i in range(1, parts.Size(), 1) { joined = sit.NewContentProviderUnion([joined, parts.At(i)]) }
+    joined
 }

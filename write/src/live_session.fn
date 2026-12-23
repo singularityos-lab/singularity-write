@@ -385,6 +385,7 @@ struct WriteLiveSession implements cells.Handle<WriteLiveSession> {
         const session = self.Clone()
         const speaker = conn.Clone()
         const known = strings.Copy(cid)
+        const leaving = peerId.Clone()
         discard conn.OnMessage(fn(kind websocket.DataType, content values.Octets) void capture($session, $speaker, $known, $accepted, $peerId) {
             if kind != websocket.DataType.Text return
             const o = WriteLiveSessionDecode(content)
@@ -401,9 +402,9 @@ struct WriteLiveSession implements cells.Handle<WriteLiveSession> {
             session.Handle(o, .Some(strings.Copy(known)))
         })
         const left = self.Clone()
-        discard conn.OnClosed(fn() void capture($left, $cid, $peerId) {
+        discard conn.OnClosed(fn() void capture($left, $cid, $leaving) {
             discard left.Sockets().Unset(cid)
-            const id = peerId.Get()
+            const id = leaving.Get()
             if id == "" || !left.Peers().Unset(id) return
             const bye = jsondoc.NewObject()
             bye.SetStringMember("t", "bye")
@@ -891,7 +892,7 @@ fn NewWriteLiveSession(name String) WriteLiveSession {
 }
 
 fn WriteLiveSessionEncode(o jsondoc.Object) String {
-    const node = jsondoc.NewNode(jsondoc.NodeType.Object)
+    var node = jsondoc.NewNode(jsondoc.NodeType.Object)
     node.SetObject(o)
     return jsondoc.ToString(node, false)
 }

@@ -301,11 +301,10 @@ fn EpubReaderLoad(data values.Octets) Result<Document, values.Fault> {
                 return got7.Clone()
             }
             match failure {
-                Some(e): {
-                    return values.NoOctets()
-                }
+                Some(_): {}
                 None: {}
             }
+            values.NoOctets()
         }))
         discard r.ReadInto(cells.OrEmpty(html), doc)
     }

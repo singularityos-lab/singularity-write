@@ -1625,44 +1625,52 @@ enum ownerSort {
     Page(cells.Weak<documentData>)
 }
 
-/// What a list of blocks belongs to, kept without holding it alive.
-struct BlockOwner {
-    sort ownerSort
-
-    fn Clone(self) BlockOwner {
-        BlockOwner {
-            sort = match self.sort {
-                Nobody: .Nobody
-                Other: .Other
-                Cell(value): .Cell(value.Clone())
-                Field(held): .Field(ownerField { block = held.block.Clone() value = held.value.Clone() })
-                Page(value): .Page(value.Clone())
-            }
+methods ownerSort {
+    fn Clone(self) ownerSort {
+        match self {
+            Nobody: .Nobody
+            Other: .Other
+            Cell(value): .Cell(value.Clone())
+            Field(held): .Field(ownerField { block = held.block.Clone() value = held.value.Clone() })
+            Page(value): .Page(value.Clone())
         }
     }
 
-    /// Returns the table cell the list belongs to, null for any other owner.
-    fn AsTableCell(self) TableCell {
-        match self.sort {
+    fn tableCell(self) TableCell {
+        match self {
             Cell(value): TableCell { cell = value.Get() }
             _: NoTableCell()
         }
     }
 
-    /// Returns the field the list belongs to, null for any other owner.
-    fn AsFieldBlock(self) FieldBlock {
-        match self.sort {
+    fn fieldBlock(self) FieldBlock {
+        match self {
             Field(held): fieldBlockFrom(held.block, held.value)
             _: NoFieldBlock()
         }
     }
 
-    fn IsDocument(self, document Document) bool {
-        match self.sort {
+    fn isDocument(self, document Document) bool {
+        match self {
             Page(value): value.Get().Same(document.cell)
             _: false
         }
     }
+}
+
+/// What a list of blocks belongs to, kept without holding it alive.
+struct BlockOwner {
+    sort ownerSort
+
+    fn Clone(self) BlockOwner { BlockOwner { sort = self.sort.Clone() } }
+
+    /// Returns the table cell the list belongs to, null for any other owner.
+    fn AsTableCell(self) TableCell { self.sort.tableCell() }
+
+    /// Returns the field the list belongs to, null for any other owner.
+    fn AsFieldBlock(self) FieldBlock { self.sort.fieldBlock() }
+
+    fn IsDocument(self, document Document) bool { self.sort.isDocument(document) }
 }
 
 fn fieldBlockFrom(block cells.Weak<blockData>, value cells.Weak<fieldBlockData>) FieldBlock {

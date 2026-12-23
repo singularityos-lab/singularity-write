@@ -193,7 +193,7 @@ struct WriteTemplateThumbnailer implements cells.Handle<WriteTemplateThumbnailer
                     break
                 }
                 const tex = got
-                self.Memory().Set(key, tex)
+                self.Memory().Set(strings.Copy(key), tex)
                 cb.Call(.Some(tex))
                 return
             }
@@ -203,7 +203,7 @@ struct WriteTemplateThumbnailer implements cells.Handle<WriteTemplateThumbnailer
             job = NewJob()
             job.SetKey(strings.Copy(key))
             job.SetHtml(self.PageHtml(body, accent, dark))
-            self.Pending().Set(key, job.Clone())
+            self.Pending().Set(strings.Copy(key), job.Clone())
             self.Queue().Add(job.Clone())
         }
         job.Waiters().Add(NewReadyHolder(cb))
@@ -237,7 +237,7 @@ struct WriteTemplateThumbnailer implements cells.Handle<WriteTemplateThumbnailer
     }
 
     fn OnLoadChanged(self, ev webview.WebLoadEvent) void {
-        if !ev.Same(.Finished) || self.Current().IsNull() return
+        if ev != .Finished || self.Current().IsNull() return
         const page = self.View() else { return }
         const job = self.Current()
         const owner = self.Clone()
@@ -260,17 +260,19 @@ struct WriteTemplateThumbnailer implements cells.Handle<WriteTemplateThumbnailer
 
     fn Store(self, key String, shot sit.Texture) Result<Option<sit.Texture>, values.Fault> {
         const picture = shot.SaveToPngBytes() else { return .Err(values.NewFault("GLib.IOError.FAILED", "the page picture could not be written")) }
-        const full = imaging.DecodeRaster(values.OctetsOfBytes(picture)) else { return .Err(values.NewFault("GLib.IOError.FAILED", "the page picture could not be read")) }
+        const plain = numeric.OctetsOf(picture) else { return .Err(values.NewFault("GLib.IOError.FAILED", "the page picture could not be read")) }
+        const full = imaging.DecodeRaster(plain) else { return .Err(values.NewFault("GLib.IOError.FAILED", "the page picture could not be read")) }
         const h = numeric.MinInt(full.Height, full.Width * WriteTemplateThumbnailerPageHeight() / WriteTemplateThumbnailerPageWidth())
         const page = topOfRaster(full, h)
         const scaled = page.Scaled(WriteTemplateThumbnailerThumbWidth(), WriteTemplateThumbnailerThumbHeight()) else { return .Err(values.NewFault("GLib.IOError.FAILED", "the page picture could not be scaled")) }
         const written = imaging.EncodePng(scaled) else { return .Err(values.NewFault("GLib.IOError.FAILED", "the thumbnail could not be written")) }
+        const packed = written.ToBytes() else { return .Err(values.NewFault("GLib.IOError.FAILED", "the thumbnail could not be written")) }
         discard values.MakeDirectories(WriteTemplateThumbnailerCacheDir())
         const path = values.JoinPath([WriteTemplateThumbnailerCacheDir(), key + ".png"])
-        const saved = values.WriteFile(path, written) else fault { return .Err(fault) }
+        const saved = values.WriteFile(path, values.OctetsOfBytes(packed)) else fault { return .Err(fault) }
         discard saved
         const tex = appcore.ReadTexture(path) else fault { return .Err(fault) }
-        self.Memory().Set(key, tex)
+        self.Memory().Set(strings.Copy(key), tex)
         return .Ok(.Some(tex))
     }
 
@@ -626,8 +628,9 @@ struct WriteTemplateGallery implements cells.Handle<WriteTemplateGallery> {
         const owner = self.Clone()
         const pic2 = pic.Clone()
         WriteTemplateThumbnailerGetDefault().Request(body, NewReady(fn(tex Option<sit.Texture>) void capture(gen, $owner, $pic2) {
-            if gen != owner.Generation() || tex.IsNone() return
-            pic2.SetPaintable(tex)
+            if gen != owner.Generation() return
+            const shown = tex else { return }
+            pic2.SetPaintable(.Some(shown.AsPaintable()))
         }))
         const owner2 = self.Clone()
         const t2 = t.Clone()
@@ -860,10 +863,10 @@ fn WriteTemplateDialogsChoose(app sit.Application, parent sit.Window, cb Chosen)
         cb2.Call(t)
     })
     discard gallery.OnRenameRequested(fn(t WriteTemplate) void capture(app, dlg) {
-        WriteTemplateDialogsRename(app, dlg, t)
+        WriteTemplateDialogsRename(app, dlg.Window, t)
     })
     discard gallery.OnDeleteRequested(fn(t WriteTemplate) void capture(app, dlg) {
-        WriteTemplateDialogsConfirmDelete(app, dlg, t)
+        WriteTemplateDialogsConfirmDelete(app, dlg.Window, t)
     })
     scroll.SetChild(gallery.base())
     dlg.Content.Append(scroll)
@@ -999,7 +1002,7 @@ fn WriteTemplateDialogsConfirmDelete(app sit.Application, parent sit.Window, t W
     dlg.Dialog.Window.SetTransientFor(parent)
     const t2 = t.Clone()
     discard dlg.OnResponse(fn(r sinty.ConfirmResponse) void capture($t2, parent) {
-        if !r == .Primary return
+        if r != .Primary return
         var failure Option<values.Fault> = .None
         while true {
             const done = WriteTemplatesGetDefault().Remove(t2) else fault {

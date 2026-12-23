@@ -717,7 +717,7 @@ fn MailMergeEnvelope(sender String, recipient String, dl bool) Document {
 fn plainValue(node jsondoc.Node) String {
     match node.GetValueKind() {
         Int: format.I64(node.GetInt())
-        Double: values.Fixed(node.GetDouble(), 6)
+        Real: values.Fixed(node.GetDouble(), 6)
         Bool: "TRUE" if node.GetBoolean() else "FALSE"
         _: cells.OrEmpty(node.GetString())
     }

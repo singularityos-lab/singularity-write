@@ -48,8 +48,10 @@ struct notesCard {
 
     fn current(self) Option<sinty.Note> {
         cells.Read(self.cell, fn(data notesData) Option<sinty.Note> {
-            const note = data.current else { return .None }
-            .Some(note.Clone())
+            match data.current {
+                Some(note): .Some(note.Clone())
+                None: .None
+            }
         })
     }
 
@@ -92,7 +94,7 @@ struct notesCard {
         if sit.TextBufferText(buffer) == body return
         const offset = sit.TextIterOffset(sit.TextBufferIterAtMark(buffer, buffer.GetInsert()))
         self.setLoading(true)
-        buffer.SetText(body)
+        buffer.SetText(body, -1)
         self.setLoading(false)
         const last = buffer.GetCharCount()
         sit.TextBufferPlaceCursor(buffer, sit.TextBufferIterAtOffset(buffer, offset if offset < last else last))
@@ -164,7 +166,7 @@ fn newNotesInstance(instance String) sit.WidgetRef {
     shown.SetTopMargin(6)
     shown.SetBottomMargin(12)
     shown.AddCssClass("overview-notes-view")
-    scrolled.SetChild(.Some(shown))
+    scrolled.SetChild(shown)
     box.Append(scrolled)
 
     const card = notesCard { cell = cells.NewCell(notesData { text = shown noteId = notesIdFor(instance) current = .None loading = false saveId = 0 }) }

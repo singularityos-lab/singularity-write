@@ -168,9 +168,9 @@ struct WriteNavigationPane implements cells.Handle<WriteNavigationPane> {
 
     fn SetResultsInfo(self, value sit.Label) void { self.cell.Edit(fn(&data writeNavigationPaneData) void capture(value) { data.resultsInfo = .Some(value) }) }
 
-    fn Tabs(self) sinty.SidebarTabs { cells.Read(self.cell, fn(data writeNavigationPaneData) sinty.SidebarTabs { data.tabs.Clone() }) }
+    fn Tabs(self) sinty.SidebarTabs { cells.Read(self.cell, fn(data writeNavigationPaneData) sinty.SidebarTabs { sinty.SidebarTabs { Switcher = data.tabs.Switcher.Clone() } }) }
 
-    fn SetTabs(self, value sinty.SidebarTabs) void { self.cell.Edit(fn(&data writeNavigationPaneData) void capture(value) { data.tabs = value.Clone() }) }
+    fn SetTabs(self, value sinty.SidebarTabs) void { self.cell.Edit(fn(&data writeNavigationPaneData) void capture(value) { data.tabs = sinty.SidebarTabs { Switcher = value.Switcher.Clone() } }) }
 
     fn LastPage(self) String { cells.Read(self.cell, fn(data writeNavigationPaneData) String { strings.Copy(data.lastPage) }) }
 
@@ -211,7 +211,7 @@ struct WriteNavigationPane implements cells.Handle<WriteNavigationPane> {
             chosen = self.LastPage()
         } else {
             const found = self.Stack().GetVisibleChildName()
-            chosen = strings.Copy(found) if !false else "headings"
+            chosen = strings.Copy(found) if found != "" else "headings"
         }
         return strings.Copy(chosen)
     }
@@ -250,7 +250,7 @@ struct WriteNavigationPane implements cells.Handle<WriteNavigationPane> {
 
     fn SyncActions(self) void {
         const found = self.Stack().GetVisibleChildName()
-        const n = strings.Copy(found) if !false else ""
+        const n = strings.Copy(found)
         self.Actions().SetVisibleChildName(strings.Copy(n) if !self.Actions().GetChildByName(n).IsNone() else "none")
         self.Actions().SetVisible(self.Actions().GetVisibleChildName() != "none")
     }
@@ -636,7 +636,7 @@ fn NewWriteNavigationPane(r WriteRichEditor) WriteNavigationPane {
     made.Stack().SetVhomogeneous(false)
     made.Stack().SetHhomogeneous(true)
     made.Stack().SetTransitionType(sit.StackTransitionType.Crossfade)
-    made.Stack().SetTransitionDuration(sinty.Duration.Small)
+    made.Stack().SetTransitionDuration(sinty.DurationMs(sinty.Duration.Small))
     const hbox = sit.NewBox(sit.Orientation.Vertical, 0)
     made.SetHeadings(sit.NewListBox())
     made.Headings().AddCssClass("navigation-sidebar")
@@ -973,13 +973,11 @@ struct WriteCommentsPane implements cells.Handle<WriteCommentsPane> {
                 self.EditComment(cm)
             }
         }
-        const card = values.ValueOr<sit.WidgetRef>(self.Cards().Get(id), sit.NoWidget())
-        if !card.IsNull() {
-            for c in self.Cards().Values().Items() {
-                c.RemoveCssClass("active")
-            }
-            card.AddCssClass("active")
+        const card = self.Cards().Get(id) else { return }
+        for c in self.Cards().Values().Items() {
+            c.RemoveCssClass("active")
         }
+        card.AddCssClass("active")
     }
 }
 

@@ -194,7 +194,7 @@ fn XText(n xmldoc.Node) String {
     if n.IsNull() return ""
     const c = n.Content()
     const found = strings.Copy(c)
-    return strings.Copy(found) if !false else ""
+    return strings.Copy(found)
 }
 
 fn XDump(doc xmldoc.Document, n xmldoc.Node) String {

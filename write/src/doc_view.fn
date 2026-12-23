@@ -1162,7 +1162,7 @@ struct WriteDocView implements cells.Handle<WriteDocView> {
     }
 
     fn SetAccent(self, cr sit.Canvas, alpha f64) void {
-        const c = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+        var c = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
         const parsed = sit.ParseRgba(sinty.CurrentAccentHex())
         match parsed {
             Some(color): { c = color }
@@ -1182,7 +1182,7 @@ struct WriteDocView implements cells.Handle<WriteDocView> {
     fn Snapshot(self, snap sit.Snapshot) void {
         const w = self.base.GetWidth()
         const h = self.base.GetHeight()
-        const bounds = sit.WidgetBounds { X = 0.0 Y = 0.0 Width = 0.0 Height = 0.0 }
+        var bounds = sit.WidgetBounds { X = 0.0 Y = 0.0 Width = 0.0 Height = 0.0 }
         bounds = sit.WidgetBounds { X = 0.0 Y = 0.0 Width = f64.From(w) Height = f64.From(h) }
         if self.Opts().Draft() {
             const white = sit.Rgba { Red = 1.0 Green = 1.0 Blue = 1.0 Alpha = 1.0 }
@@ -1660,7 +1660,7 @@ struct WriteDocView implements cells.Handle<WriteDocView> {
             hit.SetUsed(self.PageFrame())
             return .Some(hit.Texture())
         }
-        if self.base.GetRenderer().IsNone() return .None
+        if self.base.GetNative().IsNone() return .None
         const surface = sit.NewImageSurface(px, py)
         const pcr = sit.NewCanvas(surface)
         pcr.Scale(device, device)
@@ -1832,7 +1832,7 @@ struct WriteDocView implements cells.Handle<WriteDocView> {
                     if withSpelling {
                         const word = Usub(p.Text(), r.Start(), r.End())
                         const issue = NewIssue(p, r.Start(), r.End(), "spelling", i18n.Fill1(i18n.TrIn("singularity-write", "Not in dictionary: “%s”"), word))
-                        issue.SetSuggestions(self.SpellCheckerAt(NewPos(p, r.Start())).Suggest(word, 6))
+                        issue.SetSuggestions(values.PlainList(self.SpellCheckerAt(NewPos(p, r.Start())).Suggest(word, 6)))
                         list.Add(issue.Clone())
                     }
                 }
@@ -2782,7 +2782,7 @@ struct WriteDocView implements cells.Handle<WriteDocView> {
     }
 
     fn CaretWidgetRect(self) sit.Rectangle {
-        const r = sit.Rectangle { X = 0 Y = 0 Width = 0 Height = 0 }
+        var r = sit.Rectangle { X = 0 Y = 0 Width = 0 Height = 0 }
         var pg = 0
         var x = 0.0
         var y = 0.0

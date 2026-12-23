@@ -579,7 +579,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
         var chosen String = ""
         if self.HasLayoutStack() {
             const found = self.LayoutStack().GetVisibleChildName()
-            chosen = strings.Copy(found) if !false else "start"
+            chosen = strings.Copy(found) if found != "" else "start"
         } else {
             chosen = "start"
         }
@@ -1096,7 +1096,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
     fn AddSimple(self, name String, $run fn() void) void {
         const act = sit.NewSimpleAction(name, .None)
         discard act.OnActivate(fn(_value Option<gvariant.Variant>) void capture($run) { run() })
-        self.base().Native.AddAction(values.Must(act))
+        self.base().Native.AddAction(act)
     }
 
     fn FindAgain(self, forward bool) void {
@@ -1168,7 +1168,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
         const mdView = self.base().Native.LookupAction("md-view")
         if !mdView.IsNone() && self.HasMdStack() {
             const found = self.MdStack().GetVisibleChildName()
-            values.Must(mdView).SetState(appcore.VariantString(strings.Copy(found) if !false else "S").Value())
+            values.Must(mdView).SetState(appcore.VariantString(strings.Copy(found) if found != "" else "S").Value())
         }
         const outline = self.base().Native.LookupAction("outline")
         if !outline.IsNone() {
@@ -1325,11 +1325,11 @@ struct WriteApp implements cells.Handle<WriteApp> {
         self.SetOutlineBubble(.Some(self.MainWindow().base().AddBubbleIcon("sidebar-show-symbolic", i18n.TrIn("singularity-write", "Sidebar"), fn() void capture($owner2) {
             owner2.ToggleSidebar()
         })))
-        self.TrackBubble(values.Must(self.OutlineBubble()))
-        self.Rich().Fbar().base().Attach(self.MainWindow())
+        self.TrackBubble(values.Must(self.OutlineBubble()).AsWidget())
+        self.Rich().Fbar().base().Attach(self.MainWindow().base())
         self.SetContextSwitcher(self.Rich().Fbar().base().Tabs())
         self.MainWindow().base().SetBubblePriority(self.ContextSwitcher().Root, 10)
-        self.TrackBubble(self.ContextSwitcher())
+        self.TrackBubble(self.ContextSwitcher().Root)
         self.SetMdSwitcher(sinty.NewBubbleSwitcher())
         self.MdSwitcher().AddOption("R", i18n.TrIn("singularity-write", "Source"))
         self.MdSwitcher().AddOption("S", i18n.TrIn("singularity-write", "Split"))
@@ -1342,7 +1342,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
         })
         self.MainWindow().base().AddBubbleWidget(self.MdSwitcher().Root)
         self.MainWindow().base().SetBubblePriority(self.MdSwitcher().Root, 10)
-        self.TrackBubble(self.MdSwitcher())
+        self.TrackBubble(self.MdSwitcher().Root)
         const owner4 = self.Clone()
         self.SetSearchBubble(.Some(self.MainWindow().base().AddBubbleSearch(i18n.TrIn("singularity-write", "Search Document"), fn(t String) void capture($owner4) {
             owner4.OnSearchChanged(t)
@@ -1357,7 +1357,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
                 }
             }
         })
-        self.TrackBubble(values.Must(self.SearchBubble()))
+        self.TrackBubble(values.Must(self.SearchBubble()).Root.AsWidget())
         const owner6 = self.Clone()
         discard self.Rich().Nav().OnFocusSearchRequested(fn(seed String) void capture($owner6) {
             owner6.FocusSearchBubble(seed)
@@ -1473,7 +1473,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
             owner.AddMdHeading()
         })
         mdEmpty.Root.SetVisible(true)
-        self.SetMdOutlineEmpty(mdEmpty.AsWidget())
+        self.SetMdOutlineEmpty(mdEmpty.Root.AsWidget())
         self.OutlineBox().Append(self.MdOutlineEmpty())
         self.Rich().Nav().AddPage("markdown", self.OutlineBox().AsWidget(), .None)
         self.MainWindow().base().SetSidebar(self.Rich().Nav().base().Root)
@@ -1830,7 +1830,6 @@ struct WriteApp implements cells.Handle<WriteApp> {
     fn SetupMarkdownMode(self) void {
         if self.MdUiBuilt() return
         self.SetMdUiBuilt(true)
-        const lm bool = 0
         const lang = cells.OrEmpty(.Some("markdown"))
         self.SetMdBuffer(sit.NewTextBuffer(.None))
         const owner = self.Clone()
@@ -1896,8 +1895,8 @@ struct WriteApp implements cells.Handle<WriteApp> {
 
     fn MakeMdWebview(self) webview.WebView {
         const wv = webview.NewWebView()
-        wv.Widget().SetHexpand(true)
-        wv.Widget().SetVexpand(true)
+        wv.SetHexpand(true)
+        wv.SetVexpand(true)
         return wv
     }
 
@@ -1938,9 +1937,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
                 const owner = owner2.Clone()
                 discard sit.AddIdle(200, fn() bool capture($owner) {
                     const kept = owner.MdSourceView()
-                    if !kept.IsNull() {
-                        discard kept.GrabFocus()
-                    }
+                    discard kept.GrabFocus()
                     return false
                 })
             }
@@ -1994,7 +1991,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
         const mdText = sit.TextBufferText(self.MdBuffer())
         const parser = NewParser()
         const shownPage = values.Must(beside) if beside.IsSome() else values.Must(whole)
-        const ink = shownPage.Widget().GetColor()
+        const ink = shownPage.GetColor()
         const dark = 0.2126 * ink.Red + 0.7152 * ink.Green + 0.0722 * ink.Blue > 0.5
         const html = parser.ToFullHtml(mdText, sinty.CurrentAccentHex(), dark, 60 if self.MainWindow().base().FloatingBubbles() else 24)
         const shown = "empty" if cells.Strip(mdText) == "" else "preview"
@@ -2040,7 +2037,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
         var it = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
         it = sit.TextBufferIterAtMark(self.MdBuffer(), self.MdBuffer().GetInsert())
         it = sit.TextIterSetLineOffset(it, 0)
-        const end = it
+        var end = it
         if !sit.TextIterEndsLine(end) {
             const step = sit.TextIterForwardToLineEnd(end)
             end = step.At
@@ -2116,7 +2113,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
             self.OutlineBox().Append(row)
             self.MdOutlineEmpty().SetVisible(false)
         }
-        self.MdOutlineEmpty().SetVisible(self.OutlineBox().GetFirstChild().Same(self.MdOutlineEmpty()) && self.MdOutlineEmpty().GetNextSibling().IsNone())
+        self.MdOutlineEmpty().SetVisible(sameWidget(values.ValueOr<sit.WidgetRef>(self.OutlineBox().GetFirstChild(), sit.NoWidget()).Id(), self.MdOutlineEmpty().Id()) && self.MdOutlineEmpty().GetNextSibling().IsNone())
     }
 
     fn InsertMdEquation(self) void {
@@ -2209,7 +2206,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
                 s = sit.TextBufferIterAtOffset(buf, offset)
                 e = sit.TextBufferIterAtOffset(buf, offset)
                 const offset2 = sit.TextIterOffset(s)
-                const inserted = rep
+                const inserted = strings.Copy(rep)
                 sit.TextBufferInsertAt(buf, s, inserted)
                 s = sit.TextBufferIterAtOffset(buf, offset2 + cells.CharCount(inserted))
                 buf.EndUserAction()
@@ -2292,7 +2289,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
             dlg.Dialog.Window.SetTransientFor(self.MainWindow().base().Window)
             const owner2 = self.Clone()
             discard dlg.OnResponse(fn(r sinty.ConfirmResponse) void capture($owner2) {
-                if !r == .Primary return
+                if r != .Primary return
                 owner2.Rich().LoadDocumentScripts(true)
                 owner2.Rich().FireScriptEvent("open")
             })
@@ -2399,7 +2396,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
         }
         const fmt = FormatsSniff(data, cells.OrEmpty(file.GetBasename()))
         if fmt == FileFormat.Pdf {
-            appcore.LaunchUri(file.GetUri())
+            discard appcore.LaunchUri(file.GetUri())
             return
         }
         if fmt == FileFormat.Markdown || fmt == FileFormat.Text {
@@ -2501,7 +2498,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
         self.Rich().View().SetFilename(cells.OrEmpty(f.GetBasename()))
         WriteFilesClearRecovery(self.Rich())
         self.AddToRecent(f)
-        CloudActionsSyncBack(self.MainWindow().base().Window, f)
+        CloudActionsSyncBack(self.MainWindow().base(), f)
         self.UpdateTitle()
         return true
     }
@@ -2526,7 +2523,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
         self.SetCurrentFile(f.Clone())
         self.SetModified(false)
         self.AddToRecent(f)
-        CloudActionsSyncBack(self.MainWindow().base().Window, f)
+        CloudActionsSyncBack(self.MainWindow().base(), f)
         self.UpdateTitle()
         return true
     }
@@ -2571,14 +2568,14 @@ struct WriteApp implements cells.Handle<WriteApp> {
     fn SetDocumentsFolder(self, fd sit.FileDialog) void {
         const f = self.Rich().File() if self.InRich() else self.CurrentFile()
         if !f.IsNull() && !f.GetParent().IsNull() {
-            fd.SetInitialFolder(f.GetParent())
+            fd.SetInitialFolder(cells.OrEmpty(f.GetParent().GetPath()))
             return
         }
         var docs = gio.GetUserSpecialDir(gio.UserDirectory.Documents)
         if docs.IsNone() || !values.IsDirectory(cells.OrEmpty(docs)) {
             docs = .Some(values.HomeDirectory())
         }
-        fd.SetInitialFolder(platform.FileForPath(cells.OrEmpty(docs)))
+        fd.SetInitialFolder(cells.OrEmpty(docs))
     }
 
     fn OnSaveAs(self, after Done, template bool) void {
@@ -2707,7 +2704,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
             const name2 = strings.Copy(name4)
             const owner2 = owner3.Clone()
             const name3 = strings.Copy(name4)
-            CloudActionsSave(owner3.MainWindow().base().Window, name4, NewCloudFileFunc(fn(f platform.File) void capture($owner, $name2) {
+            CloudActionsSave(owner3.MainWindow().base(), name4, NewCloudFileFunc(fn(f platform.File) void capture($owner, $name2) {
                 var failure Option<values.Fault> = .None
                 while true {
                     if owner.InRich() {

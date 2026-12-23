@@ -179,7 +179,7 @@ struct Parser implements cells.Handle<Parser> {
         const id = slug.Text()
         if self.Slugs().IsNull() return id
         const seen = values.ValueOr<i32>(self.Slugs().Get(id), 0) if self.Slugs().Has(id) else 0
-        self.Slugs().Set(id, seen + 1)
+        self.Slugs().Set(strings.Copy(id), seen + 1)
         return strings.Copy(id) if seen == 0 else id + "-" + format.I32(seen)
     }
 
@@ -706,7 +706,7 @@ struct Serializer implements cells.Handle<Serializer> {
         var lineStart = sit.TextBufferStartIter(sit.NewTextBuffer(.None))
         lineStart = sit.TextBufferIterAtOffset(buf, 0)
         while !sit.TextIterIsEnd(lineStart) {
-            const lineEnd = lineStart
+            var lineEnd = lineStart
             if !sit.TextIterEndsLine(lineEnd) {
                 const step = sit.TextIterForwardToLineEnd(lineEnd)
                 lineEnd = step.At
@@ -729,10 +729,10 @@ struct Serializer implements cells.Handle<Serializer> {
     fn GetParaPrefix(self, buf sit.TextBuffer, it sit.TextIter) String {
         for h in range(1, 4 + 1, 1) {
             const t = buf.GetTagTable().Lookup("h" + format.I32(h))
-            if !t.IsNone() && sinty.TextIterHasTag(it, t) return values.RepeatText(35, h) + " "
+            if !t.IsNone() && sinty.TextIterHasTag(it, values.Must(t)) return values.RepeatText(35, h) + " "
         }
         const quote = buf.GetTagTable().Lookup("quote")
-        if !quote.IsNone() && sinty.TextIterHasTag(it, quote) return "> "
+        if !quote.IsNone() && sinty.TextIterHasTag(it, values.Must(quote)) return "> "
         return ""
     }
 
@@ -745,7 +745,7 @@ struct Serializer implements cells.Handle<Serializer> {
                 continue
             }
             var next = it
-            next = sit.TextIterForwardToTagToggle(next, .None).At
+            next = values.ValueOr<sit.TextIter>(sit.TextIterForwardToAnyTagToggle(next), end)
             if sit.TextIterCompare(next, end) > 0 {
                 next = end
             }
@@ -799,7 +799,7 @@ struct Serializer implements cells.Handle<Serializer> {
 
     fn HasTag(self, buf sit.TextBuffer, name String, it sit.TextIter) bool {
         const t = buf.GetTagTable().Lookup(name)
-        return !t.IsNone() && sinty.TextIterHasTag(it, t)
+        return !t.IsNone() && sinty.TextIterHasTag(it, values.Must(t))
     }
 }
 

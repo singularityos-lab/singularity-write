@@ -76,7 +76,7 @@ struct writeRibbonData {
     strike Option<sinty.RibbonToggle>
     sup Option<sinty.RibbonToggle>
     sub Option<sinty.RibbonToggle>
-    align cells.List<Option<sinty.RibbonToggle>>
+    align cells.List<sinty.RibbonToggle>
     bullets Option<sinty.RibbonToggle>
     numbers Option<sinty.RibbonToggle>
     painter Option<sinty.RibbonToggle>
@@ -264,12 +264,11 @@ struct WriteRibbon implements cells.Handle<WriteRibbon> {
     }
 
     fn LoadFamilies(self) void {
-        const fm = 0
         var fams = cells.NullList<String>()
         fams = typeset.Families()
         const names = cells.Texts()
         for f in fams.Items() {
-            names.Add(f)
+            names.Add(strings.Copy(f))
         }
         names.Sort(fn(a String, b String) i32 {
             strings.Compare(platform.CaseFold(a), platform.CaseFold(b))
@@ -441,7 +440,7 @@ struct WriteRibbon implements cells.Handle<WriteRibbon> {
         const tips = cells.TextsOf([i18n.TrIn("singularity-write", "Align Left (Ctrl+L)"), i18n.TrIn("singularity-write", "Center (Ctrl+E)"), i18n.TrIn("singularity-write", "Align Right (Ctrl+R)"), i18n.TrIn("singularity-write", "Justify (Ctrl+J)")])
         const vals = cells.TextsOf(["left", "center", "right", "justify"])
         for i in range(0, 4, 1) {
-            self.Align().Set(i, self.Toggle(c, .Some(icons.At(i)), labels.At(i), tips.At(i), "align::" + vals.At(i), false))
+            self.Align().Add(self.Toggle(c, .Some(icons.At(i)), labels.At(i), tips.At(i), "align::" + vals.At(i), false))
         }
         const owner6 = self.Clone()
         discard self.Menu(c, .Some("write-line-spacing-symbolic"), i18n.TrIn("singularity-write", "Spacing"), i18n.TrIn("singularity-write", "Line and Paragraph Spacing"), false, NewBuild(fn(m sinty.ContextMenu) void capture($owner6) {
@@ -473,7 +472,7 @@ struct WriteRibbon implements cells.Handle<WriteRibbon> {
             const chooser = self.Clone()
             const wanted = strings.Copy(id)
             discard row.Button.OnClicked(fn() void capture(m, $chooser, $wanted) {
-                m.Popdown()
+                m.Popover.Popdown()
                 chooser.Fire("style::" + wanted)
             })
             list.Append(row.Button)
@@ -505,7 +504,7 @@ struct WriteRibbon implements cells.Handle<WriteRibbon> {
             const chooser = self.Clone()
             const wanted = strings.Copy(fam)
             discard r.Button.OnClicked(fn() void capture(m, $chooser, $wanted) {
-                m.Popdown()
+                m.Popover.Popdown()
                 chooser.Fire("font::" + wanted)
             })
             sinty.SetWidgetData(r.Button, "family", platform.CaseFold(fam))
@@ -521,7 +520,7 @@ struct WriteRibbon implements cells.Handle<WriteRibbon> {
             }
         })
         discard search.OnStopSearch(fn() void capture(m) {
-            m.Popdown()
+            m.Popover.Popdown()
         })
         const rows3 = rows.Clone()
         discard search.OnActivate(fn() void capture($rows3) {
@@ -557,7 +556,7 @@ struct WriteRibbon implements cells.Handle<WriteRibbon> {
             const row = self.ListRow(WriteRibbonSizeText(sz), numeric.Abs(self.CurSize() - sz) < 0.01)
             const chooser = self.Clone()
             discard row.Button.OnClicked(fn() void capture(m, $chooser, sz) {
-                m.Popdown()
+                m.Popover.Popdown()
                 chooser.EmitAction("size", appcore.VariantDouble(sz))
             })
             list.Append(row.Button)
@@ -1013,7 +1012,7 @@ fn WriteRibbonCheckRow(menu sinty.ContextMenu, label String, active bool, cb Cli
     }
     const chosen = cb.Clone()
     discard row.Button.OnClicked(fn() void capture(menu, $chosen) {
-        menu.Popdown()
+        menu.Popover.Popdown()
         chosen.Call()
     })
     menu.AddWidget(row.Button)

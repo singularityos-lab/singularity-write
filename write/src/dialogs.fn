@@ -223,7 +223,7 @@ fn WriteDialogsColorRow(g sinty.PreferencesGroup, title String, hex Option<Strin
     const cd = sit.NewColorDialog()
     cd.SetWithAlpha(false)
     const btn = sit.NewColorDialogButton(.Some(cd))
-    const rgba = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+    var rgba = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
     const parsed = sit.ParseRgba(cells.Or(hex, "#000000"))
     match parsed {
         Some(color): { rgba = color }
@@ -3797,9 +3797,9 @@ fn WriteDialogsEquationGallery(r WriteRichEditor) void {
     }
     for it in items.Items() {
         const row = sinty.NewActionRow(it.Name, strings.Copy(it.Category) if it.Category != "" else strings.Copy(it.Latex))
-        const entry = it
+        const entry = it.Clone()
         const r3 = r.Clone()
-        discard row.OnActivated(fn() void capture(dlg, entry, $r3) {
+        discard row.OnActivated(fn() void capture(dlg, $entry, $r3) {
             dlg.CloseDialog()
             const e = NewEquationRun(entry.Mathml)
             e.SetLatex(strings.Copy(entry.Latex))
@@ -3846,7 +3846,8 @@ fn WriteDialogsTranslate(r WriteRichEditor) void {
     }), fn(value Apply) Apply { value.Clone() })
     const codes2 = codes.Clone()
     const target2 = target.Clone()
-    run.Set(NewApply(fn() void capture($codes2, $target2, outView, info) {
+    const src2 = strings.Copy(src)
+    run.Set(NewApply(fn() void capture($codes2, $target2, $src2, outView, info) {
         if codes2.Size() == 0 return
         const code = codes2.At(values.IntOfU32(target2.Selected()))
         outView.GetBuffer().SetText(i18n.TrIn("singularity-write", "Translating…"), -1)
@@ -3953,15 +3954,14 @@ fn WriteDialogsLivePeople(r WriteRichEditor, box sit.Box, dlg sinty.AppDialog, i
             const person3 = person.Clone()
             discard row2.OnActivated(fn() void capture(dlg, $r3, $person3) {
                 dlg.CloseDialog()
-                const title = r3.Window().GetTitle() if !r3.Window().IsNull() && !false && r3.Window().GetTitle() != "" else i18n.TrIn("singularity-write", "Document")
+                const title = r3.Window().GetTitle() if r3.Window().GetTitle() != "" else i18n.TrIn("singularity-write", "Document")
                 const r2 = r3.Clone()
                 const person2 = person3.Clone()
                 const title2 = strings.Copy(title)
                 fibers.Start(fn() void capture($r2, $person2, $title2) {
-                    const outcome = r2.StartLiveCollab(person2, title2)
                     var failure Option<values.Fault> = .None
                     while true {
-                        const done = outcome else fault {
+                        const done = r2.StartLiveCollab(person2, title2) else fault {
                             failure = .Some(fault)
                             break
                         }
@@ -4066,10 +4066,9 @@ fn WriteDialogsLiveShare(r WriteRichEditor) void {
         const r3 = r4.Clone()
         const l2 = strings.Copy(l)
         fibers.Start(fn() void capture($r3, $l2) {
-            const outcome = r3.JoinLive(l2)
             var failure Option<values.Fault> = .None
             while true {
-                const done = outcome else fault {
+                const done = r3.JoinLive(l2) else fault {
                     failure = .Some(fault)
                     break
                 }
@@ -4097,14 +4096,14 @@ fn WriteDialogsLiveShare(r WriteRichEditor) void {
     items.Add(fstart)
     items.Add(fjoin)
     for row in items.Items() {
-        const create = row.Same(fstart)
+        const create = sameWidget(row.Row.Id(), fstart.Row.Id())
         const r6 = r.Clone()
         discard row.OnActivated(fn() void capture(create, $r6, dlg) {
             const fd = sit.NewFileDialog()
             fd.SetTitle(i18n.TrIn("singularity-write", "Choose a Shared Folder") if create else i18n.TrIn("singularity-write", "Choose the Shared Folder"))
             const cloud = values.JoinPath([values.HomeDirectory(), "Cloud"])
             if values.IsDirectory(cloud) {
-                fd.SetInitialFolder(platform.FileForPath(cloud))
+                fd.SetInitialFolder(cloud)
             }
             const r5 = r6.Clone()
             fibers.Start(fn() void capture(fd, $r5, create, dlg) {
@@ -4214,13 +4213,8 @@ fn WriteDialogsFillColorMenu(r WriteRichEditor, highlight bool, m sinty.ContextM
         cd.SetWithAlpha(false)
         const r4 = r5.Clone()
         fibers.Start(fn() void capture(cd, $r4, highlight) {
-            const outcome = cd.ChooseRgba(.Some(r4.Window()), .None, .None)
-            var failure Option<values.Fault> = .None
-            while true {
-                const rgba Option<sit.Rgba> = .Some(outcome)
-                r4.Run("highlight" if highlight else "text-color", appcore.VariantString(WriteDialogsHex(values.Must(rgba))))
-                break
-            }
+            const rgba = appcore.ChooseColor(.Some(r4.Window()), cd, .None) else { return }
+            r4.Run("highlight" if highlight else "text-color", appcore.VariantString(WriteDialogsHex(rgba)))
         })
     })
 }
@@ -4396,7 +4390,6 @@ fn MacroLibraryLoad() cells.List<String> {
             break
         }
         t = .Some(got.Text())
-        if !true return list
         for block in cells.Split(cells.OrEmpty(t), ("\n" + cells.CharText(30) + "\n"), 0).Items() {
             if cells.Strip(block) != "" {
                 list.Add(cells.Strip(block))

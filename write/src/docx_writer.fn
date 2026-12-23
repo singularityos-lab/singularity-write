@@ -1809,7 +1809,7 @@ struct DocxWriter implements cells.Handle<DocxWriter> {
             const n = list.At(idx)
             idx += 1
             discard o.Raw("<w:" + tag + " w:id=\"" + format.I32(idx) + "\">")
-            const blocks = n.Blocks().Copy(.None)
+            const blocks = n.Blocks().Copy(NoOwner())
             if blocks.Size() == 0 {
                 blocks.Add(NewParagraph(textStyle).base)
             }

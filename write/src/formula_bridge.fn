@@ -46,7 +46,7 @@ fn NewFormulaBridge() FormulaBridge {
 fn FormulaBridgeExecutable() Option<String> {
     match gio.NewDesktopAppInfo("dev.sinty.formula.desktop") {
         Some(info): {
-            const exe = info.GetExecutable()
+            const exe = cells.OrEmpty(info.GetExecutable())
             if strings.StartsWith(exe, "/") && values.IsExecutable(exe) return .Some(strings.Copy(exe))
         }
         None: {}

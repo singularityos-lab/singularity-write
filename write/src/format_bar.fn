@@ -199,7 +199,7 @@ struct WriteRuler implements cells.Handle<WriteRuler> {
         var wx = 0.0
         var wy = 0.0
         self.View().PageToWidget(pg, 0.0, 0.0, &wx, &wy)
-        const dst = self.View().base.ComputePoint(self.base, wx, 0.0) else { return false }
+        const dst = self.View().base.ComputePoint(self.base(), wx, 0.0) else { return false }
         x0 = dst[0]
         scale = self.View().Scale()
         return true
@@ -333,7 +333,7 @@ struct WriteRuler implements cells.Handle<WriteRuler> {
     }
 
     fn Accent(self) sit.Rgba {
-        const c = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+        var c = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
         const parsed = sit.ParseRgba(sinty.CurrentAccentHex())
         match parsed {
             Some(color): { c = color }

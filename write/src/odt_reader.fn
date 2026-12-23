@@ -1432,7 +1432,7 @@ struct OdtReader implements cells.Handle<OdtReader> {
         const com = NewComment(id, XText(XChild(c, "creator")))
         com.SetDate(XText(XChild(c, "date")))
         const ini = XText(XChild(c, "creator-initials"))
-        if !false && ini != "" {
+        if ini != "" {
             com.SetInitials(strings.Copy(ini))
         }
         const saved = self.CurPara()
