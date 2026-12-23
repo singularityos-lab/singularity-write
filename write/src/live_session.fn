@@ -6,9 +6,11 @@ import sinty.collab
 import sinty.fibers
 import sinty.i18n
 import sinty.jsondoc
+import sinty.live
 import sinty.platform
+import sinty.streams
 import sinty.values
-import sinty.websockets
+import sinty.websocket
 import sit
 import sit.gio
 import std.bytes
@@ -124,11 +126,11 @@ struct writeLiveSessionData {
     myId String
     peers cells.Map<String, WriteLivePeer>
     currentState LivePacket
-    server websockets.Server
-    sockets cells.Map<String, websockets.Connection>
+    server websocket.Server
+    sockets cells.Map<String, websocket.Connection>
     token String
     nextId i32
-    ws websockets.Connection
+    ws websocket.Connection
     folder String
     pollId u32
     seq i32
@@ -185,13 +187,13 @@ struct WriteLiveSession implements cells.Handle<WriteLiveSession> {
 
     fn SetCurrentState(self, value LivePacket) void { self.cell.Edit(fn(&data writeLiveSessionData) void capture(value) { data.currentState = value.Clone() }) }
 
-    fn Server(self) websockets.Server { cells.Read(self.cell, fn(data writeLiveSessionData) websockets.Server { data.server.Clone() }) }
+    fn Server(self) websocket.Server { cells.Read(self.cell, fn(data writeLiveSessionData) websocket.Server { data.server.Clone() }) }
 
-    fn SetServer(self, value websockets.Server) void { self.cell.Edit(fn(&data writeLiveSessionData) void capture(value) { data.server = value.Clone() }) }
+    fn SetServer(self, value websocket.Server) void { self.cell.Edit(fn(&data writeLiveSessionData) void capture(value) { data.server = value.Clone() }) }
 
-    fn Sockets(self) cells.Map<String, websockets.Connection> { cells.Read(self.cell, fn(data writeLiveSessionData) cells.Map<String, websockets.Connection> { data.sockets.Clone() }) }
+    fn Sockets(self) cells.Map<String, websocket.Connection> { cells.Read(self.cell, fn(data writeLiveSessionData) cells.Map<String, websocket.Connection> { data.sockets.Clone() }) }
 
-    fn SetSockets(self, value cells.Map<String, websockets.Connection>) void { self.cell.Edit(fn(&data writeLiveSessionData) void capture(value) { data.sockets = value.Clone() }) }
+    fn SetSockets(self, value cells.Map<String, websocket.Connection>) void { self.cell.Edit(fn(&data writeLiveSessionData) void capture(value) { data.sockets = value.Clone() }) }
 
     fn Token(self) String { cells.Read(self.cell, fn(data writeLiveSessionData) String { strings.Copy(data.token) }) }
 
@@ -201,9 +203,9 @@ struct WriteLiveSession implements cells.Handle<WriteLiveSession> {
 
     fn SetNextId(self, value i32) void { self.cell.Edit(fn(&data writeLiveSessionData) void capture(value) { data.nextId = value }) }
 
-    fn Ws(self) websockets.Connection { cells.Read(self.cell, fn(data writeLiveSessionData) websockets.Connection { data.ws.Clone() }) }
+    fn Ws(self) websocket.Connection { cells.Read(self.cell, fn(data writeLiveSessionData) websocket.Connection { data.ws.Clone() }) }
 
-    fn SetWs(self, value websockets.Connection) void { self.cell.Edit(fn(&data writeLiveSessionData) void capture(value) { data.ws = value.Clone() }) }
+    fn SetWs(self, value websocket.Connection) void { self.cell.Edit(fn(&data writeLiveSessionData) void capture(value) { data.ws = value.Clone() }) }
 
     fn Folder(self) String { cells.Read(self.cell, fn(data writeLiveSessionData) String { strings.Copy(data.folder) }) }
 
@@ -361,28 +363,32 @@ struct WriteLiveSession implements cells.Handle<WriteLiveSession> {
         self.SetMode(Mode.Host)
         self.SetCurrentState(stateValue.Clone())
         self.SetToken(cells.Substring(values.Replaced(values.NewUuid(), "-", ""), 0, 20))
-        const server = websockets.NewServer("SingularityWriteLive", "/write")
+        const server = websocket.NewServer()
+        server.SetServerHeader("SingularityWriteLive")
         const session = self.Clone()
-        discard server.OnConnection(fn(conn websockets.Connection) void capture($session) { session.OnSocket(conn) })
+        server.AddHandler("/write", "", cells.Texts(), fn(conn websocket.Connection, _request websocket.Request) void capture($session) { session.OnSocket(conn) })
         self.SetServer(server)
         const loopback = !values.EnvironmentText("SINGULARITY_WRITE_LIVE_LOOPBACK").IsNone()
-        const bound = server.Listen(loopback, port) else fault { return .Err(fault) }
+        const wanted = values.UshortOfU32(port)
+        const listening = (server.ListenLocal(wanted) if loopback else server.Listen(wanted)) else fault { return .Err(fault) }
+        discard listening
+        const bound = values.UintOfI32(server.Port())
         self.SetLink("write-live://" + ("127.0.0.1" if loopback else WriteLiveSessionLanAddress()) + ":" + format.U32(bound) + "/?key=" + self.Token())
         .Ok(true)
     }
 
-    fn OnSocket(self, conn websockets.Connection) void {
+    fn OnSocket(self, conn websocket.Connection) void {
         const cid = "c" + format.I32(self.NextId())
         self.SetNextId(self.NextId() + 1)
         const accepted = values.NewFlagVar(false)
         const peerId = values.NewTextVar("")
-        conn.SetMaximum(268435456)
+        conn.SetMaxIncomingPayloadSize(268435456)
         const session = self.Clone()
         const speaker = conn.Clone()
         const known = strings.Copy(cid)
-        discard conn.OnMessage(fn(message websockets.Message) void capture($session, $speaker, $known, $accepted, $peerId) {
-            if !message.IsText return
-            const o = WriteLiveSessionDecode(message.Data)
+        discard conn.OnMessage(fn(kind websocket.DataType, content values.Octets) void capture($session, $speaker, $known, $accepted, $peerId) {
+            if kind != websocket.DataType.Text return
+            const o = WriteLiveSessionDecode(content)
             if o.IsNull() return
             if !accepted.Get() {
                 if session.welcome(speaker, known, o) {
@@ -409,7 +415,7 @@ struct WriteLiveSession implements cells.Handle<WriteLiveSession> {
     }
 
     /// Lets a guest in who shows the key of the session, and tells how the document and the others stand.
-    fn welcome(self, conn websockets.Connection, cid String, o jsondoc.Object) bool {
+    fn welcome(self, conn websocket.Connection, cid String, o jsondoc.Object) bool {
         const t = o.GetStringMember("t") if o.HasMember("t") else ""
         if t != "hello" || !o.HasMember("key") || o.GetStringMember("key") != self.Token() {
             conn.Close(1008, "")
@@ -441,13 +447,13 @@ struct WriteLiveSession implements cells.Handle<WriteLiveSession> {
         }
         self.SetMode(Mode.Guest)
         self.SetLink(strings.Copy(link))
-        const ws = websockets.Connect(cells.OrEmpty(url)) else fault { return .Err(fault) }
+        const ws = websocket.NewClient(cells.OrEmpty(url)).Connect(streams.NoCancellable()) else fault { return .Err(fault) }
         self.SetWs(ws)
-        ws.SetMaximum(268435456)
+        ws.SetMaxIncomingPayloadSize(268435456)
         const session = self.Clone()
-        discard ws.OnMessage(fn(message websockets.Message) void capture($session) {
-            if !message.IsText return
-            const o = WriteLiveSessionDecode(message.Data)
+        discard ws.OnMessage(fn(kind websocket.DataType, content values.Octets) void capture($session) {
+            if kind != websocket.DataType.Text return
+            const o = WriteLiveSessionDecode(content)
             if o.IsNull() return
             const t = o.GetStringMember("t") if o.HasMember("t") else ""
             if t == "welcome" {
@@ -458,7 +464,7 @@ struct WriteLiveSession implements cells.Handle<WriteLiveSession> {
         })
         const ending = self.Clone()
         discard ws.OnClosed(fn() void capture($ending) {
-            ending.SetWs(websockets.NoConnection())
+            ending.SetWs(websocket.NoConnection())
             ending.EmitEnded(i18n.TrIn("singularity-write", "The live session ended."))
         })
         const hello = jsondoc.NewObject()
@@ -825,12 +831,12 @@ struct WriteLiveSession implements cells.Handle<WriteLiveSession> {
                 }
             }
             self.Server().Disconnect()
-            self.SetServer(websockets.NoServer())
+            self.SetServer(websocket.NoServer())
         }
         if !self.Ws().IsNull() && self.Ws().IsOpen() {
             self.Ws().Close(1000, "")
         }
-        self.SetWs(websockets.NoConnection())
+        self.SetWs(websocket.NoConnection())
         self.Sockets().Clear()
         self.Peers().Clear()
     }
@@ -848,11 +854,11 @@ fn writeLiveSessionFields() writeLiveSessionData {
         myId = ""
         peers = cells.TextMap<WriteLivePeer>(fn(value WriteLivePeer) WriteLivePeer { value.Clone() })
         currentState = NoLivePacket()
-        server = websockets.NoServer()
-        sockets = cells.TextMap<websockets.Connection>(fn(value websockets.Connection) websockets.Connection { value.Clone() })
+        server = websocket.NoServer()
+        sockets = cells.TextMap<websocket.Connection>(fn(value websocket.Connection) websocket.Connection { value.Clone() })
         token = ""
         nextId = 1
-        ws = websockets.NoConnection()
+        ws = websocket.NoConnection()
         folder = ""
         pollId = 0
         seq = 0
@@ -916,8 +922,7 @@ fn WriteLiveSessionDecode(bytes values.Octets) jsondoc.Object {
 }
 
 fn WriteLiveSessionLanAddress() String {
-    const a = websockets.LocalAddressTowards("192.0.2.1")
-    a if a != "" && a != "0.0.0.0" else "127.0.0.1"
+    live.LiveSessionLanAddress()
 }
 
 fn WriteLiveSessionParseLink(link String, &url String, &key String) bool {
