@@ -1,0 +1,1026 @@
+package write
+
+import sinty
+import sinty.appcore
+import sinty.cells
+import sinty.fibers
+import sinty.i18n
+import sinty.imaging
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import sinty.webview
+import sit
+import std.format
+import std.text as strings
+
+struct readyData {
+    run fn(Option<sit.Texture>) void
+}
+
+struct Ready implements cells.Handle<Ready> {
+    cell cells.Cell<readyData>
+
+    fn Clone(self) Ready { Ready { cell = self.cell.Clone() } }
+
+    fn Same(self, other Ready) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, texture Option<sit.Texture>) void { self.cell.With(fn(data readyData) void capture(texture) { runReady(data.run, texture) }) }
+}
+
+fn NoReady() Ready { Ready { cell = cells.NullCell<readyData>() } }
+
+fn NewReady($run fn(Option<sit.Texture>) void) Ready { Ready { cell = cells.NewCell<readyData>(readyData { run = run }) } }
+
+fn runReady(call fn(Option<sit.Texture>) void, texture Option<sit.Texture>) void { call(texture) }
+
+struct jobData {
+    key String
+    html String
+    waiters cells.List<ReadyHolder>
+}
+
+struct Job implements cells.Handle<Job> {
+    cell cells.Cell<jobData>
+
+    fn Clone(self) Job { Job { cell = self.cell.Clone() } }
+
+    fn Same(self, other Job) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Key(self) String { cells.Read(self.cell, fn(data jobData) String { strings.Copy(data.key) }) }
+
+    fn SetKey(self, value String) void { self.cell.Edit(fn(&data jobData) void capture(value) { data.key = strings.Copy(value) }) }
+
+    fn Html(self) String { cells.Read(self.cell, fn(data jobData) String { strings.Copy(data.html) }) }
+
+    fn SetHtml(self, value String) void { self.cell.Edit(fn(&data jobData) void capture(value) { data.html = strings.Copy(value) }) }
+
+    fn Waiters(self) cells.List<ReadyHolder> { cells.Read(self.cell, fn(data jobData) cells.List<ReadyHolder> { data.waiters.Clone() }) }
+
+    fn SetWaiters(self, value cells.List<ReadyHolder>) void { self.cell.Edit(fn(&data jobData) void capture(value) { data.waiters = value.Clone() }) }
+}
+
+fn NoJob() Job { Job { cell = cells.NullCell<jobData>() } }
+
+fn jobFields() jobData {
+
+    jobData {
+        key = ""
+        html = ""
+        waiters = cells.Handles<ReadyHolder>()
+    }
+}
+
+fn freshJob() Job {
+
+    Job { cell = cells.NewCell(jobFields()) }
+}
+
+fn NewJob() Job {
+    const made = freshJob()
+    made
+}
+
+struct readyHolderData {
+    cb Ready
+}
+
+struct ReadyHolder implements cells.Handle<ReadyHolder> {
+    cell cells.Cell<readyHolderData>
+
+    fn Clone(self) ReadyHolder { ReadyHolder { cell = self.cell.Clone() } }
+
+    fn Same(self, other ReadyHolder) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Cb(self) Ready { cells.Read(self.cell, fn(data readyHolderData) Ready { data.cb.Clone() }) }
+
+    fn SetCb(self, value Ready) void { self.cell.Edit(fn(&data readyHolderData) void capture(value) { data.cb = value.Clone() }) }
+}
+
+fn NoReadyHolder() ReadyHolder { ReadyHolder { cell = cells.NullCell<readyHolderData>() } }
+
+fn readyHolderFields() readyHolderData {
+
+    readyHolderData {
+        cb = NoReady()
+    }
+}
+
+fn freshReadyHolder() ReadyHolder {
+
+    ReadyHolder { cell = cells.NewCell(readyHolderFields()) }
+}
+
+fn NewReadyHolder(cb Ready) ReadyHolder {
+    const made = freshReadyHolder()
+    made.SetCb(cb.Clone())
+    made
+}
+
+struct writeTemplateThumbnailerData {
+    memory cells.Map<String, sit.Texture>
+    queue cells.List<Job>
+    pending cells.Map<String, Job>
+    viewValue Option<webview.WebView>
+    current Job
+    timeoutId u32
+}
+
+struct WriteTemplateThumbnailer implements cells.Handle<WriteTemplateThumbnailer> {
+    cell cells.Cell<writeTemplateThumbnailerData>
+
+    fn Clone(self) WriteTemplateThumbnailer { WriteTemplateThumbnailer { cell = self.cell.Clone() } }
+
+    fn Same(self, other WriteTemplateThumbnailer) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Memory(self) cells.Map<String, sit.Texture> { cells.Read(self.cell, fn(data writeTemplateThumbnailerData) cells.Map<String, sit.Texture> { data.memory.Clone() }) }
+
+    fn SetMemory(self, value cells.Map<String, sit.Texture>) void { self.cell.Edit(fn(&data writeTemplateThumbnailerData) void capture(value) { data.memory = value.Clone() }) }
+
+    fn Queue(self) cells.List<Job> { cells.Read(self.cell, fn(data writeTemplateThumbnailerData) cells.List<Job> { data.queue.Clone() }) }
+
+    fn SetQueue(self, value cells.List<Job>) void { self.cell.Edit(fn(&data writeTemplateThumbnailerData) void capture(value) { data.queue = value.Clone() }) }
+
+    fn Pending(self) cells.Map<String, Job> { cells.Read(self.cell, fn(data writeTemplateThumbnailerData) cells.Map<String, Job> { data.pending.Clone() }) }
+
+    fn SetPending(self, value cells.Map<String, Job>) void { self.cell.Edit(fn(&data writeTemplateThumbnailerData) void capture(value) { data.pending = value.Clone() }) }
+
+    fn View(self) Option<webview.WebView> { cells.Read(self.cell, fn(data writeTemplateThumbnailerData) Option<webview.WebView> { data.viewValue }) }
+
+    fn SetView(self, value Option<webview.WebView>) void { self.cell.Edit(fn(&data writeTemplateThumbnailerData) void capture(value) { data.viewValue = value }) }
+
+    fn Current(self) Job { cells.Read(self.cell, fn(data writeTemplateThumbnailerData) Job { data.current.Clone() }) }
+
+    fn SetCurrent(self, value Job) void { self.cell.Edit(fn(&data writeTemplateThumbnailerData) void capture(value) { data.current = value.Clone() }) }
+
+    fn TimeoutId(self) u32 { cells.Read(self.cell, fn(data writeTemplateThumbnailerData) u32 { data.timeoutId }) }
+
+    fn SetTimeoutId(self, value u32) void { self.cell.Edit(fn(&data writeTemplateThumbnailerData) void capture(value) { data.timeoutId = value }) }
+
+    fn Request(self, body String, cb Ready) void {
+        const dark = WriteTemplateThumbnailerDarkScheme()
+        const accent = sinty.CurrentAccentHex()
+        const key = platform.ComputeForText(platform.ChecksumType.Sha256, WriteTemplateThumbnailerVersion() + "\n" + ("dark" if dark else "light") + "\n" + accent + "\n" + body)
+        match self.Memory().Get(key) {
+            Some(hit): {
+                cb.Call(.Some(hit))
+                return
+            }
+            None: {}
+        }
+        const path = values.JoinPath([WriteTemplateThumbnailerCacheDir(), key + ".png"])
+        if values.FileExists(path) {
+            var failure Option<values.Fault> = .None
+            while true {
+                const got = appcore.ReadTexture(path) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                const tex = got
+                self.Memory().Set(key, tex)
+                cb.Call(.Some(tex))
+                return
+            }
+        }
+        var job = values.ValueOr<Job>(self.Pending().Get(key), NoJob())
+        if job.IsNull() {
+            job = NewJob()
+            job.SetKey(strings.Copy(key))
+            job.SetHtml(self.PageHtml(body, accent, dark))
+            self.Pending().Set(key, job.Clone())
+            self.Queue().Add(job.Clone())
+        }
+        job.Waiters().Add(NewReadyHolder(cb))
+        if self.Current().IsNull() {
+            self.Next()
+        }
+    }
+
+    fn PageHtml(self, body String, accent String, dark bool) String {
+        const html = NewParser().ToFullHtml(body, accent, dark, 60)
+        const page = "html{width:" + format.I32(WriteTemplateThumbnailerPageWidth()) + "px;height:" + format.I32(WriteTemplateThumbnailerPageHeight()) + "px;overflow:hidden}body{max-width:none;margin:0;padding:44px 52px;font-size:17px;box-sizing:border-box;min-height:" + format.I32(WriteTemplateThumbnailerPageHeight()) + "px}h1{margin-top:0}"
+        return values.Replaced(html, "</style>", page + "</style>")
+    }
+
+    fn Next(self) void {
+        self.SetCurrent(self.Queue().RemoveAt(0) if self.Queue().Size() > 0 else NoJob())
+        if self.Current().IsNull() return
+        if self.View().IsNone() {
+            const page = webview.NewWebView()
+            const loaded = self.Clone()
+            discard page.OnLoad(fn(event webview.WebLoadEvent) void capture($loaded) { loaded.OnLoadChanged(event) })
+            self.SetView(.Some(page))
+        }
+        const owner = self.Clone()
+        self.SetTimeoutId(sit.AddTimeoutSeconds(0, 8, fn() bool capture($owner) {
+            owner.SetTimeoutId(0)
+            owner.Finish(.None)
+            return false
+        }))
+        values.Must(self.View()).LoadHtml(self.Current().Html(), .None)
+    }
+
+    fn OnLoadChanged(self, ev webview.WebLoadEvent) void {
+        if !ev.Same(.Finished) || self.Current().IsNull() return
+        const page = self.View() else { return }
+        const job = self.Current()
+        const owner = self.Clone()
+        page.Snapshot(true, false, fn(shot Option<sit.Texture>) void capture($owner, $job) {
+            if !job.Same(owner.Current()) return
+            const taken = shot else {
+                values.Warn("Template thumbnail failed: no picture of the page")
+                owner.Finish(.None)
+                return
+            }
+            match owner.Store(job.Key(), taken) {
+                Ok(made): { owner.Finish(made) }
+                Err(e): {
+                    values.Warn("Template thumbnail failed: " + e.Message)
+                    owner.Finish(.None)
+                }
+            }
+        })
+    }
+
+    fn Store(self, key String, shot sit.Texture) Result<Option<sit.Texture>, values.Fault> {
+        const picture = shot.SaveToPngBytes() else { return .Err(values.NewFault("GLib.IOError.FAILED", "the page picture could not be written")) }
+        const full = imaging.DecodeRaster(values.OctetsOfBytes(picture)) else { return .Err(values.NewFault("GLib.IOError.FAILED", "the page picture could not be read")) }
+        const h = numeric.MinInt(full.Height, full.Width * WriteTemplateThumbnailerPageHeight() / WriteTemplateThumbnailerPageWidth())
+        const page = topOfRaster(full, h)
+        const scaled = page.Scaled(WriteTemplateThumbnailerThumbWidth(), WriteTemplateThumbnailerThumbHeight()) else { return .Err(values.NewFault("GLib.IOError.FAILED", "the page picture could not be scaled")) }
+        const written = imaging.EncodePng(scaled) else { return .Err(values.NewFault("GLib.IOError.FAILED", "the thumbnail could not be written")) }
+        discard values.MakeDirectories(WriteTemplateThumbnailerCacheDir())
+        const path = values.JoinPath([WriteTemplateThumbnailerCacheDir(), key + ".png"])
+        const saved = values.WriteFile(path, written) else fault { return .Err(fault) }
+        discard saved
+        const tex = appcore.ReadTexture(path) else fault { return .Err(fault) }
+        self.Memory().Set(key, tex)
+        return .Ok(.Some(tex))
+    }
+
+    fn Finish(self, tex Option<sit.Texture>) void {
+        if self.TimeoutId() != 0 {
+            discard sit.RemoveSource(self.TimeoutId())
+            self.SetTimeoutId(0)
+        }
+        const job = self.Current()
+        self.SetCurrent(NoJob())
+        if !job.IsNull() {
+            discard self.Pending().Unset(job.Key())
+            for i in range(0, job.Waiters().Size(), 1) {
+                job.Waiters().At(i).Cb().Call(tex)
+            }
+        }
+        const owner = self.Clone()
+        discard sit.AddIdle(200, fn() bool capture($owner) {
+            if owner.Current().IsNull() {
+                owner.Next()
+            }
+            return false
+        })
+    }
+}
+
+fn NoWriteTemplateThumbnailer() WriteTemplateThumbnailer { WriteTemplateThumbnailer { cell = cells.NullCell<writeTemplateThumbnailerData>() } }
+
+fn writeTemplateThumbnailerFields() writeTemplateThumbnailerData {
+
+    writeTemplateThumbnailerData {
+        memory = cells.TextMap<sit.Texture>(fn(value sit.Texture) sit.Texture { value })
+        queue = cells.NewList<Job>(fn(value Job) Job { value.Clone() }, fn(left Job, right Job) bool { left.Same(right) })
+        pending = cells.TextMap<Job>(fn(value Job) Job { value.Clone() })
+        viewValue = .None
+        current = NoJob()
+        timeoutId = 0
+    }
+}
+
+fn freshWriteTemplateThumbnailer() WriteTemplateThumbnailer {
+
+    WriteTemplateThumbnailer { cell = cells.NewCell(writeTemplateThumbnailerFields()) }
+}
+
+fn NewWriteTemplateThumbnailer() WriteTemplateThumbnailer {
+    const made = freshWriteTemplateThumbnailer()
+    made
+}
+
+fn WriteTemplateThumbnailerPageWidth() i32 { 600 }
+
+fn WriteTemplateThumbnailerPageHeight() i32 { 800 }
+
+fn WriteTemplateThumbnailerThumbWidth() i32 { 300 }
+
+fn WriteTemplateThumbnailerThumbHeight() i32 { 400 }
+
+fn WriteTemplateThumbnailerVersion() String { "1" }
+
+@threadlocal
+var writeTemplateThumbnailerInstanceKept WriteTemplateThumbnailer = NoWriteTemplateThumbnailer()
+
+fn WriteTemplateThumbnailerInstance() WriteTemplateThumbnailer { writeTemplateThumbnailerInstanceKept.With(fn(value WriteTemplateThumbnailer) WriteTemplateThumbnailer { value.Clone() }) }
+
+fn SetWriteTemplateThumbnailerInstance(fresh WriteTemplateThumbnailer) void {
+    writeTemplateThumbnailerInstanceKept.Edit(fn(&value WriteTemplateThumbnailer) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn WriteTemplateThumbnailerGetDefault() WriteTemplateThumbnailer {
+    if WriteTemplateThumbnailerInstance().IsNull() {
+        SetWriteTemplateThumbnailerInstance(NewWriteTemplateThumbnailer())
+        fibers.Start(fn() void {
+            WriteTemplateThumbnailerPrune()
+        })
+    }
+    return WriteTemplateThumbnailerInstance()
+}
+
+fn WriteTemplateThumbnailerPrune() void {
+    const dir = platform.FileForPath(WriteTemplateThumbnailerCacheDir())
+    const cutoff = platform.DateTimeNowUtc().AddDays(-30).ToUnix()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = platform.EnumerateChildren(dir, true) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const en = got.Clone()
+        var infos = cells.NullList<platform.FileInfo>()
+        while true {
+            infos = en.NextFiles(64)
+            if !(!infos.IsNull()) break
+            for info in infos.Items() {
+                const mtime = info.GetModificationDateTime()
+                if !mtime.IsNull() && mtime.ToUnix() < cutoff && strings.EndsWith(info.GetName(), ".png") {
+                    discard platform.FileForPath(values.JoinPath([WriteTemplateThumbnailerCacheDir(), strings.Copy(info.GetName())])).Delete()
+                }
+            }
+        }
+        break
+    }
+}
+
+fn WriteTemplateThumbnailerDarkScheme() bool {
+    const settings = sit.SettingsGetDefault() else { return false }
+    settings.GetBool("sit-application-prefer-dark-theme")
+}
+
+fn WriteTemplateThumbnailerCacheDir() String {
+    return values.JoinPath([values.UserCacheDirectory(), "singularity-write", "thumbnails"])
+}
+
+struct writeTemplateThumbData {
+    w i32
+    h i32
+    paintable Option<sit.Paintable>
+}
+
+struct WriteTemplateThumb implements cells.Handle<WriteTemplateThumb> {
+    base sit.CustomWidget
+    cell cells.Cell<writeTemplateThumbData>
+
+    fn Clone(self) WriteTemplateThumb { WriteTemplateThumb { base = self.base cell = self.cell.Clone() } }
+
+    fn Same(self, other WriteTemplateThumb) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn W(self) i32 { cells.Read(self.cell, fn(data writeTemplateThumbData) i32 { data.w }) }
+
+    fn SetW(self, value i32) void { self.cell.Edit(fn(&data writeTemplateThumbData) void capture(value) { data.w = value }) }
+
+    fn H(self) i32 { cells.Read(self.cell, fn(data writeTemplateThumbData) i32 { data.h }) }
+
+    fn SetH(self, value i32) void { self.cell.Edit(fn(&data writeTemplateThumbData) void capture(value) { data.h = value }) }
+
+    fn PaintableKept(self) Option<sit.Paintable> { cells.Read(self.cell, fn(data writeTemplateThumbData) Option<sit.Paintable> { data.paintable }) }
+
+    fn SetPaintableKept(self, value Option<sit.Paintable>) void { self.cell.Edit(fn(&data writeTemplateThumbData) void capture(value) { data.paintable = value }) }
+
+    fn Paintable(self) Option<sit.Paintable> {
+        return self.PaintableKept()
+    }
+
+    fn SetPaintable(self, valueValue Option<sit.Paintable>) void {
+        self.SetPaintableKept(valueValue)
+        self.base.QueueDraw()
+    }
+}
+
+fn NoWriteTemplateThumb() WriteTemplateThumb { WriteTemplateThumb { base = sit.NoCustomWidget() cell = cells.NullCell<writeTemplateThumbData>() } }
+
+fn writeTemplateThumbFields() writeTemplateThumbData {
+
+    writeTemplateThumbData {
+        w = 0
+        h = 0
+        paintable = .None
+    }
+}
+
+fn freshWriteTemplateThumb() WriteTemplateThumb {
+    WriteTemplateThumb { base = sit.NewCustomWidget("widget") cell = cells.NewCell(writeTemplateThumbFields()) }
+}
+
+fn NewWriteTemplateThumb(width i32, height i32) WriteTemplateThumb {
+    const made = freshWriteTemplateThumb()
+    made.SetW(width)
+    made.SetH(height)
+    made.base.OnMeasure(fn(orientation sit.Orientation, _extent i32) sit.CustomMeasure capture(width, height) {
+        const size = width if orientation == sit.Orientation.Horizontal else height
+        sit.CustomMeasure { Minimum = size Natural = size MinimumBaseline = -1 NaturalBaseline = -1 }
+    })
+    const painted = made.cell.Weak()
+    made.base.OnSnapshot(fn(snapshot sit.Snapshot, across i32, down i32) void capture($painted) {
+        const data = painted.Get()
+        if data.IsNull() return
+        match cells.Read(data, fn(kept writeTemplateThumbData) Option<sit.Paintable> { kept.paintable }) {
+            Some(shown): { snapshot.AppendPaintable(shown, f64.From(across), f64.From(down)) }
+            None: {}
+        }
+    })
+    made.base.AddCssClass("write-template-thumb")
+    made.base.SetOverflow(sit.Overflow.Hidden)
+    made
+}
+
+struct writeTemplateGalleryData {
+    generation u32
+    cardWidth i32
+    builtinLimit i32
+    columns i32
+    grouped bool
+    chosenEvent cells.Signal<WriteTemplate>
+    renameRequestedEvent cells.Signal<WriteTemplate>
+    deleteRequestedEvent cells.Signal<WriteTemplate>
+}
+
+struct WriteTemplateGallery implements cells.Handle<WriteTemplateGallery> {
+    native Option<sit.Box>
+    cell cells.Cell<writeTemplateGalleryData>
+
+    fn Clone(self) WriteTemplateGallery { WriteTemplateGallery { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other WriteTemplateGallery) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sit.Box { values.Must(self.native) }
+
+    fn Generation(self) u32 { cells.Read(self.cell, fn(data writeTemplateGalleryData) u32 { data.generation }) }
+
+    fn SetGeneration(self, value u32) void { self.cell.Edit(fn(&data writeTemplateGalleryData) void capture(value) { data.generation = value }) }
+
+    fn CardWidth(self) i32 { cells.Read(self.cell, fn(data writeTemplateGalleryData) i32 { data.cardWidth }) }
+
+    fn SetCardWidth(self, value i32) void { self.cell.Edit(fn(&data writeTemplateGalleryData) void capture(value) { data.cardWidth = value }) }
+
+    fn BuiltinLimit(self) i32 { cells.Read(self.cell, fn(data writeTemplateGalleryData) i32 { data.builtinLimit }) }
+
+    fn SetBuiltinLimit(self, value i32) void { self.cell.Edit(fn(&data writeTemplateGalleryData) void capture(value) { data.builtinLimit = value }) }
+
+    fn Columns(self) i32 { cells.Read(self.cell, fn(data writeTemplateGalleryData) i32 { data.columns }) }
+
+    fn SetColumns(self, value i32) void { self.cell.Edit(fn(&data writeTemplateGalleryData) void capture(value) { data.columns = value }) }
+
+    fn Grouped(self) bool { cells.Read(self.cell, fn(data writeTemplateGalleryData) bool { data.grouped }) }
+
+    fn SetGrouped(self, value bool) void { self.cell.Edit(fn(&data writeTemplateGalleryData) void capture(value) { data.grouped = value }) }
+
+    fn OnChosen(self, $handler fn(WriteTemplate) void) u64 { cells.Read(self.cell, fn(data writeTemplateGalleryData) cells.Signal<WriteTemplate> { data.chosenEvent.Clone() }).Connect($handler) }
+
+    fn EmitChosen(self, template WriteTemplate) void { cells.Read(self.cell, fn(data writeTemplateGalleryData) cells.Signal<WriteTemplate> { data.chosenEvent.Clone() }).Emit(template) }
+
+    fn ForgetChosen(self, id u64) void { cells.Read(self.cell, fn(data writeTemplateGalleryData) cells.Signal<WriteTemplate> { data.chosenEvent.Clone() }).Disconnect(id) }
+
+    fn OnRenameRequested(self, $handler fn(WriteTemplate) void) u64 { cells.Read(self.cell, fn(data writeTemplateGalleryData) cells.Signal<WriteTemplate> { data.renameRequestedEvent.Clone() }).Connect($handler) }
+
+    fn EmitRenameRequested(self, template WriteTemplate) void { cells.Read(self.cell, fn(data writeTemplateGalleryData) cells.Signal<WriteTemplate> { data.renameRequestedEvent.Clone() }).Emit(template) }
+
+    fn ForgetRenameRequested(self, id u64) void { cells.Read(self.cell, fn(data writeTemplateGalleryData) cells.Signal<WriteTemplate> { data.renameRequestedEvent.Clone() }).Disconnect(id) }
+
+    fn OnDeleteRequested(self, $handler fn(WriteTemplate) void) u64 { cells.Read(self.cell, fn(data writeTemplateGalleryData) cells.Signal<WriteTemplate> { data.deleteRequestedEvent.Clone() }).Connect($handler) }
+
+    fn EmitDeleteRequested(self, template WriteTemplate) void { cells.Read(self.cell, fn(data writeTemplateGalleryData) cells.Signal<WriteTemplate> { data.deleteRequestedEvent.Clone() }).Emit(template) }
+
+    fn ForgetDeleteRequested(self, id u64) void { cells.Read(self.cell, fn(data writeTemplateGalleryData) cells.Signal<WriteTemplate> { data.deleteRequestedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data writeTemplateGalleryData) cells.Signal<WriteTemplate> { data.chosenEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data writeTemplateGalleryData) cells.Signal<WriteTemplate> { data.renameRequestedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data writeTemplateGalleryData) cells.Signal<WriteTemplate> { data.deleteRequestedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn Refresh(self) void {
+        self.SetGeneration(values.AddU32(self.Generation(), 1))
+        var child Option<sit.WidgetRef> = .None
+        while true {
+            child = self.base().GetFirstChild()
+            if !(!child.IsNone()) break
+            self.base().Remove(values.Must(child))
+        }
+        const builtin = WriteTemplatesBuiltin()
+        const mine = WriteTemplatesGetDefault().UserTemplates()
+        const first = cells.Handles<WriteTemplate>()
+        var n = 0
+        for t in builtin.Items() {
+            if self.BuiltinLimit() >= 0 && n >= self.BuiltinLimit() break
+            first.Add(t.Clone())
+            n += 1
+        }
+        self.base().Append(self.Section(i18n.TrIn("singularity-write", "Templates"), .Some(i18n.TrIn("singularity-write", "Placeholders such as the date and your name are filled in for you")) if self.Grouped() else .None, first))
+        if mine.Size() > 0 {
+            self.base().Append(self.Section(i18n.TrIn("singularity-write", "Your Templates"), .Some(i18n.TrIn("singularity-write", "Right-click a template to rename or delete it")) if self.Grouped() else .None, mine))
+        }
+    }
+
+    fn Section(self, title String, description Option<String>, items cells.List<WriteTemplate>) sit.WidgetRef {
+        const flow = sit.NewFlowBox()
+        flow.SetSelectionMode(sit.SelectionMode.None)
+        flow.SetHomogeneous(true)
+        flow.SetMinChildrenPerLine(values.UintOfI32(numeric.MinInt(2, self.Columns())))
+        flow.SetMaxChildrenPerLine(values.UintOfI32(self.Columns()))
+        flow.SetColumnSpacing(10)
+        flow.SetRowSpacing(10)
+        flow.AddCssClass("write-template-flow")
+        for t in items.Items() {
+            const cell = sit.NewFlowBoxChild()
+            cell.SetFocusable(false)
+            cell.SetChild(self.Card(t))
+            flow.Append(cell)
+        }
+        const box = sit.NewBox(sit.Orientation.Vertical, 4 if self.Grouped() else 12)
+        const lbl = sit.NewLabel(title)
+        lbl.AddCssClass("title-4" if self.Grouped() else "title-2")
+        lbl.SetHalign(sit.Align.Start)
+        box.Append(lbl)
+        if !description.IsNone() {
+            const sub = sit.NewLabel(cells.OrEmpty(description))
+            sub.AddCssClass("dim-label")
+            sub.SetHalign(sit.Align.Start)
+            sub.SetXalign(0)
+            sub.SetWrap(true)
+            sub.SetMarginBottom(8)
+            box.Append(sub)
+        }
+        box.Append(flow)
+        return box.AsWidget()
+    }
+
+    fn Card(self, t WriteTemplate) sit.WidgetRef {
+        const btn = sit.NewButton()
+        btn.AddCssClass("flat")
+        btn.AddCssClass("write-template-card")
+        btn.SetTooltipText(t.Description())
+        btn.SetValign(sit.Align.Start)
+        btn.SetHalign(sit.Align.Start)
+        const box = sit.NewBox(sit.Orientation.Vertical, 4)
+        const pic = NewWriteTemplateThumb(self.CardWidth(), self.CardWidth() * WriteTemplateThumbnailerPageHeight() / WriteTemplateThumbnailerPageWidth())
+        pic.base.SetHalign(sit.Align.Start)
+        pic.base.SetMarginBottom(4)
+        box.Append(pic.base)
+        const name = sit.NewLabel(t.Name())
+        name.AddCssClass("heading")
+        name.SetXalign(0)
+        name.SetEllipsize(sit.EllipsizeMode.End)
+        name.SetMaxWidthChars(1)
+        box.Append(name)
+        const desc = sit.NewLabel(t.Description())
+        desc.AddCssClass("caption")
+        desc.AddCssClass("dim-label")
+        desc.SetXalign(0)
+        desc.SetWrap(true)
+        desc.SetWrapMode(sit.WrapMode.WordChar)
+        desc.SetLines(2)
+        desc.SetEllipsize(sit.EllipsizeMode.End)
+        desc.SetMaxWidthChars(1)
+        desc.SetSizeRequest(self.CardWidth(), desc.GetSizeRequest()[1])
+        desc.SetValign(sit.Align.Start)
+        box.Append(desc)
+        box.SetSizeRequest(self.CardWidth(), -1)
+        btn.SetChild(box)
+        btn.UpdateProperty(sit.AccessibleProperty.Label, sit.AccessibleString(t.Name()))
+        btn.UpdateProperty(sit.AccessibleProperty.Description, sit.AccessibleString(t.Description()))
+        const gen = self.Generation()
+        const body = WriteTemplatesGetDefault().PreviewText(t)
+        const owner = self.Clone()
+        const pic2 = pic.Clone()
+        WriteTemplateThumbnailerGetDefault().Request(body, NewReady(fn(tex Option<sit.Texture>) void capture(gen, $owner, $pic2) {
+            if gen != owner.Generation() || tex.IsNone() return
+            pic2.SetPaintable(tex)
+        }))
+        const owner2 = self.Clone()
+        const t2 = t.Clone()
+        discard btn.OnClicked(fn() void capture($owner2, $t2) {
+            owner2.EmitChosen(t2)
+        })
+        if t.Removable() {
+            const click = sit.NewGestureClick()
+            click.SetButton(3)
+            const owner3 = self.Clone()
+            const t3 = t.Clone()
+            discard click.OnPressed(fn(nPress i32, x f64, y f64) void capture(click, $owner3, btn, $t3) {
+                discard click.SetState(sit.EventSequenceState.Claimed)
+                owner3.ShowMenu(btn.AsWidget(), t3, x, y)
+            })
+            btn.AddController(click)
+            const press = sit.NewGestureLongPress()
+            const owner4 = self.Clone()
+            const t4 = t.Clone()
+            discard press.OnPressed(fn(x f64, y f64) void capture($owner4, btn, $t4) {
+                owner4.ShowMenu(btn.AsWidget(), t4, x, y)
+            })
+            btn.AddController(press)
+            const keys = sit.NewEventControllerKey()
+            const owner5 = self.Clone()
+            const t5 = t.Clone()
+            discard keys.OnKeyPressed(fn(kv u32, kc u32, stateValue u32) bool capture($owner5, btn, $t5) {
+                if kv == sit.KeyMenu() || kv == sit.KeyF10() && (stateValue & sit.ModifierTypeShiftMask()) != 0 {
+                    owner5.ShowMenu(btn.AsWidget(), t5, f64.From(btn.GetWidth()) / 2.0, f64.From(btn.GetHeight()) / 2.0)
+                    return true
+                }
+                if kv == sit.KeyDelete() {
+                    owner5.EmitDeleteRequested(t5)
+                    return true
+                }
+                if kv == sit.KeyF2() {
+                    owner5.EmitRenameRequested(t5)
+                    return true
+                }
+                return false
+            })
+            btn.AddController(keys)
+        }
+        return btn.AsWidget()
+    }
+
+    fn ShowMenu(self, anchor sit.WidgetRef, t WriteTemplate, x f64, y f64) void {
+        const menu = sinty.NewContextMenu(anchor)
+        const owner = self.Clone()
+        const t2 = t.Clone()
+        menu.AddItem(i18n.TrIn("singularity-write", "Rename…"), "document-edit-symbolic", fn() void capture($owner, $t2) {
+            owner.EmitRenameRequested(t2)
+        })
+        const owner2 = self.Clone()
+        const t3 = t.Clone()
+        menu.AddItem(i18n.TrIn("singularity-write", "Delete"), "user-trash-symbolic", fn() void capture($owner2, $t3) {
+            owner2.EmitDeleteRequested(t3)
+        })
+        const rect = sit.Rectangle { X = values.IntOfF64(x) Y = values.IntOfF64(y) Width = 1 Height = 1 }
+        menu.Popover.SetPointingTo(.Some(rect))
+        discard menu.Popover.OnClosed(fn() void capture(menu) {
+            menu.Popover.Unparent()
+        })
+        menu.Popup()
+    }
+}
+
+fn NoWriteTemplateGallery() WriteTemplateGallery { WriteTemplateGallery { native = .None cell = cells.NullCell<writeTemplateGalleryData>() } }
+
+fn writeTemplateGalleryFields() writeTemplateGalleryData {
+
+    writeTemplateGalleryData {
+        generation = 0
+        cardWidth = 0
+        builtinLimit = 0
+        columns = 0
+        grouped = false
+        chosenEvent = cells.NewSignal<WriteTemplate>()
+        renameRequestedEvent = cells.NewSignal<WriteTemplate>()
+        deleteRequestedEvent = cells.NewSignal<WriteTemplate>()
+    }
+}
+
+fn freshWriteTemplateGallery() WriteTemplateGallery {
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    WriteTemplateGallery { native = .Some(base) cell = cells.NewCell(writeTemplateGalleryFields()) }
+}
+
+fn NewWriteTemplateGallery(cardWidth i32, columns i32, builtinLimit i32, grouped bool) WriteTemplateGallery {
+    const made = freshWriteTemplateGallery()
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(18)
+    made.SetCardWidth(cardWidth)
+    made.SetColumns(columns)
+    made.SetBuiltinLimit(builtinLimit)
+    made.SetGrouped(grouped)
+    made.base().AddCssClass("write-template-gallery")
+    const owner = made.Clone()
+    discard WriteTemplatesGetDefault().OnChanged(fn() void capture($owner) { discard owner.Refresh() })
+    const gs = sit.SettingsGetDefault()
+    if !gs.IsNone() {
+        const owner2 = made.Clone()
+        discard values.Must(gs).OnNotify("sit-application-prefer-dark-theme", fn() void capture($owner2) { discard owner2.Refresh() })
+    }
+    const owner3 = made.Clone()
+    sinty.OnAccentChanged(made.base(), fn() void capture($owner3) { discard owner3.Refresh() })
+    made.Refresh()
+    made
+}
+
+struct chosenData {
+    run fn(WriteTemplate) void
+}
+
+struct Chosen implements cells.Handle<Chosen> {
+    cell cells.Cell<chosenData>
+
+    fn Clone(self) Chosen { Chosen { cell = self.cell.Clone() } }
+
+    fn Same(self, other Chosen) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, template WriteTemplate) void { self.cell.With(fn(data chosenData) void capture(template) { runChosen(data.run, template) }) }
+}
+
+fn NoChosen() Chosen { Chosen { cell = cells.NullCell<chosenData>() } }
+
+fn NewChosen($run fn(WriteTemplate) void) Chosen { Chosen { cell = cells.NewCell<chosenData>(chosenData { run = run }) } }
+
+fn runChosen(call fn(WriteTemplate) void, template WriteTemplate) void { call(template) }
+
+struct thunkData {
+    run fn() void
+}
+
+struct Thunk implements cells.Handle<Thunk> {
+    cell cells.Cell<thunkData>
+
+    fn Clone(self) Thunk { Thunk { cell = self.cell.Clone() } }
+
+    fn Same(self, other Thunk) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self) void { self.cell.With(fn(data thunkData) void { runThunk(data.run) }) }
+}
+
+fn NoThunk() Thunk { Thunk { cell = cells.NullCell<thunkData>() } }
+
+fn NewThunk($run fn() void) Thunk { Thunk { cell = cells.NewCell<thunkData>(thunkData { run = run }) } }
+
+fn runThunk(call fn() void) void { call() }
+
+struct writeTemplateDialogsData {
+    made bool
+}
+
+struct WriteTemplateDialogs implements cells.Handle<WriteTemplateDialogs> {
+    cell cells.Cell<writeTemplateDialogsData>
+
+    fn Clone(self) WriteTemplateDialogs { WriteTemplateDialogs { cell = self.cell.Clone() } }
+
+    fn Same(self, other WriteTemplateDialogs) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoWriteTemplateDialogs() WriteTemplateDialogs { WriteTemplateDialogs { cell = cells.NullCell<writeTemplateDialogsData>() } }
+
+fn writeTemplateDialogsFields() writeTemplateDialogsData {
+
+    writeTemplateDialogsData {
+        made = true
+    }
+}
+
+fn freshWriteTemplateDialogs() WriteTemplateDialogs {
+
+    WriteTemplateDialogs { cell = cells.NewCell(writeTemplateDialogsFields()) }
+}
+
+fn NewWriteTemplateDialogs() WriteTemplateDialogs {
+    const made = freshWriteTemplateDialogs()
+    made
+}
+
+fn WriteTemplateDialogsMake(app sit.Application, parent sit.Window, title String, width i32, height i32) sinty.AppDialog {
+    const dlg = sinty.NewApplicationDialog(sinty.DefaultApplication(), "", -1, true)
+    dlg.Window.SetTitle(title)
+    dlg.Window.SetTransientFor(parent)
+    dlg.Window.SetDefaultSize(width, height)
+    return dlg
+}
+
+fn WriteTemplateDialogsFooter(dlg sinty.AppDialog) sit.Box {
+    const bar = sit.NewBox(sit.Orientation.Horizontal, 8)
+    bar.SetMarginEnd(18)
+    bar.SetMarginStart(bar.GetMarginEnd())
+    bar.SetMarginBottom(16)
+    bar.SetMarginTop(4)
+    const spacer = sit.NewBox(sit.Orientation.Horizontal, 0)
+    spacer.SetHexpand(true)
+    bar.Append(spacer)
+    bar.Append(dlg.AddCancelButton(""))
+    dlg.Content.Append(bar)
+    return bar
+}
+
+fn WriteTemplateDialogsChoose(app sit.Application, parent sit.Window, cb Chosen) void {
+    const dlg = WriteTemplateDialogsMake(app, parent, i18n.TrIn("singularity-write", "New from Template"), 760, 720)
+    const scroll = sit.NewScrolledWindow()
+    const policy = scroll.GetPolicy()
+    scroll.SetPolicy(sit.PolicyType.Never, policy.VscrollbarPolicy)
+    scroll.SetVexpand(true)
+    const gallery = NewWriteTemplateGallery(138, 4, -1, true)
+    gallery.base().SetMarginEnd(18)
+    gallery.base().SetMarginStart(gallery.base().GetMarginEnd())
+    gallery.base().SetMarginTop(6)
+    gallery.base().SetMarginBottom(12)
+    const cb2 = cb.Clone()
+    discard gallery.OnChosen(fn(t WriteTemplate) void capture(dlg, $cb2) {
+        dlg.CloseDialog()
+        cb2.Call(t)
+    })
+    discard gallery.OnRenameRequested(fn(t WriteTemplate) void capture(app, dlg) {
+        WriteTemplateDialogsRename(app, dlg, t)
+    })
+    discard gallery.OnDeleteRequested(fn(t WriteTemplate) void capture(app, dlg) {
+        WriteTemplateDialogsConfirmDelete(app, dlg, t)
+    })
+    scroll.SetChild(gallery.base())
+    dlg.Content.Append(scroll)
+    discard WriteTemplateDialogsFooter(dlg)
+    dlg.OpenDialog()
+}
+
+fn WriteTemplateDialogsSaveAs(app sit.Application, parent sit.Window, body String, suggested String, done Chosen) void {
+    const dlg = WriteTemplateDialogsMake(app, parent, i18n.TrIn("singularity-write", "Save as Template"), 440, 0)
+    const box = sit.NewBox(sit.Orientation.Vertical, 14)
+    box.SetMarginEnd(18)
+    box.SetMarginStart(box.GetMarginEnd())
+    box.SetMarginTop(6)
+    box.SetMarginBottom(8)
+    const g = sinty.NewDescribedPreferencesGroup(i18n.TrIn("singularity-write", "Template"), i18n.TrIn("singularity-write", "Use {{date}}, {{time}}, {{user}} and {{title}} to fill in details when a document is created"))
+    const name = sinty.NewEntryRow(i18n.TrIn("singularity-write", "Name"), "")
+    name.Entry.SetText(strings.Copy(suggested))
+    g.AddRow(name.AsWidget())
+    box.Append(g.AsWidget())
+    const hint = sit.NewLabel("")
+    hint.AddCssClass("caption")
+    hint.AddCssClass("dim-label")
+    hint.SetXalign(0)
+    hint.SetWrap(true)
+    box.Append(hint)
+    dlg.Content.Append(box)
+    const bar = WriteTemplateDialogsFooter(dlg)
+    const ok = sit.NewButtonWithLabel(i18n.TrIn("singularity-write", "Save"))
+    ok.AddCssClass("suggested-action")
+    bar.Append(ok)
+    const store = WriteTemplatesGetDefault()
+    const store2 = store.Clone()
+    const update = NewThunk(fn() void capture(name, ok, $store2, hint) {
+        const n = WriteTemplatesSafeName(name.Entry.GetText())
+        ok.SetSensitive(n != "")
+        const exists = n != "" && store2.FileForName(n).QueryExists()
+        hint.SetLabel(i18n.TrIn("singularity-write", "Replaces the existing template with this name") if exists else i18n.Fill1(i18n.TrIn("singularity-write", "Saved in %s"), values.Replaced(WriteTemplatesUserDir(), values.HomeDirectory(), "~")))
+        ok.SetLabel(i18n.TrIn("singularity-write", "Replace") if exists else i18n.TrIn("singularity-write", "Save"))
+    })
+    const update2 = update.Clone()
+    discard name.OnChanged(fn() void capture($update2) {
+        update2.Call()
+    })
+    update.Call()
+    const store3 = store.Clone()
+    const body2 = strings.Copy(body)
+    const done2 = done.Clone()
+    const commit = NewThunk(fn() void capture(ok, $store3, name, $body2, dlg, $done2, hint) {
+        if !ok.GetSensitive() return
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = store3.Save(name.Entry.GetText(), body2) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const f = got.Clone()
+            dlg.CloseDialog()
+            if !done2.IsNull() {
+                const t = store3.Find("user:" + cells.OrEmpty(f.GetPath()))
+                if !t.IsNull() {
+                    done2.Call(t)
+                }
+            }
+            break
+        }
+        match failure {
+            Some(e): {
+                hint.SetLabel(e.Message)
+            }
+            None: {}
+        }
+    })
+    const commit2 = commit.Clone()
+    discard ok.OnClicked(fn() void capture($commit2) {
+        commit2.Call()
+    })
+    const commit3 = commit.Clone()
+    discard name.Entry.OnActivate(fn() void capture($commit3) {
+        commit3.Call()
+    })
+    dlg.OpenDialog()
+    discard name.Row.GrabFocus()
+}
+
+fn WriteTemplateDialogsRename(app sit.Application, parent sit.Window, t WriteTemplate) void {
+    const dlg = sinty.NewConfirmDialog(app, i18n.TrIn("singularity-write", "Rename Template"), "text-x-generic-template", "", i18n.TrIn("singularity-write", "Rename"), sinty.ConfirmActionStyle.Suggested)
+    dlg.Dialog.Window.SetTransientFor(parent)
+    const entry = sit.NewEntry()
+    entry.SetText(t.Name())
+    entry.SetHexpand(true)
+    entry.SetActivatesDefault(false)
+    sinty.AttachEditableMenu(entry, true)
+    const err = sit.NewLabel("")
+    err.AddCssClass("caption")
+    err.AddCssClass("error")
+    err.SetVisible(false)
+    err.SetWrap(true)
+    dlg.CustomArea().Append(entry)
+    dlg.CustomArea().Append(err)
+    discard entry.OnChanged(fn() void capture(dlg, entry, err) {
+        dlg.SetPrimarySensitive(WriteTemplatesSafeName(entry.GetText()) != "")
+        err.SetVisible(false)
+    })
+    const t2 = t.Clone()
+    dlg.OnResponse(fn(r sinty.ConfirmResponse) void capture($t2, entry, parent) {
+        if r.Same(sinty.ConfirmResponse.Primary) { renameTemplate(t2, entry.GetText(), parent) }
+    })
+    const t3 = t.Clone()
+    discard entry.OnActivate(fn() void capture($t3, dlg, entry, parent) {
+        if !dlg.PrimarySensitive() return
+        renameTemplate(t3, entry.GetText(), parent)
+        dlg.Dialog.CloseDialog()
+    })
+    dlg.Present()
+    discard entry.GrabFocus()
+    entry.SelectRegion(0, -1)
+}
+
+fn renameTemplate(template WriteTemplate, name String, parent sit.Window) void {
+    match WriteTemplatesGetDefault().Rename(template, name) {
+        Ok(_): {}
+        Err(e): {
+            const msg = sinty.NewMessageDialog(parent, i18n.TrIn("singularity-write", "Can't Rename Template"), "dialog-error", e.Message, "")
+            msg.Dialog.Window.SetTransientFor(parent)
+            msg.Present()
+        }
+    }
+}
+
+fn WriteTemplateDialogsConfirmDelete(app sit.Application, parent sit.Window, t WriteTemplate) void {
+    const where = i18n.TrIn("singularity-write", "Moves the file from Templates to the trash.") if t.Kind() == WriteTemplateKind.Folder else i18n.TrIn("singularity-write", "Moves the template to the trash.")
+    const dlg = sinty.NewConfirmDialog(app, i18n.Fill1(i18n.TrIn("singularity-write", "Delete “%s”?"), t.Name()), "user-trash-full", where, i18n.TrIn("singularity-write", "Delete"), sinty.ConfirmActionStyle.Destructive)
+    dlg.Dialog.Window.SetTransientFor(parent)
+    const t2 = t.Clone()
+    discard dlg.OnResponse(fn(r sinty.ConfirmResponse) void capture($t2, parent) {
+        if !r.Same(sinty.ConfirmResponse.Primary) return
+        var failure Option<values.Fault> = .None
+        while true {
+            const done = WriteTemplatesGetDefault().Remove(t2) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            break
+        }
+        match failure {
+            Some(e): {
+                const msg = sinty.NewMessageDialog(parent, i18n.TrIn("singularity-write", "Can't Delete Template"), "dialog-error", e.Message, "")
+                msg.Dialog.Window.SetTransientFor(parent)
+                msg.Present()
+            }
+            None: {}
+        }
+    })
+    dlg.Present()
+}
+
+/// Returns the first rows of a picture.
+fn topOfRaster(full imaging.Raster, height i32) imaging.Raster {
+    imaging.Raster { Width = full.Width Height = height Channels = full.Channels Pixels = full.Pixels.Slice(0, full.Width * height * full.Channels) }
+}

@@ -1,0 +1,21 @@
+package write
+
+import sinty.cells
+import sinty.values
+
+fn Main(args cells.List<String>) i32 {
+    values.UseLocale()
+    var localeDir = "/usr/share/locale"
+    var failure Option<values.Fault> = .None
+    while true {
+        const exe = unported("main:12", "function GLib.FileUtils.read_link")
+        localeDir = values.JoinPath([values.DirectoryName(values.DirectoryName(exe)), "share", "locale"])
+        break
+    }
+    unported("main:15", "function GLib.Intl.bindtextdomain")
+    unported("main:16", "function GLib.Intl.bind_textdomain_codeset")
+    unported("main:17", "function GLib.Intl.textdomain")
+    const app = NewWriteApp()
+    unported("main:20", "call Singularity.SearchProviderService.export on Singularity.SearchProviderService")
+    return app.base().Native.Run(args.Clone())
+}

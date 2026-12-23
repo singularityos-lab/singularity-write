@@ -1,0 +1,53 @@
+package write
+
+import sinty.cells
+import sinty.values
+
+struct writeCollabBusData {
+    app weakWriteApp
+}
+
+struct WriteCollabBus implements cells.Handle<WriteCollabBus> {
+    cell cells.Cell<writeCollabBusData>
+
+    fn Clone(self) WriteCollabBus { WriteCollabBus { cell = self.cell.Clone() } }
+
+    fn Same(self, other WriteCollabBus) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn App(self) WriteApp { cells.Read(self.cell, fn(data writeCollabBusData) WriteApp { data.app.Get() }) }
+
+    fn SetApp(self, value WriteApp) void { self.cell.Edit(fn(&data writeCollabBusData) void capture(value) { data.app = value.Weak() }) }
+
+    fn Receive(self, title String, payload String, from String) Result<bool, values.Fault> {
+        return .Err(values.NewFault("GLib.IOError.NOT_SUPPORTED", "Write opens shared documents through a session"))
+    }
+
+    fn Join(self, session String, title String, snapshot String, role String, from String) Result<bool, values.Fault> {
+        self.App().JoinCollab(session, snapshot, from)
+        .Ok(true)
+    }
+}
+
+fn NoWriteCollabBus() WriteCollabBus { WriteCollabBus { cell = cells.NullCell<writeCollabBusData>() } }
+
+fn writeCollabBusFields() writeCollabBusData {
+
+    writeCollabBusData {
+        app = NoWriteApp().Weak()
+    }
+}
+
+fn freshWriteCollabBus() WriteCollabBus {
+
+    WriteCollabBus { cell = cells.NewCell(writeCollabBusFields()) }
+}
+
+fn NewWriteCollabBus(app WriteApp) WriteCollabBus {
+    const made = freshWriteCollabBus()
+    made.SetApp(app.Clone())
+    made
+}

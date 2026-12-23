@@ -1,0 +1,611 @@
+package write
+
+import sinty
+import sinty.appcore
+import sinty.cells
+import sinty.jsondoc
+import sinty.numeric
+import sinty.platform
+import sinty.values
+import sit.gio
+import std.format
+import std.text as strings
+
+fn WriteIntentsNone() String { "{\"type\":\"object\",\"properties\":{}}" }
+
+fn WriteIntentsTarget() String { "\"index\":{\"type\":\"integer\",\"description\":\"paragraph index from write_outline\"},\"match\":{\"type\":\"string\",\"description\":\"first paragraph containing this text\"}" }
+
+fn WriteIntentsText(args jsondoc.Object, key String) String {
+    return args.GetStringMember(key) if args.HasMember(key) else ""
+}
+
+fn WriteIntentsBrief(r WriteRichEditor) jsondoc.Node {
+    const b = jsondoc.NewBuilder()
+    b.BeginObject()
+    b.SetMemberName("path")
+    b.AddStringValue(cells.Or(r.File().GetPath(), "") if !r.File().IsNull() else "")
+    b.SetMemberName("modified")
+    b.AddBooleanValue(r.Modified())
+    b.EndObject()
+    return b.GetRoot()
+}
+
+fn WriteIntentsParaNode(doc Document, p Paragraph, index i32) jsondoc.Node {
+    const b = jsondoc.NewBuilder()
+    b.BeginObject()
+    b.SetMemberName("index")
+    b.AddIntValue(i64.From(index))
+    b.SetMemberName("style")
+    b.AddStringValue(p.Style())
+    const st = doc.Styles().Get(.Some(p.Style()))
+    b.SetMemberName("style_name")
+    b.AddStringValue(st.Name() if !st.IsNull() else p.Style())
+    b.SetMemberName("level")
+    b.AddIntValue(i64.From(doc.Styles().OutlineLevel(p) + 1))
+    b.SetMemberName("text")
+    b.AddStringValue(p.PlainText(false))
+    b.EndObject()
+    return b.GetRoot()
+}
+
+fn WriteIntentsFindPara(r WriteRichEditor, args jsondoc.Object, &index i32) Result<Paragraph, values.Fault> {
+    const list = StoryParagraphs(r.Doc().Body())
+    if args.HasMember("index") {
+        index = values.IntOfI64(args.GetIntMember("index"))
+        if index < 0 || index >= list.Size() {
+            return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "no paragraph " + format.I32(index) + ", the document has " + format.I32(list.Size())))
+        }
+        return .Ok(list.At(index))
+    }
+    const matchValue = WriteIntentsText(args, "match")
+    if matchValue != "" {
+        for i in range(0, list.Size(), 1) {
+            if strings.Contains(values.Down(list.At(i).PlainText(false)), values.Down(matchValue)) {
+                index = i
+                return .Ok(list.At(i))
+            }
+        }
+        return .Err(values.NewFault("GLib.IOError.NOT_FOUND", "no paragraph contains \"" + matchValue + "\""))
+    }
+    index = list.IndexOf(r.Ed().Focus().Para())
+    return .Ok(r.Ed().Focus().Para())
+}
+
+fn WriteIntentsResolveStyle(doc Document, name String) Result<String, values.Fault> {
+    for st in doc.Styles().List().Items() {
+        if st.IdValue() == name || st.Name() == name || values.Down(st.Name()) == values.Down(name) return .Ok(st.IdValue())
+    }
+    var known = cells.Texts()
+    for st2 in doc.Styles().List().Items() {
+        known.Add(st2.Name())
+    }
+    return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "no style \"" + name + "\"; styles: " + cells.Join(", ", known)))
+}
+
+fn WriteIntentsCommit(r WriteRichEditor) void {
+    r.TouchAll()
+    r.Ed().EmitChanged()
+    r.SetModified(true)
+    r.View().base.QueueDraw()
+}
+
+fn WriteIntentsVerified(n jsondoc.Node, ok bool) jsondoc.Node {
+    n.GetObject().SetBooleanMember("verified", ok)
+    return n.Clone()
+}
+
+fn WriteIntentsFindOptions(args jsondoc.Object) Result<FindOptions, values.Fault> {
+    const o = NewFindOptions()
+    o.SetQuery(WriteIntentsText(args, "find"))
+    if o.Query() == "" {
+        return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "find is empty"))
+    }
+    o.SetMatchCase(args.HasMember("match_case") && args.GetBooleanMember("match_case"))
+    o.SetWholeWord(args.HasMember("whole_word") && args.GetBooleanMember("whole_word"))
+    o.SetRegex(args.HasMember("regex") && args.GetBooleanMember("regex"))
+    return .Ok(o)
+}
+
+fn WriteIntentsInstall(app WriteApp) void {
+    writeIntentsAdd(app, "write_new", "Open a new blank document.", WriteIntentsNone(), .Undoable)
+    writeIntentsAdd(app, "write_open", "Open a document file.", "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}", .Read)
+    writeIntentsAdd(app, "write_type", "Write text at the cursor, on screen and undoable. A line break starts a new paragraph.", "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"]}", .Undoable)
+    writeIntentsAdd(app, "write_read", "Read the text of the open document.", WriteIntentsNone(), .Read)
+    writeIntentsAdd(app, "write_outline", "List every paragraph of the open document with its index, style, heading level and text. Use the index with the other write_ intents.", WriteIntentsNone(), .Read)
+    writeIntentsAdd(app, "write_set_style", "Give a paragraph a style such as Title, Subtitle, Heading 1 to Heading 6, Quote or Normal. Answers with the style read back from the document; verified is false if it did not take.", "{\"type\":\"object\",\"properties\":{" + WriteIntentsTarget() + ",\"style\":{\"type\":\"string\"}},\"required\":[\"style\"]}", .Undoable)
+    writeIntentsAdd(app, "write_format", "Format the whole text of a paragraph: bold, italic, underline, strike (on true or false), color or highlight (value #rrggbb), size (value in points), font (value family name).", "{\"type\":\"object\",\"properties\":{" + WriteIntentsTarget() + ",\"what\":{\"type\":\"string\",\"enum\":[\"bold\",\"italic\",\"underline\",\"strike\",\"color\",\"highlight\",\"size\",\"font\"]},\"on\":{\"type\":\"boolean\"},\"value\":{\"type\":\"string\"}},\"required\":[\"what\"]}", .Undoable)
+    writeIntentsAdd(app, "write_set_text", "Replace the text of a paragraph, keeping its style.", "{\"type\":\"object\",\"properties\":{" + WriteIntentsTarget() + ",\"text\":{\"type\":\"string\"}},\"required\":[\"text\"]}", .Undoable)
+    writeIntentsAdd(app, "write_insert_paragraph", "Insert a new paragraph after the given one (or at the end when no target is given), with an optional style.", "{\"type\":\"object\",\"properties\":{" + WriteIntentsTarget() + ",\"text\":{\"type\":\"string\"},\"style\":{\"type\":\"string\"}},\"required\":[\"text\"]}", .Undoable)
+    writeIntentsAdd(app, "write_delete_paragraph", "Delete a paragraph. Undoable with Ctrl+Z.", "{\"type\":\"object\",\"properties\":{" + WriteIntentsTarget() + "}}", .Undoable)
+    writeIntentsAdd(app, "write_insert_image", "Insert a picture file after a paragraph (or at the cursor). Takes a path on disk, never the clipboard.", "{\"type\":\"object\",\"properties\":{" + WriteIntentsTarget() + ",\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}", .Undoable)
+    const actionNames = jsondoc.NewArray()
+    for n in WriteActionsNames().Items() { actionNames.AddStringElement(n) }
+    const enumNode = jsondoc.ArrayNode(actionNames)
+    writeIntentsAdd(app, "write_action", "Run any command of the Write ribbon on the selection or cursor, exactly as the button does. value is the parameter some commands take (style name, font, size, color, alignment).", "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\",\"enum\":" + jsondoc.ToString(enumNode, false) + "},\"value\":{\"type\":\"string\"}},\"required\":[\"name\"]}", .Undoable)
+    writeIntentsAdd(app, "write_script", "Run a Write document script for edits the other intents do not cover: loops over paragraphs, headings and tables, set_style, set_text, format, append, insert_after, delete, set_cell, add_row. Answers with what the script printed and the outline after it ran.", "{\"type\":\"object\",\"properties\":{\"source\":{\"type\":\"string\"}},\"required\":[\"source\"]}", .Undoable)
+    writeIntentsAdd(app, "write_find", "Find text in the open document. Answers with every match: paragraph index and the text around it.", "{\"type\":\"object\",\"properties\":{\"find\":{\"type\":\"string\"},\"match_case\":{\"type\":\"boolean\"},\"whole_word\":{\"type\":\"boolean\"},\"regex\":{\"type\":\"boolean\"}},\"required\":[\"find\"]}", .Read)
+    writeIntentsAdd(app, "write_replace", "Replace every occurrence of a text in the open document, as Replace All does. With regex, \\1 or $1 in replace inserts a group. Undoable, and recorded as revisions when Track Changes is on.", "{\"type\":\"object\",\"properties\":{\"find\":{\"type\":\"string\"},\"replace\":{\"type\":\"string\"},\"match_case\":{\"type\":\"boolean\"},\"whole_word\":{\"type\":\"boolean\"},\"regex\":{\"type\":\"boolean\"}},\"required\":[\"find\",\"replace\"]}", .Undoable)
+    writeIntentsAdd(app, "write_insert_table", "Insert a table after a paragraph (or at the cursor), optionally filled: cells is a list of rows, each a list of cell texts. rows and cols default to the size of cells.", "{\"type\":\"object\",\"properties\":{" + WriteIntentsTarget() + ",\"rows\":{\"type\":\"integer\"},\"cols\":{\"type\":\"integer\"},\"cells\":{\"type\":\"array\",\"items\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}}}}", .Undoable)
+    writeIntentsAdd(app, "write_comment", "Add a review comment on a paragraph, anchored to the words given in quote (or to the whole paragraph).", "{\"type\":\"object\",\"properties\":{" + WriteIntentsTarget() + ",\"quote\":{\"type\":\"string\"},\"text\":{\"type\":\"string\"}},\"required\":[\"text\"]}", .Undoable)
+    writeIntentsAdd(app, "write_track_changes", "Turn Track Changes on or off, or accept or reject every recorded change. Answers with the state and how many changes are recorded.", "{\"type\":\"object\",\"properties\":{\"on\":{\"type\":\"boolean\"},\"resolve\":{\"type\":\"string\",\"enum\":[\"accept_all\",\"reject_all\"]}}}", .Undoable)
+    writeIntentsAdd(app, "write_export", "Export a copy of the open document to another file, the extension picks the format (pdf, docx, odt, rtf, html, md, txt, epub). The open document keeps its own file. A bare file name goes to Documents.", "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}", .Irreversible)
+    writeIntentsAdd(app, "write_save", "Save the open document, to its file or to a new path given with the format of its extension.", "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}}}", .Irreversible)
+    const owner = app.Clone()
+    app.Host().SetContextProvider(fn() String capture($owner) { writeIntentsContext(owner) })
+}
+
+fn writeIntentsArguments(call sinty.AgentCall) jsondoc.Object {
+    const node = jsondoc.Parse(call.Arguments) else problem {
+        discard problem
+        return jsondoc.NewObject()
+    }
+    const found = node.GetObject()
+    if found.IsNull() return jsondoc.NewObject()
+    found
+}
+
+fn writeIntentsFailure(fault values.Fault) sinty.IntentFailure {
+    if fault.Matches("GLib.IOError.NOT_FOUND") return .NotFound
+    if fault.Matches("GLib.IOError.INVALID_ARGUMENT") return .InvalidArgument
+    if fault.Matches("GLib.IOError.BUSY") return .Busy
+    if fault.Matches("GLib.IOError.NOT_SUPPORTED") return .NotSupported
+    .Failed
+}
+
+fn writeIntentsAdd(app WriteApp, name String, description String, schema String, $risk sinty.IntentRisk) void {
+    const owner = app.Clone()
+    const wanted = strings.Copy(name)
+    app.Host().AddIntent(name, description, schema, risk, fn(call sinty.AgentCall) void capture($owner, $wanted) {
+        match writeIntentsHandle(owner, wanted, writeIntentsArguments(call)) {
+            Ok(result): { sinty.ReplyIntent(call, "null" if result.IsNull() else jsondoc.ToString(result, false)) }
+            Err(fault): { sinty.FailIntent(call, writeIntentsFailure(fault), fault.Message) }
+        }
+    })
+}
+
+fn writeIntentsHandle(app WriteApp, name String, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    if name == "write_new" return writeIntentsNew(app, args)
+    if name == "write_open" return writeIntentsOpen(app, args)
+    if name == "write_type" return writeIntentsType(app, args)
+    if name == "write_read" return writeIntentsRead(app, args)
+    if name == "write_outline" return writeIntentsOutline(app, args)
+    if name == "write_set_style" return writeIntentsSetStyle(app, args)
+    if name == "write_format" return writeIntentsFormat(app, args)
+    if name == "write_set_text" return writeIntentsSetText(app, args)
+    if name == "write_insert_paragraph" return writeIntentsInsertParagraph(app, args)
+    if name == "write_delete_paragraph" return writeIntentsDeleteParagraph(app, args)
+    if name == "write_insert_image" return writeIntentsInsertImage(app, args)
+    if name == "write_action" return writeIntentsAction(app, args)
+    if name == "write_script" return writeIntentsScript(app, args)
+    if name == "write_find" return writeIntentsFind(app, args)
+    if name == "write_replace" return writeIntentsReplace(app, args)
+    if name == "write_insert_table" return writeIntentsInsertTable(app, args)
+    if name == "write_comment" return writeIntentsComment(app, args)
+    if name == "write_track_changes" return writeIntentsTrackChanges(app, args)
+    if name == "write_export" return writeIntentsExport(app, args)
+    if name == "write_save" return writeIntentsSave(app, args)
+    .Err(values.NewFault("GLib.IOError.NOT_FOUND", name))
+}
+
+fn writeIntentsNew(app WriteApp, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    discard args
+    .Ok(WriteIntentsBrief(app.AgentNew()))
+}
+
+fn writeIntentsOpen(app WriteApp, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    app.OpenDocument(platform.FileForPath(WriteIntentsText(args, "path")))
+    .Ok(jsondoc.NoNode())
+}
+
+fn writeIntentsType(app WriteApp, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const r = app.AgentEditor() else fault { return .Err(fault) }
+    var first = true
+    for line in cells.Split(WriteIntentsText(args, "text"), "\n", 0).Items() {
+        if !first { r.Ed().SplitParagraph() }
+        first = false
+        r.Ed().InsertText(line, NoCharProps())
+    }
+    r.SetModified(true)
+    r.View().base.QueueDraw()
+    .Ok(WriteIntentsBrief(r))
+}
+
+fn writeIntentsRead(app WriteApp, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    discard args
+    const r = app.AgentEditor() else fault { return .Err(fault) }
+    const node = WriteIntentsBrief(r)
+    const whole = cells.NewWriter()
+    for p in StoryAll(r.Doc()).Items() { whole.Append(p.PlainText(false) + "\n") }
+    node.GetObject().SetStringMember("text", whole.Text())
+    .Ok(node)
+}
+
+fn writeIntentsParagraphs(doc Document, limit i32) jsondoc.Array {
+    const found = jsondoc.NewArray()
+    const list = StoryParagraphs(doc.Body())
+    for at in range(0, list.Size(), 1) {
+        if limit >= 0 && at >= limit break
+        found.AddElement(WriteIntentsParaNode(doc, list.At(at), at))
+    }
+    found
+}
+
+fn writeIntentsOutline(app WriteApp, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    discard args
+    const r = app.AgentEditor() else fault { return .Err(fault) }
+    const node = WriteIntentsBrief(r)
+    node.GetObject().SetArrayMember("paragraphs", writeIntentsParagraphs(r.Doc(), -1))
+    const styles = jsondoc.NewArray()
+    for st in r.Doc().Styles().List().Items() { styles.AddStringElement(st.Name()) }
+    node.GetObject().SetArrayMember("styles", styles)
+    .Ok(node)
+}
+
+fn writeIntentsSetStyle(app WriteApp, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const r = app.AgentEditor() else fault { return .Err(fault) }
+    if !r.Editable() return .Err(values.NewFault("GLib.IOError.PERMISSION_DENIED", "the document is read-only"))
+    var index = 0
+    const p = WriteIntentsFindPara(r, args, &index) else fault { return .Err(fault) }
+    const id = WriteIntentsResolveStyle(r.Doc(), WriteIntentsText(args, "style")) else fault { return .Err(fault) }
+    r.Ed().Checkpoint("Style", false)
+    p.SetStyle(id)
+    p.base.Touch()
+    WriteIntentsCommit(r)
+    const back = StoryParagraphs(r.Doc().Body())
+    const ok = index >= 0 && index < back.Size() && back.At(index).Style() == id
+    .Ok(WriteIntentsVerified(WriteIntentsParaNode(r.Doc(), p, index), ok))
+}
+
+fn writeIntentsFormat(app WriteApp, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const r = app.AgentEditor() else fault { return .Err(fault) }
+    if !r.Editable() return .Err(values.NewFault("GLib.IOError.PERMISSION_DENIED", "the document is read-only"))
+    var index = 0
+    const p = WriteIntentsFindPara(r, args, &index) else fault { return .Err(fault) }
+    const what = WriteIntentsText(args, "what")
+    const on = !args.HasMember("on") || args.GetBooleanMember("on")
+    const value = WriteIntentsText(args, "value")
+    r.Ed().Checkpoint("Format", false)
+    for it in p.Inlines().Items() {
+        if !writeIntentsFormat(it.Props(), what, on, value) return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "unknown format \"" + what + "\""))
+    }
+    p.base.Touch()
+    WriteIntentsCommit(r)
+    .Ok(WriteIntentsVerified(WriteIntentsParaNode(r.Doc(), p, index), p.Inlines().Size() > 0))
+}
+
+fn writeIntentsFormat(props CharProps, what String, on bool, value String) bool {
+    var known = true
+    match what {
+        "bold": { props.SetBold(TriOf(on)) }
+        "italic": { props.SetItalic(TriOf(on)) }
+        "underline": { props.SetUnderline(Underline.Single if on else Underline.None) }
+        "strike": { props.SetStrike(TriOf(on)) }
+        "color": { props.SetColor(.Some(strings.Copy(value))) }
+        "highlight": { props.SetHighlight(.Some(strings.Copy(value))) }
+        "size": { props.SetSize(values.ParseReal(value)) }
+        "font": { props.SetFont(.Some(strings.Copy(value))) }
+        _: { known = false }
+    }
+    known
+}
+
+fn writeIntentsSetText(app WriteApp, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const r = app.AgentEditor() else fault { return .Err(fault) }
+    if !r.Editable() return .Err(values.NewFault("GLib.IOError.PERMISSION_DENIED", "the document is read-only"))
+    var index = 0
+    const p = WriteIntentsFindPara(r, args, &index) else fault { return .Err(fault) }
+    const wanted = WriteIntentsText(args, "text")
+    r.Ed().Checkpoint("Replace Text", false)
+    const props = p.PropsAt(1) if p.Inlines().Size() > 0 else NewCharProps()
+    var at = 0
+    while at < p.Inlines().Size() {
+        if p.Inlines().At(at).AsMark().IsNull() {
+            discard p.Inlines().RemoveAt(at)
+        } else {
+            at += 1
+        }
+    }
+    p.InsertText(p.Length(), wanted, props, NoRevision())
+    p.base.Touch()
+    WriteIntentsCommit(r)
+    .Ok(WriteIntentsVerified(WriteIntentsParaNode(r.Doc(), p, index), p.PlainText(false) == wanted))
+}
+
+fn writeIntentsInsertParagraph(app WriteApp, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const r = app.AgentEditor() else fault { return .Err(fault) }
+    if !r.Editable() return .Err(values.NewFault("GLib.IOError.PERMISSION_DENIED", "the document is read-only"))
+    var id = "Normal"
+    if WriteIntentsText(args, "style") != "" {
+        const named = WriteIntentsResolveStyle(r.Doc(), WriteIntentsText(args, "style")) else fault { return .Err(fault) }
+        id = strings.Copy(named)
+    }
+    r.Ed().Checkpoint("Insert Paragraph", false)
+    const np = NewParagraph(id)
+    np.InsertText(0, WriteIntentsText(args, "text"), NewCharProps(), NoRevision())
+    if args.HasMember("index") || WriteIntentsText(args, "match") != "" {
+        var index = 0
+        const beside = WriteIntentsFindPara(r, args, &index) else fault { return .Err(fault) }
+        const parent = beside.base.Parent()
+        if parent.IsNull() return .Err(values.NewFault("GLib.IOError.FAILED", "the paragraph is not in the document"))
+        parent.Insert(parent.Items().IndexOf(beside.base) + 1, np.base)
+    } else {
+        const body = r.Doc().Body()
+        const last = body.Get(body.Size() - 1).AsParagraph() if body.Size() > 0 else NoParagraph()
+        if !last.IsNull() && last.IsEmpty() && body.Size() > 1 {
+            body.Insert(body.Size() - 1, np.base)
+        } else {
+            body.Add(np.base)
+        }
+    }
+    WriteIntentsCommit(r)
+    const at = StoryParagraphs(r.Doc().Body()).IndexOf(np)
+    .Ok(WriteIntentsVerified(WriteIntentsParaNode(r.Doc(), np, at), at >= 0))
+}
+
+fn writeIntentsDeleteParagraph(app WriteApp, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const r = app.AgentEditor() else fault { return .Err(fault) }
+    if !r.Editable() return .Err(values.NewFault("GLib.IOError.PERMISSION_DENIED", "the document is read-only"))
+    var index = 0
+    const p = WriteIntentsFindPara(r, args, &index) else fault { return .Err(fault) }
+    const list = p.base.Parent()
+    if list.IsNull() return .Err(values.NewFault("GLib.IOError.FAILED", "the paragraph is not in the document"))
+    const removed = WriteIntentsParaNode(r.Doc(), p, index)
+    r.Ed().Checkpoint("Delete Paragraph", false)
+    discard list.Items().Remove(p.base)
+    if list.Size() == 0 { list.Add(NewParagraph("Normal").base) }
+    WriteIntentsCommit(r)
+    .Ok(WriteIntentsVerified(removed, !StoryParagraphs(r.Doc().Body()).Contains(p)))
+}
+
+fn writeIntentsPictures(doc Document) i32 {
+    var count = 0
+    for p in StoryParagraphs(doc.Body()).Items() {
+        for i in p.Inlines().Items() {
+            if !i.AsImageRun().IsNull() { count += 1 }
+        }
+    }
+    count
+}
+
+fn writeIntentsPlaceCursor(r WriteRichEditor, args jsondoc.Object) Result<bool, values.Fault> {
+    if !args.HasMember("index") && WriteIntentsText(args, "match") == "" return .Ok(false)
+    var index = 0
+    const p = WriteIntentsFindPara(r, args, &index) else fault { return .Err(fault) }
+    r.Ed().Select(NewPos(p, p.Length()), NewPos(p, p.Length()))
+    .Ok(true)
+}
+
+fn writeIntentsInsertImage(app WriteApp, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const r = app.AgentEditor() else fault { return .Err(fault) }
+    if !r.Editable() return .Err(values.NewFault("GLib.IOError.PERMISSION_DENIED", "the document is read-only"))
+    const file = platform.FileForPath(WriteIntentsText(args, "path"))
+    if !file.QueryExists() return .Err(values.NewFault("GLib.IOError.NOT_FOUND", "no file " + cells.OrEmpty(file.GetPath())))
+    const placed = writeIntentsPlaceCursor(r, args) else fault { return .Err(fault) }
+    if placed { r.Ed().SplitParagraph() }
+    const before = writeIntentsPictures(r.Doc())
+    r.InsertPictureFile(file)
+    WriteIntentsCommit(r)
+    const after = writeIntentsPictures(r.Doc())
+    const node = WriteIntentsBrief(r)
+    node.GetObject().SetIntMember("pictures", i64.From(after))
+    .Ok(WriteIntentsVerified(node, after > before))
+}
+
+fn writeIntentsAction(app WriteApp, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const r = app.AgentEditor() else fault { return .Err(fault) }
+    const name = WriteIntentsText(args, "name")
+    if !WriteActionsNames().Contains(name) return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "unknown command " + name))
+    var given = appcore.NoVariant()
+    if args.HasMember("value") {
+        given = appcore.VariantDouble(values.ParseReal(WriteIntentsText(args, "value"))) if WriteActionsIsDouble(name) else appcore.VariantString(WriteIntentsText(args, "value"))
+    }
+    r.Run(name, given)
+    const node = WriteIntentsBrief(r)
+    const index = StoryParagraphs(r.Doc().Body()).IndexOf(r.Ed().Focus().Para())
+    node.GetObject().SetMember("current", WriteIntentsParaNode(r.Doc(), r.Ed().Focus().Para(), index))
+    .Ok(node)
+}
+
+fn writeIntentsScript(app WriteApp, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const r = app.AgentEditor() else fault { return .Err(fault) }
+    if !r.Editable() return .Err(values.NewFault("GLib.IOError.PERMISSION_DENIED", "the document is read-only"))
+    const result = r.RunScript(WriteIntentsText(args, "source"))
+    r.SetModified(true)
+    const node = WriteIntentsBrief(r)
+    node.GetObject().SetStringMember("result", result)
+    node.GetObject().SetArrayMember("paragraphs", writeIntentsParagraphs(r.Doc(), 400))
+    .Ok(node)
+}
+
+fn writeIntentsFind(app WriteApp, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const r = app.AgentEditor() else fault { return .Err(fault) }
+    const options = WriteIntentsFindOptions(args) else fault { return .Err(fault) }
+    const list = StoryParagraphs(r.Doc().Body())
+    const matches = jsondoc.NewArray()
+    const found = FinderFindAll(r.Doc(), options) else fault { return .Err(fault) }
+    for m in found.Items() {
+        if matches.GetLength() == 200 break
+        const entry = jsondoc.NewObject()
+        entry.SetIntMember("index", i64.From(list.IndexOf(m.Para())))
+        entry.SetStringMember("match", m.Text())
+        entry.SetStringMember("paragraph", m.Para().PlainText(false))
+        matches.AddObjectElement(entry)
+    }
+    const node = WriteIntentsBrief(r)
+    node.GetObject().SetIntMember("count", i64.From(found.Size()))
+    node.GetObject().SetArrayMember("matches", matches)
+    .Ok(node)
+}
+
+fn writeIntentsReplace(app WriteApp, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const r = app.AgentEditor() else fault { return .Err(fault) }
+    if !r.Editable() return .Err(values.NewFault("GLib.IOError.PERMISSION_DENIED", "the document is read-only"))
+    const options = WriteIntentsFindOptions(args) else fault { return .Err(fault) }
+    const replacement = WriteIntentsText(args, "replace")
+    const count = FinderReplaceAll(r.Ed(), options, replacement, NoCharMutator()) else fault { return .Err(fault) }
+    WriteIntentsCommit(r)
+    const node = WriteIntentsBrief(r)
+    node.GetObject().SetIntMember("replaced", i64.From(count))
+    node.GetObject().SetBooleanMember("tracked", r.Doc().TrackChanges())
+    var left = false
+    if !r.Doc().TrackChanges() && !strings.Contains(replacement, WriteIntentsText(args, "find")) {
+        const rest = FinderFindAll(r.Doc(), options) else fault { return .Err(fault) }
+        left = rest.Size() > 0
+    }
+    .Ok(WriteIntentsVerified(node, count > 0 && !left))
+}
+
+fn writeIntentsInsertTable(app WriteApp, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const r = app.AgentEditor() else fault { return .Err(fault) }
+    if !r.Editable() return .Err(values.NewFault("GLib.IOError.PERMISSION_DENIED", "the document is read-only"))
+    const filled = args.GetArrayMember("cells") if args.HasMember("cells") else jsondoc.NewArray()
+    var rows = values.IntOfU32(filled.GetLength())
+    var cols = 0
+    for row in filled.GetElements().Items() { cols = numeric.MaxInt(cols, values.IntOfU32(row.GetArray().GetLength())) }
+    if args.HasMember("rows") { rows = numeric.MaxInt(rows, values.IntOfI64(args.GetIntMember("rows"))) }
+    if args.HasMember("cols") { cols = numeric.MaxInt(cols, values.IntOfI64(args.GetIntMember("cols"))) }
+    if rows < 1 || cols < 1 return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "give cells, or rows and cols"))
+    if rows > 500 || cols > 60 return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "a table holds at most 500 rows and 60 columns"))
+    const placed = writeIntentsPlaceCursor(r, args) else fault { return .Err(fault) }
+    discard placed
+    r.Ed().Checkpoint("Insert Table", false)
+    r.Ed().InsertTable(rows, cols)
+    const table = r.Ed().TableAt(r.Ed().Focus())
+    if table.IsNull() return .Err(values.NewFault("GLib.IOError.FAILED", "the table could not be placed here"))
+    const lines = filled.GetElements()
+    for i in range(0, numeric.MinInt(rows, lines.Size()), 1) {
+        const line = lines.At(i).GetArray().GetElements()
+        for j in range(0, numeric.MinInt(cols, line.Size()), 1) {
+            const cp = table.Rows().At(i).Cells().At(j).Blocks().Get(0).AsParagraph()
+            if cp.IsNull() continue
+            cp.InsertText(0, line.At(j).Text(), NewCharProps(), NoRevision())
+            cp.base.Touch()
+        }
+    }
+    WriteIntentsCommit(r)
+    const node = WriteIntentsBrief(r)
+    node.GetObject().SetIntMember("rows", i64.From(table.Rows().Size()))
+    node.GetObject().SetIntMember("cols", i64.From(table.Rows().At(0).Cells().Size()))
+    .Ok(WriteIntentsVerified(node, !table.base.Parent().IsNull() && table.Rows().Size() == rows))
+}
+
+fn writeIntentsComment(app WriteApp, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const r = app.AgentEditor() else fault { return .Err(fault) }
+    if !r.Editable() return .Err(values.NewFault("GLib.IOError.PERMISSION_DENIED", "the document is read-only"))
+    var index = 0
+    const p = WriteIntentsFindPara(r, args, &index) else fault { return .Err(fault) }
+    if p.Length() == 0 return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "the paragraph is empty, give one with text"))
+    var start = 0
+    var end = p.Length()
+    const quote = WriteIntentsText(args, "quote")
+    if quote != "" {
+        const options = NewFindOptions()
+        options.SetQuery(quote)
+        const found = FinderFindAll(r.Doc(), options) else fault { return .Err(fault) }
+        var hit = NoMatch()
+        for m in found.Items() {
+            if m.Para().Same(p) {
+                hit = m.Clone()
+                break
+            }
+        }
+        if hit.IsNull() return .Err(values.NewFault("GLib.IOError.NOT_FOUND", "paragraph " + format.I32(index) + " does not contain \"" + quote + "\""))
+        start = hit.Start()
+        end = hit.End()
+    }
+    const before = r.Doc().Comments().Size()
+    r.Ed().Select(NewPos(p, start), NewPos(p, end))
+    r.InsertComment(false)
+    if r.Doc().Comments().Size() == before return .Err(values.NewFault("GLib.IOError.FAILED", "the comment was not added"))
+    const c = r.Doc().Comments().Last()
+    const body = c.Blocks().Get(0).AsParagraph()
+    if !body.IsNull() {
+        body.InsertText(0, WriteIntentsText(args, "text"), NewCharProps(), NoRevision())
+        body.base.Touch()
+    }
+    r.CommentsPane().Refresh()
+    WriteIntentsCommit(r)
+    const node = WriteIntentsBrief(r)
+    node.GetObject().SetStringMember("id", c.IdValue())
+    node.GetObject().SetStringMember("author", c.Author())
+    node.GetObject().SetStringMember("text", c.Text())
+    node.GetObject().SetIntMember("comments", i64.From(r.Doc().Comments().Size()))
+    .Ok(WriteIntentsVerified(node, c.Text() == WriteIntentsText(args, "text")))
+}
+
+fn writeIntentsTrackChanges(app WriteApp, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const r = app.AgentEditor() else fault { return .Err(fault) }
+    if args.HasMember("on") && args.GetBooleanMember("on") != r.Doc().TrackChanges() {
+        r.Run("track-changes", appcore.NoVariant())
+        if args.GetBooleanMember("on") != r.Doc().TrackChanges() return .Err(values.NewFault("GLib.IOError.PERMISSION_DENIED", "the document is protected: changes are always tracked"))
+    }
+    const resolve = WriteIntentsText(args, "resolve")
+    if resolve != "" {
+        if resolve != "accept_all" && resolve != "reject_all" return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "resolve is accept_all or reject_all"))
+        if !r.Editable() return .Err(values.NewFault("GLib.IOError.PERMISSION_DENIED", "the document is read-only"))
+        r.Run(values.Replaced(resolve, "_", "-"), appcore.NoVariant())
+    }
+    const node = WriteIntentsBrief(r)
+    node.GetObject().SetBooleanMember("track_changes", r.Doc().TrackChanges())
+    node.GetObject().SetIntMember("changes", i64.From(ReviewCollect(r.Doc()).Size()))
+    .Ok(node)
+}
+
+fn writeIntentsExport(app WriteApp, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const r = app.AgentEditor() else fault { return .Err(fault) }
+    var path = WriteIntentsText(args, "path")
+    if !strings.StartsWith(path, "/") {
+        var folder = gio.GetUserSpecialDir(gio.UserDirectory.Documents)
+        if folder == "" { folder = values.HomeDirectory() }
+        path = values.JoinPath([strings.Copy(folder), strings.Copy(path)])
+    }
+    const file = platform.FileForPath(path)
+    const name = cells.OrEmpty(file.GetBasename())
+    const kind = FileFormatFromExtension(name)
+    if kind.Value() != FileFormat.Pdf.Value() && !kind.Writable() return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "Write cannot export to " + name + ", use pdf, docx, odt, rtf, html, md, txt or epub"))
+    const was = r.Modified()
+    const saved = WriteFilesSave(r, file, kind, false) else fault { return .Err(fault) }
+    discard saved
+    r.SetModified(was)
+    const node = WriteIntentsBrief(r)
+    node.GetObject().SetStringMember("exported", path)
+    node.GetObject().SetStringMember("format", kind.Label())
+    .Ok(WriteIntentsVerified(node, file.QueryExists()))
+}
+
+fn writeIntentsSave(app WriteApp, args jsondoc.Object) Result<jsondoc.Node, values.Fault> {
+    const r = app.AgentEditor() else fault { return .Err(fault) }
+    if WriteIntentsText(args, "path") != "" {
+        r.SetFile(platform.FileForPath(WriteIntentsText(args, "path")))
+        r.SetFormat(FileFormatFromExtension(cells.OrEmpty(r.File().GetBasename())))
+    }
+    if r.File().IsNull() return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", "the document has no file yet"))
+    const saved = WriteFilesSave(r, r.File(), r.Format(), true) else fault { return .Err(fault) }
+    discard saved
+    r.SetModified(false)
+    r.EmitTitleChanged()
+    r.UpdateStatus()
+    .Ok(WriteIntentsBrief(r))
+}
+
+fn writeIntentsContext(app WriteApp) String {
+    const r = app.AgentEditor() else problem {
+        discard problem
+        return ""
+    }
+    const node = WriteIntentsBrief(r)
+    const o = node.GetObject()
+    o.SetStringMember("title", cells.OrEmpty(r.File().GetBasename()) if !r.File().IsNull() else "Untitled")
+    const list = StoryParagraphs(r.Doc().Body())
+    const index = list.IndexOf(r.Ed().Focus().Para())
+    o.SetIntMember("paragraphs", i64.From(list.Size()))
+    o.SetMember("cursor", WriteIntentsParaNode(r.Doc(), r.Ed().Focus().Para(), index))
+    if r.Ed().HasSelection() {
+        const chosen = r.Ed().SelectedText()
+        o.SetStringMember("selection", cells.Substring(chosen, 0, cells.CharOffset(chosen, 2000)) if cells.CharCount(chosen) > 2000 else chosen + "")
+    }
+    o.SetBooleanMember("track_changes", r.Doc().TrackChanges())
+    o.SetIntMember("comments", i64.From(r.Doc().Comments().Size()))
+    o.SetBooleanMember("read_only", !r.Editable())
+    jsondoc.ToString(node, false)
+}

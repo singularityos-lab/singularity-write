@@ -1,0 +1,281 @@
+package write
+
+import sinty
+import sinty.appcore
+import sinty.cells
+import sinty.i18n
+import sinty.platform
+import sinty.values
+import sit.gio
+import std.text as strings
+import texts
+
+struct writeSearchProviderData {
+    app weakWriteApp
+    lastNeedles cells.List<String>
+}
+
+struct WriteSearchProvider implements cells.Handle<WriteSearchProvider> {
+    cell cells.Cell<writeSearchProviderData>
+
+    fn Clone(self) WriteSearchProvider { WriteSearchProvider { cell = self.cell.Clone() } }
+
+    fn Same(self, other WriteSearchProvider) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn App(self) WriteApp { cells.Read(self.cell, fn(data writeSearchProviderData) WriteApp { data.app.Get() }) }
+
+    fn SetApp(self, value WriteApp) void { self.cell.Edit(fn(&data writeSearchProviderData) void capture(value) { data.app = value.Weak() }) }
+
+    fn LastNeedles(self) cells.List<String> { cells.Read(self.cell, fn(data writeSearchProviderData) cells.List<String> { data.lastNeedles.Clone() }) }
+
+    fn SetLastNeedles(self, value cells.List<String>) void { self.cell.Edit(fn(&data writeSearchProviderData) void capture(value) { data.lastNeedles = value.Clone() }) }
+
+    fn GetInitialResults(self, terms cells.List<String>) cells.List<String> {
+        const needles = WriteSearchProviderNormalize(terms)
+        if needles.Size() == 0 return .Ok(cells.Texts())
+        self.SetLastNeedles(needles.Copy())
+        var hits = cells.Texts()
+        var bodyHits = cells.Texts()
+        for uri in WriteSearchProviderCandidates().Items() {
+            if !cancellable.IsNull() && cancellable.IsCancelled() break
+            const file = platform.FileForUri(uri)
+            const name = values.Down(WriteSearchProviderDisplayName(file))
+            if WriteSearchProviderAllIn(name, needles) {
+                hits.Add(strings.Copy(uri))
+            } else {
+                if WriteSearchProviderAllIn(values.Down(WriteSearchProviderReadText(file)), needles) {
+                    bodyHits.Add(strings.Copy(uri))
+                }
+            }
+            if hits.Size() + bodyHits.Size() >= WriteSearchProviderMaxResults() break
+        }
+        for uri2 in bodyHits.Items() {
+            hits.Add(strings.Copy(uri2))
+        }
+        return hits.Copy()
+    }
+
+    fn ReplyMetas(self, call sinty.SearchCall) void {
+        var metas = sinty.NewSearchMetas()
+        const needles = self.LastNeedles().Copy()
+        for at in range(0, call.Ids.Len(), 1) {
+            const id = call.Ids.At(at)
+            const file = platform.FileForUri(id)
+            if !file.QueryExists() continue
+            const name = WriteSearchProviderDisplayName(file)
+            var snippet = WriteSearchProviderFirstLine(WriteSearchProviderReadText(file), needles)
+            if cells.IsText(snippet, name) { snippet = .None }
+            var description = ""
+            if WriteSearchProviderIsNote(file) {
+                description = i18n.Fill1(i18n.TrIn("singularity-write", "Quick Note, %s"), cells.OrEmpty(snippet)) if !snippet.IsNone() else i18n.TrIn("singularity-write", "Quick Note")
+            } else {
+                description = cells.OrEmpty(snippet) if cells.OrEmpty(snippet) != "" else WriteSearchProviderFriendlyFolder(file)
+            }
+            var details = sinty.NewSearchMetaDetails()
+            details.Icon = .Some(WriteSearchProviderFileIcon(file))
+            var actions = sinty.NewSearchActions()
+            metas.AddDetailed(sinty.SearchMeta { Id = strings.Copy(id) Name = name Description = description Icon = "" Score = 0.0 }, $details, &actions)
+        }
+        sinty.ReplySearchMetas(call, &metas)
+    }
+
+    /// Answers one call of the desktop search.
+    fn Answer(self, call sinty.SearchCall) void {
+        const method = strings.Copy(call.Method)
+        match method {
+            "GetInitialResultSet": { self.replyResults(call) }
+            "GetSubsearchResultSet": { self.replyResults(call) }
+            "GetResultMetas": { self.ReplyMetas(call) }
+            "ActivateResult": {
+                self.App().OpenDocument(platform.FileForUri(call.Id))
+                sinty.ReplySearchDone(call)
+            }
+            "LaunchSearch": {
+                self.App().Activate()
+                sinty.ReplySearchDone(call)
+            }
+            _: { sinty.ReplySearchDone(call) }
+        }
+    }
+
+    fn replyResults(self, call sinty.SearchCall) void {
+        var terms = cells.Texts()
+        for at in range(0, call.Terms.Len(), 1) { terms.Add(call.Terms.At(at)) }
+        const found = self.GetInitialResults(terms)
+        var ids = texts.NewList()
+        for id in found.Items() { ids.Append(strings.Copy(id)) }
+        sinty.ReplySearchResults(call, ids)
+    }
+}
+
+fn NoWriteSearchProvider() WriteSearchProvider { WriteSearchProvider { cell = cells.NullCell<writeSearchProviderData>() } }
+
+fn writeSearchProviderFields() writeSearchProviderData {
+
+    writeSearchProviderData {
+        app = NoWriteApp().Weak()
+        lastNeedles = cells.Texts()
+    }
+}
+
+fn freshWriteSearchProvider() WriteSearchProvider {
+    WriteSearchProvider { cell = cells.NewCell(writeSearchProviderFields()) }
+}
+
+fn NewWriteSearchProvider(app WriteApp) WriteSearchProvider {
+    const made = freshWriteSearchProvider()
+    made.SetApp(app.Clone())
+    made
+}
+
+fn WriteSearchProviderMaxResults() i32 { 20 }
+
+fn WriteSearchProviderMaxRead() i64 { i64.From(512 * 1024) }
+
+fn WriteSearchProviderNormalize(terms cells.List<String>) cells.List<String> {
+    var result = cells.Texts()
+    for t in terms.Items() {
+        const s = values.Down(cells.Strip(t))
+        if s != "" {
+            result.Add(strings.Copy(s))
+        }
+    }
+    return result.Copy()
+}
+
+fn WriteSearchProviderAllIn(haystack String, needles cells.List<String>) bool {
+    for n in needles.Items() {
+        if !strings.Contains(haystack, n) return false
+    }
+    return true
+}
+
+fn WriteSearchProviderCandidates() cells.List<String> {
+    var uris = cells.Texts()
+    if sinty.AppSettings("dev.sinty.write").IsSome() {
+        const settings = appcore.NewSettings("dev.sinty.write")
+        for uri in settings.GetStrv("recent-files").Items() {
+            if strings.EndsWith(values.Down(uri), ".pdf") || uris.Contains(uri) continue
+            const file = platform.FileForUri(uri)
+            if !file.GetPath().IsNone() && file.QueryExists() {
+                uris.Add(strings.Copy(uri))
+            }
+        }
+    }
+    for uri in WriteSearchProviderNoteFiles().Items() {
+        if !uris.Contains(uri) {
+            uris.Add(strings.Copy(uri))
+        }
+    }
+    return uris.Copy()
+}
+
+fn WriteSearchProviderNoteFiles() cells.List<String> {
+    var uris = cells.Texts()
+    const dir = values.JoinPath([values.HomeDirectory(), "Documents"])
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = platform.EnumerateChildren(platform.FileForPath(dir), true) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const enumerator = got.Clone()
+        var info = platform.NoFileInfo()
+        while true {
+            info = enumerator.NextFile()
+            if !(!info.IsNull()) break
+            const name = info.GetName()
+            if strings.StartsWith(name, "singularity-note-") && strings.EndsWith(name, ".txt") {
+                uris.Add(platform.FileForPath(values.JoinPath([strings.Copy(dir), strings.Copy(name)])).GetUri())
+            }
+        }
+        break
+    }
+    return uris.Copy()
+}
+
+fn WriteSearchProviderFileIcon(file platform.File) gio.Icon {
+    match platform.QueryInfo(file, true) {
+        Ok(info): {
+            const kind = info.GetContentType() else { return .Themed(gio.NewThemedIcon("text-x-generic")) }
+            return gio.ContentTypeGetIcon(kind)
+        }
+        Err(_): {}
+    }
+    .Themed(gio.NewThemedIcon("text-x-generic"))
+}
+
+fn WriteSearchProviderIsNote(file platform.File) bool {
+    const name = cells.Or(file.GetBasename(), "")
+    return strings.StartsWith(name, "singularity-note-") && strings.EndsWith(name, ".txt")
+}
+
+fn WriteSearchProviderDisplayName(file platform.File) String {
+    if WriteSearchProviderIsNote(file) {
+        const line = WriteSearchProviderFirstLine(WriteSearchProviderReadText(file), cells.Texts())
+        return cells.OrEmpty(cells.CopyOption(line) if !line.IsNone() && !cells.IsText(line, "") else .Some(i18n.TrIn("singularity-write", "Quick Note")))
+    }
+    return cells.Or(file.GetBasename(), file.GetUri())
+}
+
+fn WriteSearchProviderReadText(file platform.File) String {
+    const path = file.GetPath()
+    if path.IsNone() return ""
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = platform.QueryInfo(file, true) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const info = got.Clone()
+        if info.GetSize() > WriteSearchProviderMaxRead() return ""
+        var contents Option<String> = .None
+        const got2 = values.ReadFile(cells.OrEmpty(path)) else fault {
+            failure = .Some(fault)
+            break
+        }
+        contents = .Some(got2.Text())
+        return values.ValidText(cells.OrEmpty(contents))
+    }
+    match failure {
+        Some(e): {
+            return ""
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn WriteSearchProviderFirstLine(text String, needles cells.List<String>) Option<String> {
+    var fallback Option<String> = .None
+    for raw in cells.Split(text, "\n", 0).Items() {
+        var line = cells.Strip(raw)
+        while strings.StartsWith(line, "#") {
+            line = cells.Strip(cells.Substring(line, 1, -1))
+        }
+        if line == "" continue
+        if fallback.IsNone() {
+            fallback = .Some(strings.Copy(line))
+        }
+        if needles.Size() == 0 || WriteSearchProviderAllIn(values.Down(line), needles) return .Some(WriteSearchProviderClip(line))
+    }
+    return .Some(WriteSearchProviderClip(cells.OrEmpty(fallback))) if !fallback.IsNone() else .None
+}
+
+fn WriteSearchProviderClip(line String) String {
+    if cells.CharCount(line) <= 80 return strings.Copy(line)
+    return cells.Substring(line, 0, cells.CharOffset(line, 79)) + "…"
+}
+
+fn WriteSearchProviderFriendlyFolder(file platform.File) String {
+    const parent = file.GetParent()
+    const path = cells.Or(parent.GetPath(), "") if !parent.IsNull() else ""
+    const home = values.HomeDirectory()
+    if path == home return "~"
+    if strings.StartsWith(path, home + "/") return "~" + cells.Substring(path, cells.Length(home), -1)
+    return path
+}

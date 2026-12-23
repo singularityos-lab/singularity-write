@@ -84,7 +84,7 @@ struct WriteTemplate implements cells.Handle<WriteTemplate> {
 
     fn LoadBody(self) String {
         if self.Kind() == WriteTemplateKind.Builtin {
-            return builtinTemplate(self.TemplateId())
+            return builtinTemplate(self.IdValue())
         }
         if self.File().IsNull() return ""
         var failure Option<values.Fault> = .None

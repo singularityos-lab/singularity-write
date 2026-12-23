@@ -1,0 +1,67 @@
+package write
+
+import gvariant
+import sinty
+import sinty.appcore
+import sinty.cells
+import sinty.i18n
+import sinty.values
+import sit
+
+struct writeWindowData {
+    root Option<sit.Box>
+    contentHbox Option<sit.Box>
+}
+
+struct WriteWindow implements cells.Handle<WriteWindow> {
+    native Option<sinty.AppWindow>
+    cell cells.Cell<writeWindowData>
+
+    fn Clone(self) WriteWindow { WriteWindow { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other WriteWindow) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sinty.AppWindow { values.Must(self.native) }
+
+    fn Root(self) sit.Box { cells.Read(self.cell, fn(data writeWindowData) sit.Box { values.Must(data.root) }) }
+
+    fn SetRoot(self, value sit.Box) void { self.cell.Edit(fn(&data writeWindowData) void capture(value) { data.root = .Some(value) }) }
+
+    fn ContentHbox(self) sit.Box { cells.Read(self.cell, fn(data writeWindowData) sit.Box { values.Must(data.contentHbox) }) }
+
+    fn SetContentHbox(self, value sit.Box) void { self.cell.Edit(fn(&data writeWindowData) void capture(value) { data.contentHbox = .Some(value) }) }
+}
+
+fn NoWriteWindow() WriteWindow { WriteWindow { native = .None cell = cells.NullCell<writeWindowData>() } }
+
+fn writeWindowFields() writeWindowData {
+
+    writeWindowData {
+        root = .None
+        contentHbox = .None
+    }
+}
+
+fn freshWriteWindow() WriteWindow {
+    const base = sinty.NoAppWindow()
+    WriteWindow { native = .Some(base) cell = cells.NewCell(writeWindowFields()) }
+}
+
+fn NewWriteWindow(app sit.Application) WriteWindow {
+    const made = freshWriteWindow()
+    made.base().Window.SetApplication(app)
+    made.base().SetTitle(i18n.TrIn("singularity-write", "Write"))
+    made.base().Window.SetDefaultSize(1140, 860)
+    const closeAct = sit.NewSimpleAction("close", .None)
+    const owner = made.Clone()
+    const chosen = fn(parameter appcore.Variant) void capture($owner) {
+        owner.base().Window.Close()
+    }
+    discard closeAct.OnActivate(fn(value Option<gvariant.Variant>) void capture($chosen) { chosen(appcore.VariantFrom(value)) })
+    values.Must(made.base().Window.AsApplicationWindow()).AddAction(closeAct)
+    made
+}

@@ -1,0 +1,984 @@
+package write
+
+import sinty.appcore
+import sinty.cells
+import sinty.collab
+import sinty.fibers
+import sinty.i18n
+import sinty.jsondoc
+import sinty.platform
+import sinty.values
+import sinty.websockets
+import sit
+import sit.gio
+import std.bytes
+import std.format
+import std.text as strings
+
+struct writeLivePeerData {
+    id String
+    name String
+    color String
+    host String
+    focus LivePosition
+    anchor LivePosition
+    seen i64
+}
+
+struct WriteLivePeer implements cells.Handle<WriteLivePeer> {
+    cell cells.Cell<writeLivePeerData>
+
+    fn Clone(self) WriteLivePeer { WriteLivePeer { cell = self.cell.Clone() } }
+
+    fn Same(self, other WriteLivePeer) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn IdValue(self) String { cells.Read(self.cell, fn(data writeLivePeerData) String { strings.Copy(data.id) }) }
+
+    fn SetIdValue(self, value String) void { self.cell.Edit(fn(&data writeLivePeerData) void capture(value) { data.id = strings.Copy(value) }) }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data writeLivePeerData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data writeLivePeerData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Color(self) String { cells.Read(self.cell, fn(data writeLivePeerData) String { strings.Copy(data.color) }) }
+
+    fn SetColor(self, value String) void { self.cell.Edit(fn(&data writeLivePeerData) void capture(value) { data.color = strings.Copy(value) }) }
+
+    fn Host(self) String { cells.Read(self.cell, fn(data writeLivePeerData) String { strings.Copy(data.host) }) }
+
+    fn SetHost(self, value String) void { self.cell.Edit(fn(&data writeLivePeerData) void capture(value) { data.host = strings.Copy(value) }) }
+
+    fn Focus(self) LivePosition { cells.Read(self.cell, fn(data writeLivePeerData) LivePosition { data.focus.Clone() }) }
+
+    fn SetFocus(self, value LivePosition) void { self.cell.Edit(fn(&data writeLivePeerData) void capture(value) { data.focus = value.Clone() }) }
+
+    fn Anchor(self) LivePosition { cells.Read(self.cell, fn(data writeLivePeerData) LivePosition { data.anchor.Clone() }) }
+
+    fn SetAnchor(self, value LivePosition) void { self.cell.Edit(fn(&data writeLivePeerData) void capture(value) { data.anchor = value.Clone() }) }
+
+    fn Seen(self) i64 { cells.Read(self.cell, fn(data writeLivePeerData) i64 { data.seen }) }
+
+    fn SetSeen(self, value i64) void { self.cell.Edit(fn(&data writeLivePeerData) void capture(value) { data.seen = value }) }
+}
+
+fn NoWriteLivePeer() WriteLivePeer { WriteLivePeer { cell = cells.NullCell<writeLivePeerData>() } }
+
+fn writeLivePeerFields() writeLivePeerData {
+
+    writeLivePeerData {
+        id = ""
+        name = ""
+        color = "#1c71d8"
+        host = ""
+        focus = NoLivePosition()
+        anchor = NoLivePosition()
+        seen = 0
+    }
+}
+
+fn freshWriteLivePeer() WriteLivePeer {
+
+    WriteLivePeer { cell = cells.NewCell(writeLivePeerFields()) }
+}
+
+fn NewWriteLivePeer() WriteLivePeer {
+    const made = freshWriteLivePeer()
+    made
+}
+
+enum Mode {
+    Host
+    Guest
+    Folder
+    Collab
+}
+
+methods Mode {
+    fn Value(self) i32 {
+        match self {
+            Host: 0
+            Guest: 1
+            Folder: 2
+            Collab: 3
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn ModeOf(value i32) Mode {
+    if value == 1 return Mode.Guest
+    if value == 2 return Mode.Folder
+    if value == 3 return Mode.Collab
+    Mode.Host
+}
+
+struct writeLiveSessionData {
+    mode Mode
+    link String
+    name String
+    color String
+    myId String
+    peers cells.Map<String, WriteLivePeer>
+    currentState LivePacket
+    server websockets.Server
+    sockets cells.Map<String, websockets.Connection>
+    token String
+    nextId i32
+    ws websockets.Connection
+    folder String
+    pollId u32
+    seq i32
+    processed cells.Set<String>
+    myPresence jsondoc.Object
+    collabSession String
+    collabHosting bool
+    collabRawId u64
+    collabJoinedId u64
+    collabEndedId u64
+    collabSent i32
+    packetEvent cells.Signal<LivePacket>
+    peersChangedEvent cells.Signal<bool>
+    endedEvent cells.Signal<String>
+    stateRequestedEvent cells.Signal<bool>
+}
+
+struct WriteLiveSession implements cells.Handle<WriteLiveSession> {
+    cell cells.Cell<writeLiveSessionData>
+
+    fn Clone(self) WriteLiveSession { WriteLiveSession { cell = self.cell.Clone() } }
+
+    fn Same(self, other WriteLiveSession) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Mode(self) Mode { cells.Read(self.cell, fn(data writeLiveSessionData) Mode { data.mode }) }
+
+    fn SetMode(self, value Mode) void { self.cell.Edit(fn(&data writeLiveSessionData) void capture(value) { data.mode = value }) }
+
+    fn Link(self) String { cells.Read(self.cell, fn(data writeLiveSessionData) String { strings.Copy(data.link) }) }
+
+    fn SetLink(self, value String) void { self.cell.Edit(fn(&data writeLiveSessionData) void capture(value) { data.link = strings.Copy(value) }) }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data writeLiveSessionData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data writeLiveSessionData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Color(self) String { cells.Read(self.cell, fn(data writeLiveSessionData) String { strings.Copy(data.color) }) }
+
+    fn SetColor(self, value String) void { self.cell.Edit(fn(&data writeLiveSessionData) void capture(value) { data.color = strings.Copy(value) }) }
+
+    fn MyId(self) String { cells.Read(self.cell, fn(data writeLiveSessionData) String { strings.Copy(data.myId) }) }
+
+    fn SetMyId(self, value String) void { self.cell.Edit(fn(&data writeLiveSessionData) void capture(value) { data.myId = strings.Copy(value) }) }
+
+    fn Peers(self) cells.Map<String, WriteLivePeer> { cells.Read(self.cell, fn(data writeLiveSessionData) cells.Map<String, WriteLivePeer> { data.peers.Clone() }) }
+
+    fn SetPeers(self, value cells.Map<String, WriteLivePeer>) void { self.cell.Edit(fn(&data writeLiveSessionData) void capture(value) { data.peers = value.Clone() }) }
+
+    fn CurrentState(self) LivePacket { cells.Read(self.cell, fn(data writeLiveSessionData) LivePacket { data.currentState.Clone() }) }
+
+    fn SetCurrentState(self, value LivePacket) void { self.cell.Edit(fn(&data writeLiveSessionData) void capture(value) { data.currentState = value.Clone() }) }
+
+    fn Server(self) websockets.Server { cells.Read(self.cell, fn(data writeLiveSessionData) websockets.Server { data.server.Clone() }) }
+
+    fn SetServer(self, value websockets.Server) void { self.cell.Edit(fn(&data writeLiveSessionData) void capture(value) { data.server = value.Clone() }) }
+
+    fn Sockets(self) cells.Map<String, websockets.Connection> { cells.Read(self.cell, fn(data writeLiveSessionData) cells.Map<String, websockets.Connection> { data.sockets.Clone() }) }
+
+    fn SetSockets(self, value cells.Map<String, websockets.Connection>) void { self.cell.Edit(fn(&data writeLiveSessionData) void capture(value) { data.sockets = value.Clone() }) }
+
+    fn Token(self) String { cells.Read(self.cell, fn(data writeLiveSessionData) String { strings.Copy(data.token) }) }
+
+    fn SetToken(self, value String) void { self.cell.Edit(fn(&data writeLiveSessionData) void capture(value) { data.token = strings.Copy(value) }) }
+
+    fn NextId(self) i32 { cells.Read(self.cell, fn(data writeLiveSessionData) i32 { data.nextId }) }
+
+    fn SetNextId(self, value i32) void { self.cell.Edit(fn(&data writeLiveSessionData) void capture(value) { data.nextId = value }) }
+
+    fn Ws(self) websockets.Connection { cells.Read(self.cell, fn(data writeLiveSessionData) websockets.Connection { data.ws.Clone() }) }
+
+    fn SetWs(self, value websockets.Connection) void { self.cell.Edit(fn(&data writeLiveSessionData) void capture(value) { data.ws = value.Clone() }) }
+
+    fn Folder(self) String { cells.Read(self.cell, fn(data writeLiveSessionData) String { strings.Copy(data.folder) }) }
+
+    fn SetFolder(self, value String) void { self.cell.Edit(fn(&data writeLiveSessionData) void capture(value) { data.folder = strings.Copy(value) }) }
+
+    fn PollId(self) u32 { cells.Read(self.cell, fn(data writeLiveSessionData) u32 { data.pollId }) }
+
+    fn SetPollId(self, value u32) void { self.cell.Edit(fn(&data writeLiveSessionData) void capture(value) { data.pollId = value }) }
+
+    fn Seq(self) i32 { cells.Read(self.cell, fn(data writeLiveSessionData) i32 { data.seq }) }
+
+    fn SetSeq(self, value i32) void { self.cell.Edit(fn(&data writeLiveSessionData) void capture(value) { data.seq = value }) }
+
+    fn Processed(self) cells.Set<String> { cells.Read(self.cell, fn(data writeLiveSessionData) cells.Set<String> { data.processed.Clone() }) }
+
+    fn SetProcessed(self, value cells.Set<String>) void { self.cell.Edit(fn(&data writeLiveSessionData) void capture(value) { data.processed = value.Clone() }) }
+
+    fn MyPresence(self) jsondoc.Object { cells.Read(self.cell, fn(data writeLiveSessionData) jsondoc.Object { data.myPresence.Clone() }) }
+
+    fn SetMyPresence(self, value jsondoc.Object) void { self.cell.Edit(fn(&data writeLiveSessionData) void capture(value) { data.myPresence = value.Clone() }) }
+
+    fn CollabSession(self) String { cells.Read(self.cell, fn(data writeLiveSessionData) String { strings.Copy(data.collabSession) }) }
+
+    fn SetCollabSession(self, value String) void { self.cell.Edit(fn(&data writeLiveSessionData) void capture(value) { data.collabSession = strings.Copy(value) }) }
+
+    fn CollabHosting(self) bool { cells.Read(self.cell, fn(data writeLiveSessionData) bool { data.collabHosting }) }
+
+    fn SetCollabHosting(self, value bool) void { self.cell.Edit(fn(&data writeLiveSessionData) void capture(value) { data.collabHosting = value }) }
+
+    fn CollabRawId(self) u64 { cells.Read(self.cell, fn(data writeLiveSessionData) u64 { data.collabRawId }) }
+
+    fn SetCollabRawId(self, value u64) void { self.cell.Edit(fn(&data writeLiveSessionData) void capture(value) { data.collabRawId = value }) }
+
+    fn CollabJoinedId(self) u64 { cells.Read(self.cell, fn(data writeLiveSessionData) u64 { data.collabJoinedId }) }
+
+    fn SetCollabJoinedId(self, value u64) void { self.cell.Edit(fn(&data writeLiveSessionData) void capture(value) { data.collabJoinedId = value }) }
+
+    fn CollabEndedId(self) u64 { cells.Read(self.cell, fn(data writeLiveSessionData) u64 { data.collabEndedId }) }
+
+    fn SetCollabEndedId(self, value u64) void { self.cell.Edit(fn(&data writeLiveSessionData) void capture(value) { data.collabEndedId = value }) }
+
+    fn CollabSent(self) i32 { cells.Read(self.cell, fn(data writeLiveSessionData) i32 { data.collabSent }) }
+
+    fn SetCollabSent(self, value i32) void { self.cell.Edit(fn(&data writeLiveSessionData) void capture(value) { data.collabSent = value }) }
+
+    fn OnPacket(self, $handler fn(LivePacket) void) u64 { cells.Read(self.cell, fn(data writeLiveSessionData) cells.Signal<LivePacket> { data.packetEvent.Clone() }).Connect($handler) }
+
+    fn EmitPacket(self, p LivePacket) void { cells.Read(self.cell, fn(data writeLiveSessionData) cells.Signal<LivePacket> { data.packetEvent.Clone() }).Emit(p) }
+
+    fn ForgetPacket(self, id u64) void { cells.Read(self.cell, fn(data writeLiveSessionData) cells.Signal<LivePacket> { data.packetEvent.Clone() }).Disconnect(id) }
+
+    fn OnPeersChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data writeLiveSessionData) cells.Signal<bool> { data.peersChangedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitPeersChanged(self) void { cells.Read(self.cell, fn(data writeLiveSessionData) cells.Signal<bool> { data.peersChangedEvent.Clone() }).Emit(true) }
+
+    fn ForgetPeersChanged(self, id u64) void { cells.Read(self.cell, fn(data writeLiveSessionData) cells.Signal<bool> { data.peersChangedEvent.Clone() }).Disconnect(id) }
+
+    fn OnEnded(self, $handler fn(String) void) u64 { cells.Read(self.cell, fn(data writeLiveSessionData) cells.Signal<String> { data.endedEvent.Clone() }).Connect($handler) }
+
+    fn EmitEnded(self, reason String) void { cells.Read(self.cell, fn(data writeLiveSessionData) cells.Signal<String> { data.endedEvent.Clone() }).Emit(reason) }
+
+    fn ForgetEnded(self, id u64) void { cells.Read(self.cell, fn(data writeLiveSessionData) cells.Signal<String> { data.endedEvent.Clone() }).Disconnect(id) }
+
+    fn OnStateRequested(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data writeLiveSessionData) cells.Signal<bool> { data.stateRequestedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitStateRequested(self) void { cells.Read(self.cell, fn(data writeLiveSessionData) cells.Signal<bool> { data.stateRequestedEvent.Clone() }).Emit(true) }
+
+    fn ForgetStateRequested(self, id u64) void { cells.Read(self.cell, fn(data writeLiveSessionData) cells.Signal<bool> { data.stateRequestedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data writeLiveSessionData) cells.Signal<LivePacket> { data.packetEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data writeLiveSessionData) cells.Signal<bool> { data.peersChangedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data writeLiveSessionData) cells.Signal<String> { data.endedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data writeLiveSessionData) cells.Signal<bool> { data.stateRequestedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn PresenceJson(self, id String, nm String, colValue String, f LivePosition, a LivePosition, host String) jsondoc.Object {
+        const o = jsondoc.NewObject()
+        o.SetStringMember("t", "presence")
+        o.SetStringMember("id", id)
+        o.SetStringMember("name", nm)
+        if host != "" {
+            o.SetStringMember("host", host)
+        }
+        o.SetStringMember("color", colValue)
+        const fj = WriteLiveSessionPosJson(f)
+        if !fj.IsNull() {
+            o.SetObjectMember("focus", fj)
+        }
+        const aj = WriteLiveSessionPosJson(a)
+        if !aj.IsNull() {
+            o.SetObjectMember("anchor", aj)
+        }
+        return o
+    }
+
+    fn DisplayName(self, peer WriteLivePeer) String {
+        if peer.Host() == "" return peer.Name()
+        var shared = peer.Name() == self.Name()
+        for other in self.Peers().Values().Items() {
+            if !other.Same(peer) && other.Name() == peer.Name() {
+                shared = true
+            }
+        }
+        return peer.Name() + " (" + peer.Host() + ")" if shared else peer.Name()
+    }
+
+    fn ReadPresence(self, o jsondoc.Object) void {
+        const id = o.GetStringMember("id")
+        if id == self.MyId() return
+        const p = values.ValueOr<WriteLivePeer>(self.Peers().Get(id), NoWriteLivePeer()) if self.Peers().Has(id) else NewWriteLivePeer()
+        p.SetIdValue(strings.Copy(id))
+        p.SetName(o.GetStringMember("name") if o.HasMember("name") else i18n.TrIn("singularity-write", "Guest"))
+        p.SetColor(o.GetStringMember("color") if o.HasMember("color") else "#1c71d8")
+        p.SetHost(o.GetStringMember("host") if o.HasMember("host") else "")
+        p.SetFocus(WriteLiveSessionPosFrom(o, "focus"))
+        p.SetAnchor(WriteLiveSessionPosFrom(o, "anchor"))
+        p.SetSeen(values.RealMicros())
+        self.Peers().Set(strings.Copy(id), p.Clone())
+        self.EmitPeersChanged()
+    }
+
+    fn Handle(self, o jsondoc.Object, from Option<String>) void {
+        const t = o.GetStringMember("t") if o.HasMember("t") else ""
+        if t == "ops" {
+            const pk = LivePacketFromJson(o)
+            if pk.Peer() == self.MyId() return
+            self.EmitPacket(pk)
+        } else {
+            if t == "presence" {
+                self.ReadPresence(o)
+            } else {
+                if t == "bye" {
+                    const id = o.GetStringMember("id")
+                    if self.Peers().Unset(id) {
+                        self.EmitPeersChanged()
+                    }
+                }
+            }
+        }
+    }
+
+    fn Broadcast(self, o jsondoc.Object, except Option<String>) void {
+        const text = WriteLiveSessionEncode(o)
+        const table = self.Sockets()
+        for key in table.Keys().Items() {
+            const entry = table.At(key)
+            if !cells.IsText(except, key) && entry.IsOpen() {
+                entry.SendText(text)
+            }
+        }
+    }
+
+    fn Host(self, stateValue LivePacket, port u32) Result<bool, values.Fault> {
+        self.SetMode(Mode.Host)
+        self.SetCurrentState(stateValue.Clone())
+        self.SetToken(cells.Substring(values.Replaced(values.NewUuid(), "-", ""), 0, 20))
+        const server = websockets.NewServer("SingularityWriteLive", "/write")
+        const session = self.Clone()
+        discard server.OnConnection(fn(conn websockets.Connection) void capture($session) { session.OnSocket(conn) })
+        self.SetServer(server)
+        const loopback = !values.EnvironmentText("SINGULARITY_WRITE_LIVE_LOOPBACK").IsNone()
+        const bound = server.Listen(loopback, port) else fault { return .Err(fault) }
+        self.SetLink("write-live://" + ("127.0.0.1" if loopback else WriteLiveSessionLanAddress()) + ":" + format.U32(bound) + "/?key=" + self.Token())
+        .Ok(true)
+    }
+
+    fn OnSocket(self, conn websockets.Connection) void {
+        const cid = "c" + format.I32(self.NextId())
+        self.SetNextId(self.NextId() + 1)
+        const accepted = values.NewFlagVar(false)
+        const peerId = values.NewTextVar("")
+        conn.SetMaximum(268435456)
+        const session = self.Clone()
+        const speaker = conn.Clone()
+        const known = strings.Copy(cid)
+        discard conn.OnMessage(fn(message websockets.Message) void capture($session, $speaker, $known, $accepted, $peerId) {
+            if !message.IsText return
+            const o = WriteLiveSessionDecode(message.Data)
+            if o.IsNull() return
+            if !accepted.Get() {
+                if session.welcome(speaker, known, o) {
+                    accepted.Set(true)
+                    peerId.Set(o.GetStringMember("id"))
+                }
+                return
+            }
+            const t = o.GetStringMember("t") if o.HasMember("t") else ""
+            if t == "ops" || t == "presence" { session.Broadcast(o, .Some(strings.Copy(known))) }
+            session.Handle(o, .Some(strings.Copy(known)))
+        })
+        const left = self.Clone()
+        discard conn.OnClosed(fn() void capture($left, $cid, $peerId) {
+            discard left.Sockets().Unset(cid)
+            const id = peerId.Get()
+            if id == "" || !left.Peers().Unset(id) return
+            const bye = jsondoc.NewObject()
+            bye.SetStringMember("t", "bye")
+            bye.SetStringMember("id", id)
+            left.Broadcast(bye, .None)
+            left.EmitPeersChanged()
+        })
+    }
+
+    /// Lets a guest in who shows the key of the session, and tells how the document and the others stand.
+    fn welcome(self, conn websockets.Connection, cid String, o jsondoc.Object) bool {
+        const t = o.GetStringMember("t") if o.HasMember("t") else ""
+        if t != "hello" || !o.HasMember("key") || o.GetStringMember("key") != self.Token() {
+            conn.Close(1008, "")
+            return false
+        }
+        self.Sockets().Set(strings.Copy(cid), conn.Clone())
+        self.EmitStateRequested()
+        const w = jsondoc.NewObject()
+        w.SetStringMember("t", "welcome")
+        w.SetObjectMember("state", self.CurrentState().ToJson())
+        conn.SendText(WriteLiveSessionEncode(w))
+        if !self.MyPresence().IsNull() { conn.SendText(WriteLiveSessionEncode(self.MyPresence())) }
+        for p in self.Peers().Values().Items() {
+            conn.SendText(WriteLiveSessionEncode(self.PresenceJson(p.IdValue(), p.Name(), p.Color(), p.Focus(), p.Anchor(), p.Host())))
+        }
+        true
+    }
+
+    fn Join(self, link String) Result<bool, values.Fault> {
+        var url Option<String> = .None
+        var key Option<String> = .None
+        var result String = ""
+        var result2 String = ""
+        const outcome = WriteLiveSessionParseLink(link, &result, &result2)
+        url = .Some(strings.Copy(result))
+        key = .Some(strings.Copy(result2))
+        if !outcome {
+            return .Err(values.NewFault("GLib.IOError.INVALID_ARGUMENT", i18n.TrIn("singularity-write", "This is not a live document link.")))
+        }
+        self.SetMode(Mode.Guest)
+        self.SetLink(strings.Copy(link))
+        const ws = websockets.Connect(cells.OrEmpty(url)) else fault { return .Err(fault) }
+        self.SetWs(ws)
+        ws.SetMaximum(268435456)
+        const session = self.Clone()
+        discard ws.OnMessage(fn(message websockets.Message) void capture($session) {
+            if !message.IsText return
+            const o = WriteLiveSessionDecode(message.Data)
+            if o.IsNull() return
+            const t = o.GetStringMember("t") if o.HasMember("t") else ""
+            if t == "welcome" {
+                session.EmitPacket(LivePacketFromJson(o.GetObjectMember("state")))
+                return
+            }
+            session.Handle(o, .None)
+        })
+        const ending = self.Clone()
+        discard ws.OnClosed(fn() void capture($ending) {
+            ending.SetWs(websockets.NoConnection())
+            ending.EmitEnded(i18n.TrIn("singularity-write", "The live session ended."))
+        })
+        const hello = jsondoc.NewObject()
+        hello.SetStringMember("t", "hello")
+        hello.SetStringMember("key", cells.OrEmpty(key))
+        hello.SetStringMember("id", self.MyId())
+        ws.SendText(WriteLiveSessionEncode(hello))
+        .Ok(true)
+    }
+
+    fn StartFolder(self, dir String, stateValue LivePacket) Result<bool, values.Fault> {
+        self.SetMode(Mode.Folder)
+        self.SetFolder(strings.Copy(dir))
+        discard values.MakeDirectories(self.Folder())
+        self.SetLink(self.Folder())
+        if !stateValue.IsNull() {
+            self.WriteFile("state-" + WriteLiveSessionStamp() + "-" + self.MyId() + ".json", stateValue.ToJson())
+        } else {
+            var newest Option<String> = .None
+            for n in self.ListNames().Items() {
+                if strings.StartsWith(n, "state-") && (newest.IsNone() || strings.Compare(strings.Copy(n), cells.OrEmpty(newest)) > 0) {
+                    newest = .Some(strings.Copy(n))
+                }
+            }
+            if newest.IsNone() {
+                return .Err(values.NewFault("GLib.IOError.NOT_FOUND", i18n.TrIn("singularity-write", "This folder has no live document yet.")))
+            }
+            const o = self.ReadFile(cells.OrEmpty(newest))
+            if !o.IsNull() {
+                self.EmitPacket(LivePacketFromJson(o))
+            }
+            const cut = cells.Substring(cells.OrEmpty(newest), 6, 16)
+            for n2 in self.ListNames().Items() {
+                if strings.StartsWith(n2, "ops-") && strings.Compare(cells.Substring(n2, 4, 16), strings.Copy(cut)) < 0 {
+                    discard self.Processed().Add(strings.Copy(n2))
+                }
+                if strings.StartsWith(n2, "state-") {
+                    discard self.Processed().Add(strings.Copy(n2))
+                }
+            }
+        }
+        for n in self.ListNames().Items() {
+            if strings.EndsWith(n, "-" + self.MyId() + ".json") || strings.Contains(n, "-" + self.MyId() + "-") {
+                discard self.Processed().Add(strings.Copy(n))
+            }
+        }
+        const owner = self.Clone()
+        self.SetPollId(sit.AddTimeout(0, 600, fn() bool capture($owner) {
+            owner.Poll()
+            return true
+        }))
+        .Ok(true)
+    }
+
+    fn ListNames(self) cells.List<String> {
+        const names = cells.Texts()
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = values.OpenFolder(self.Folder()) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const d = got.Clone()
+            var n Option<String> = .None
+            while true {
+                n = d.ReadName()
+                if !(!n.IsNone()) break
+                if strings.EndsWith(cells.OrEmpty(n), ".json") {
+                    names.Add(cells.OrEmpty(n))
+                }
+            }
+            break
+        }
+        names.Sort(fn(a String, b String) i32 {
+            strings.Compare(strings.Copy(a), strings.Copy(b))
+        })
+        return names
+    }
+
+    fn ReadFile(self, n String) jsondoc.Object {
+        var failure Option<values.Fault> = .None
+        while true {
+            var text Option<String> = .None
+            const got = values.ReadFile(values.JoinPath([self.Folder(), strings.Copy(n)])) else fault {
+                failure = .Some(fault)
+                break
+            }
+            text = .Some(got.Text())
+            return WriteLiveSessionDecodeText(cells.OrEmpty(text))
+        }
+        match failure {
+            Some(e): {
+                return jsondoc.NoObject()
+            }
+            None: {}
+        }
+        panic("not reached")
+    }
+
+    fn WriteFile(self, n String, o jsondoc.Object) void {
+        var failure Option<values.Fault> = .None
+        while true {
+            const done = WriteAtomically(values.JoinPath([self.Folder(), strings.Copy(n)]), values.OctetsOfText(WriteLiveSessionEncode(o))) else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            break
+        }
+        match failure {
+            Some(e): {
+                values.Warn("live folder: " + e.Message)
+            }
+            None: {}
+        }
+    }
+
+    fn Poll(self) void {
+        const names = self.ListNames()
+        const gone = cells.Texts()
+        for p in self.Peers().Keys().Items() {
+            if !names.Contains("presence-" + p + ".json") {
+                gone.Add(strings.Copy(p))
+            }
+        }
+        for g in gone.Items() {
+            discard self.Peers().Unset(g)
+        }
+        if gone.Size() > 0 {
+            self.EmitPeersChanged()
+        }
+        for n in names.Items() {
+            if strings.StartsWith(n, "presence-") {
+                if n == "presence-" + self.MyId() + ".json" continue
+                var failure Option<values.Fault> = .None
+                var failureContinue = false
+                while true {
+                    const got = platform.QueryInfo(platform.FileForPath(values.JoinPath([self.Folder(), strings.Copy(n)])), true) else fault {
+                        failure = .Some(fault)
+                        break
+                    }
+                    const info = got.Clone()
+                    const dt = info.GetModificationDateTime()
+                    const key = n + (format.I64(dt.ToUnix()) + format.I32(dt.GetMicrosecond()) if !dt.IsNull() else "")
+                    if self.Processed().Has(key) {
+                        failureContinue = true
+                        break
+                    }
+                    discard self.Processed().Add(strings.Copy(key))
+                    break
+                }
+                if failureContinue {
+                    continue
+                }
+                match failure {
+                    Some(e): {
+                        continue
+                    }
+                    None: {}
+                }
+                const o = self.ReadFile(n)
+                if !o.IsNull() {
+                    self.ReadPresence(o)
+                }
+                continue
+            }
+            if !strings.StartsWith(n, "ops-") || self.Processed().Has(n) continue
+            const o = self.ReadFile(n)
+            if o.IsNull() continue
+            discard self.Processed().Add(strings.Copy(n))
+            self.Handle(o, .None)
+        }
+    }
+
+    fn CollabWire(self, session String) void {
+        self.SetCollabSession(strings.Copy(session))
+        const client = collab.ClientGetDefault()
+        const owner = self.Clone()
+        self.SetCollabRawId(client.OnRaw(fn(sid String, author String, data String) void capture($owner) {
+            if !strings.Equal(sid, owner.CollabSession()) return
+            const o = WriteLiveSessionDecodeText(data)
+            if !o.IsNull() {
+                owner.Handle(o, .None)
+            }
+        }))
+        const owner3 = self.Clone()
+        const client3 = client.Clone()
+        self.SetCollabJoinedId(client.OnJoined(fn(sid String, who String) void capture($owner3, $client3) {
+            if !strings.Equal(sid, owner3.CollabSession()) || !owner3.CollabHosting() return
+            owner3.EmitStateRequested()
+            if !owner3.CurrentState().IsNull() {
+                const client2 = client3.Clone()
+                const owner2 = owner3.Clone()
+                fibers.Start(fn() void capture($client2, $owner2) {
+                    client2.UpdateSnapshot(owner2.CollabSession(), WriteLiveSessionEncode(owner2.CurrentState().ToJson()))
+                })
+            }
+            if !owner3.MyPresence().IsNull() {
+                client3.SendRaw(owner3.CollabSession(), WriteLiveSessionEncode(owner3.MyPresence()))
+            }
+        }))
+        const owner4 = self.Clone()
+        self.SetCollabEndedId(client.OnEnded(fn(sid String) void capture($owner4) {
+            if !strings.Equal(sid, owner4.CollabSession()) return
+            owner4.CollabUnwire()
+            owner4.EmitEnded(i18n.TrIn("singularity-write", "The live session ended."))
+        }))
+    }
+
+    fn CollabUnwire(self) void {
+        const client = collab.ClientGetDefault()
+        if self.CollabRawId() != 0 {
+            client.DisconnectHandler(self.CollabRawId())
+        }
+        if self.CollabJoinedId() != 0 {
+            client.DisconnectHandler(self.CollabJoinedId())
+        }
+        if self.CollabEndedId() != 0 {
+            client.DisconnectHandler(self.CollabEndedId())
+        }
+        self.SetCollabEndedId(0)
+        self.SetCollabJoinedId(self.CollabEndedId())
+        self.SetCollabRawId(self.CollabJoinedId())
+        self.SetCollabSession("")
+    }
+
+    fn HostCollab(self, stateValue LivePacket, person collab.Person, title String) Result<bool, values.Fault> {
+        self.SetCurrentState(stateValue.Clone())
+        const client = collab.ClientGetDefault()
+        if self.Mode() == Mode.Collab && self.CollabSession() != "" {
+            const done = client.Invite(self.CollabSession(), person.IdValue()) else fault { return .Err(fault) }
+            discard done
+            return .Ok(true)
+        }
+        const got = client.Share(person.IdValue(), "Document", title, WriteLiveSessionEncode(stateValue.ToJson()), false) else fault { return .Err(fault) }
+        const sid = strings.Copy(got)
+        self.SetMode(Mode.Collab)
+        self.SetCollabHosting(true)
+        self.SetLink("")
+        self.CollabWire(sid)
+        .Ok(true)
+    }
+
+    fn JoinCollab(self, session String, snapshot String) void {
+        self.SetMode(Mode.Collab)
+        self.SetCollabHosting(false)
+        self.CollabWire(session)
+        const o = WriteLiveSessionDecodeText(snapshot)
+        if !o.IsNull() {
+            self.EmitPacket(LivePacketFromJson(o))
+        }
+        if !self.MyPresence().IsNull() {
+            collab.ClientGetDefault().SendRaw(self.CollabSession(), WriteLiveSessionEncode(self.MyPresence()))
+        }
+    }
+
+    fn Send(self, p LivePacket) void {
+        p.SetPeer(self.MyId())
+        p.SetWho(self.Name())
+        const o = p.ToJson()
+        const subject = self.Mode()
+        match subject {
+            Collab: {
+                while true {
+                    if self.CollabSession() == "" break
+                    collab.ClientGetDefault().SendRaw(self.CollabSession(), WriteLiveSessionEncode(o))
+                    var holds = self.CollabHosting()
+                    if holds {
+                        self.SetCollabSent(self.CollabSent() + 1)
+                        holds = self.CollabSent() % 200 == 0
+                    }
+                    if holds {
+                        self.EmitStateRequested()
+                    }
+                    break
+                }
+            }
+            Host: {
+                self.Broadcast(o, .None)
+            }
+            Guest: {
+                if !self.Ws().IsNull() && self.Ws().IsOpen() {
+                    self.Ws().SendText(WriteLiveSessionEncode(o))
+                }
+            }
+            Folder: {
+                self.SetSeq(self.Seq() + 1)
+                const n = "ops-" + WriteLiveSessionStamp() + "-" + self.MyId() + "-" + values.PadZero(format.I32(self.Seq()), 6) + ".json"
+                discard self.Processed().Add(strings.Copy(n))
+                self.WriteFile(n, o)
+                if self.Seq() % 40 == 0 {
+                    self.EmitStateRequested()
+                }
+            }
+        }
+    }
+
+    fn PublishState(self, stateValue LivePacket) void {
+        self.SetCurrentState(stateValue.Clone())
+        if self.Mode() == Mode.Collab && self.CollabHosting() && self.CollabSession() != "" {
+            const owner = self.Clone()
+            const stateValue2 = stateValue.Clone()
+            fibers.Start(fn() void capture($owner, $stateValue2) {
+                collab.ClientGetDefault().UpdateSnapshot(owner.CollabSession(), WriteLiveSessionEncode(stateValue2.ToJson()))
+            })
+        }
+        if self.Mode() == Mode.Folder {
+            const n = "state-" + WriteLiveSessionStamp() + "-" + self.MyId() + ".json"
+            discard self.Processed().Add(strings.Copy(n))
+            self.WriteFile(n, stateValue.ToJson())
+        }
+    }
+
+    fn Presence(self, focus LivePosition, anchor LivePosition) void {
+        const o = self.PresenceJson(self.MyId(), self.Name(), self.Color(), focus, anchor, gio.GetHostName())
+        self.SetMyPresence(o.Clone())
+        const subject = self.Mode()
+        match subject {
+            Collab: {
+                if self.CollabSession() != "" {
+                    collab.ClientGetDefault().SendRaw(self.CollabSession(), WriteLiveSessionEncode(o))
+                }
+            }
+            Host: {
+                self.Broadcast(o, .None)
+            }
+            Guest: {
+                if !self.Ws().IsNull() && self.Ws().IsOpen() {
+                    self.Ws().SendText(WriteLiveSessionEncode(o))
+                }
+            }
+            Folder: {
+                self.WriteFile("presence-" + self.MyId() + ".json", o)
+            }
+        }
+    }
+
+    fn Leave(self) void {
+        if self.Mode() == Mode.Collab && self.CollabSession() != "" {
+            const bye = jsondoc.NewObject()
+            bye.SetStringMember("t", "bye")
+            bye.SetStringMember("id", self.MyId())
+            const client = collab.ClientGetDefault()
+            client.SendRaw(self.CollabSession(), WriteLiveSessionEncode(bye))
+            const sid = self.CollabSession()
+            self.CollabUnwire()
+            const client2 = client.Clone()
+            const sid2 = strings.Copy(sid)
+            fibers.Start(fn() void capture($client2, $sid2) {
+                discard client2.Leave(sid2)
+            })
+        }
+        if self.PollId() != 0 {
+            discard sit.RemoveSource(self.PollId())
+            self.SetPollId(0)
+        }
+        if self.Mode() == Mode.Folder && self.Folder() != "" {
+            discard values.RemoveFile(values.JoinPath([self.Folder(), "presence-" + self.MyId() + ".json"]))
+        }
+        if !self.Server().IsNull() {
+            for s in self.Sockets().Values().Items() {
+                if s.IsOpen() {
+                    s.Close(1001, "")
+                }
+            }
+            self.Server().Disconnect()
+            self.SetServer(websockets.NoServer())
+        }
+        if !self.Ws().IsNull() && self.Ws().IsOpen() {
+            self.Ws().Close(1000, "")
+        }
+        self.SetWs(websockets.NoConnection())
+        self.Sockets().Clear()
+        self.Peers().Clear()
+    }
+}
+
+fn NoWriteLiveSession() WriteLiveSession { WriteLiveSession { cell = cells.NullCell<writeLiveSessionData>() } }
+
+fn writeLiveSessionFields() writeLiveSessionData {
+
+    writeLiveSessionData {
+        mode = Mode.Host
+        link = ""
+        name = ""
+        color = ""
+        myId = ""
+        peers = cells.TextMap<WriteLivePeer>(fn(value WriteLivePeer) WriteLivePeer { value.Clone() })
+        currentState = NoLivePacket()
+        server = websockets.NoServer()
+        sockets = cells.TextMap<websockets.Connection>(fn(value websockets.Connection) websockets.Connection { value.Clone() })
+        token = ""
+        nextId = 1
+        ws = websockets.NoConnection()
+        folder = ""
+        pollId = 0
+        seq = 0
+        processed = cells.TextSet()
+        myPresence = jsondoc.NoObject()
+        collabSession = ""
+        collabHosting = false
+        collabRawId = 0
+        collabJoinedId = 0
+        collabEndedId = 0
+        collabSent = 0
+        packetEvent = cells.NewSignal<LivePacket>()
+        peersChangedEvent = cells.NewSignal<bool>()
+        endedEvent = cells.NewSignal<String>()
+        stateRequestedEvent = cells.NewSignal<bool>()
+    }
+}
+
+fn freshWriteLiveSession() WriteLiveSession {
+
+    WriteLiveSession { cell = cells.NewCell(writeLiveSessionFields()) }
+}
+
+fn NewWriteLiveSession(name String) WriteLiveSession {
+    const made = freshWriteLiveSession()
+    made.SetName(strings.Copy(name))
+    made.SetMyId("u" + cells.Substring(values.NewUuid(), 0, 8))
+    const colors = cells.TextsOf(["#e01b24", "#2ec27e", "#9141ac", "#ff7800", "#1c71d8", "#c64600", "#26a269", "#813d9c"])
+    made.SetColor(colors.At(values.RandomBetween(0, colors.Size())))
+    made
+}
+
+fn WriteLiveSessionEncode(o jsondoc.Object) String {
+    const node = jsondoc.NewNode(jsondoc.NodeType.Object)
+    node.SetObject(o)
+    return jsondoc.ToString(node, false)
+}
+
+fn WriteLiveSessionDecodeText(text String) jsondoc.Object {
+    var failure Option<values.Fault> = .None
+    while true {
+        const parser = jsondoc.NewParser()
+        const got = parser.LoadFromData(text) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const root = parser.GetRoot()
+        return root.GetObject() if !root.IsNull() && root.GetNodeType() == jsondoc.NodeType.Object else jsondoc.NoObject()
+    }
+    match failure {
+        Some(e): {
+            return jsondoc.NoObject()
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn WriteLiveSessionDecode(bytes values.Octets) jsondoc.Object {
+    return WriteLiveSessionDecodeText(values.ValidText(bytes.Text()))
+}
+
+fn WriteLiveSessionLanAddress() String {
+    const a = websockets.LocalAddressTowards("192.0.2.1")
+    a if a != "" && a != "0.0.0.0" else "127.0.0.1"
+}
+
+fn WriteLiveSessionParseLink(link String, &url String, &key String) bool {
+    url = ""
+    key = ""
+    var l = cells.Strip(link)
+    if strings.StartsWith(l, "write-live://") {
+        l = "ws://" + cells.Substring(l, 13, -1)
+    }
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = appcore.ParseUri(l) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const uri = got.Clone()
+        const q = uri.GetQuery()
+        if q.IsNone() return false
+        key = queryValue(cells.OrEmpty(q), "key")
+        url = "ws://" + cells.OrEmpty(uri.GetHost()) + ":" + format.I32(uri.GetPort() if uri.GetPort() > 0 else 7791) + "/write"
+        return strings.Copy(key) != ""
+    }
+    match failure {
+        Some(e): {
+            return false
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn WriteLiveSessionPosJson(p LivePosition) jsondoc.Object {
+    if p.IsNull() return jsondoc.NoObject()
+    const o = jsondoc.NewObject()
+    o.SetIntMember("b", i64.From(p.Block()))
+    o.SetIntMember("p", i64.From(p.Para()))
+    o.SetIntMember("o", i64.From(p.Offset()))
+    return o
+}
+
+fn WriteLiveSessionPosFrom(o jsondoc.Object, key String) LivePosition {
+    if !o.HasMember(key) return NoLivePosition()
+    const n = o.GetMember(key)
+    if n.GetNodeType() != jsondoc.NodeType.Object return NoLivePosition()
+    const po = n.GetObject()
+    const p = NewLivePosition()
+    p.SetBlock(values.UintOfI64(po.GetIntMember("b")))
+    p.SetPara(values.IntOfI64(po.GetIntMember("p")))
+    p.SetOffset(values.IntOfI64(po.GetIntMember("o")))
+    return p
+}
+
+fn WriteLiveSessionStamp() String {
+    return values.PadZero(format.I64(values.RealMicros() / 1000), 16)
+}
+
+/// Returns a value of the query of an address, with its escapes undone, or an empty text.
+fn queryValue(query String, name String) String {
+    for part in cells.Split(query, "&", 0).Items() {
+        const at = cells.IndexOf(part, "=", 0)
+        if at > 0 && cells.Substring(part, 0, at) == name return cells.Or(platform.UriUnescape(values.Replaced(cells.Substring(part, at + 1, -1), "+", " "), ""), "")
+    }
+    ""
+}

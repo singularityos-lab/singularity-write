@@ -1,0 +1,1030 @@
+package write
+
+import sinty
+import sinty.appcore
+import sinty.cells
+import sinty.i18n
+import sinty.numeric
+import sinty.platform
+import sinty.typeset
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct writeRibbonAction {
+    name String
+    param appcore.Variant
+}
+
+struct clickedCallbackData {
+    run fn() void
+}
+
+struct ClickedCallback implements cells.Handle<ClickedCallback> {
+    cell cells.Cell<clickedCallbackData>
+
+    fn Clone(self) ClickedCallback { ClickedCallback { cell = self.cell.Clone() } }
+
+    fn Same(self, other ClickedCallback) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self) void { self.cell.With(fn(data clickedCallbackData) void { runClickedCallback(data.run) }) }
+}
+
+fn NoClickedCallback() ClickedCallback { ClickedCallback { cell = cells.NullCell<clickedCallbackData>() } }
+
+fn NewClickedCallback($run fn() void) ClickedCallback { ClickedCallback { cell = cells.NewCell<clickedCallbackData>(clickedCallbackData { run = run }) } }
+
+fn runClickedCallback(call fn() void) void { call() }
+
+struct buildData {
+    run fn(sinty.ContextMenu) void
+}
+
+struct Build implements cells.Handle<Build> {
+    cell cells.Cell<buildData>
+
+    fn Clone(self) Build { Build { cell = self.cell.Clone() } }
+
+    fn Same(self, other Build) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, menu sinty.ContextMenu) void { self.cell.With(fn(data buildData) void capture(menu) { runBuild(data.run, menu) }) }
+}
+
+fn NoBuild() Build { Build { cell = cells.NullCell<buildData>() } }
+
+fn NewBuild($run fn(sinty.ContextMenu) void) Build { Build { cell = cells.NewCell<buildData>(buildData { run = run }) } }
+
+fn runBuild(call fn(sinty.ContextMenu) void, menu sinty.ContextMenu) void { call(menu) }
+
+struct writeRibbonData {
+    colorFace ColorSwatchFace
+    highlightFace ColorSwatchFace
+    colorMenu Option<sinty.RibbonMenu>
+    highlightMenu Option<sinty.RibbonMenu>
+    bold Option<sinty.RibbonToggle>
+    italic Option<sinty.RibbonToggle>
+    underline Option<sinty.RibbonToggle>
+    strike Option<sinty.RibbonToggle>
+    sup Option<sinty.RibbonToggle>
+    sub Option<sinty.RibbonToggle>
+    align cells.List<Option<sinty.RibbonToggle>>
+    bullets Option<sinty.RibbonToggle>
+    numbers Option<sinty.RibbonToggle>
+    painter Option<sinty.RibbonToggle>
+    track Option<sinty.RibbonToggle>
+    navToggle Option<sinty.RibbonToggle>
+    rulerToggle Option<sinty.RibbonToggle>
+    marksToggle Option<sinty.RibbonToggle>
+    commentsToggle Option<sinty.RibbonToggle>
+    mergeToggle Option<sinty.RibbonToggle>
+    viewModes Option<sinty.RibbonSelector>
+    styleIds cells.List<String>
+    styleNames cells.List<String>
+    families cells.List<String>
+    styleSel Option<sinty.RibbonSelector>
+    fontSel Option<sinty.RibbonSelector>
+    sizeSel Option<sinty.RibbonSelector>
+    markupSel Option<sinty.RibbonSelector>
+    zoomSel Option<sinty.RibbonSelector>
+    curStyle String
+    curFont String
+    curSize f64
+    curBib String
+    updating bool
+    actionEvent cells.Signal<writeRibbonAction>
+}
+
+struct WriteRibbon implements cells.Handle<WriteRibbon> {
+    native Option<sinty.ContextRibbon>
+    cell cells.Cell<writeRibbonData>
+
+    fn Clone(self) WriteRibbon { WriteRibbon { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other WriteRibbon) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sinty.ContextRibbon { values.Must(self.native) }
+
+    fn ColorFace(self) ColorSwatchFace { cells.Read(self.cell, fn(data writeRibbonData) ColorSwatchFace { data.colorFace.Clone() }) }
+
+    fn SetColorFace(self, value ColorSwatchFace) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.colorFace = value.Clone() }) }
+
+    fn HighlightFace(self) ColorSwatchFace { cells.Read(self.cell, fn(data writeRibbonData) ColorSwatchFace { data.highlightFace.Clone() }) }
+
+    fn SetHighlightFace(self, value ColorSwatchFace) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.highlightFace = value.Clone() }) }
+
+    fn ColorMenu(self) sinty.RibbonMenu { cells.Read(self.cell, fn(data writeRibbonData) sinty.RibbonMenu { values.Must(data.colorMenu) }) }
+
+    fn SetColorMenu(self, value sinty.RibbonMenu) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.colorMenu = .Some(value) }) }
+
+    fn HighlightMenu(self) sinty.RibbonMenu { cells.Read(self.cell, fn(data writeRibbonData) sinty.RibbonMenu { values.Must(data.highlightMenu) }) }
+
+    fn SetHighlightMenu(self, value sinty.RibbonMenu) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.highlightMenu = .Some(value) }) }
+
+    fn Bold(self) sinty.RibbonToggle { cells.Read(self.cell, fn(data writeRibbonData) sinty.RibbonToggle { values.Must(data.bold) }) }
+
+    fn SetBold(self, value sinty.RibbonToggle) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.bold = .Some(value) }) }
+
+    fn Italic(self) sinty.RibbonToggle { cells.Read(self.cell, fn(data writeRibbonData) sinty.RibbonToggle { values.Must(data.italic) }) }
+
+    fn SetItalic(self, value sinty.RibbonToggle) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.italic = .Some(value) }) }
+
+    fn Underline(self) sinty.RibbonToggle { cells.Read(self.cell, fn(data writeRibbonData) sinty.RibbonToggle { values.Must(data.underline) }) }
+
+    fn SetUnderline(self, value sinty.RibbonToggle) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.underline = .Some(value) }) }
+
+    fn Strike(self) sinty.RibbonToggle { cells.Read(self.cell, fn(data writeRibbonData) sinty.RibbonToggle { values.Must(data.strike) }) }
+
+    fn SetStrike(self, value sinty.RibbonToggle) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.strike = .Some(value) }) }
+
+    fn Sup(self) sinty.RibbonToggle { cells.Read(self.cell, fn(data writeRibbonData) sinty.RibbonToggle { values.Must(data.sup) }) }
+
+    fn SetSup(self, value sinty.RibbonToggle) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.sup = .Some(value) }) }
+
+    fn Sub(self) sinty.RibbonToggle { cells.Read(self.cell, fn(data writeRibbonData) sinty.RibbonToggle { values.Must(data.sub) }) }
+
+    fn SetSub(self, value sinty.RibbonToggle) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.sub = .Some(value) }) }
+
+    fn Align(self) cells.List<sinty.RibbonToggle> { cells.Read(self.cell, fn(data writeRibbonData) cells.List<sinty.RibbonToggle> { data.align.Clone() }) }
+
+    fn SetAlign(self, value cells.List<sinty.RibbonToggle>) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.align = value.Clone() }) }
+
+    fn Bullets(self) sinty.RibbonToggle { cells.Read(self.cell, fn(data writeRibbonData) sinty.RibbonToggle { values.Must(data.bullets) }) }
+
+    fn SetBullets(self, value sinty.RibbonToggle) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.bullets = .Some(value) }) }
+
+    fn Numbers(self) sinty.RibbonToggle { cells.Read(self.cell, fn(data writeRibbonData) sinty.RibbonToggle { values.Must(data.numbers) }) }
+
+    fn SetNumbers(self, value sinty.RibbonToggle) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.numbers = .Some(value) }) }
+
+    fn Painter(self) sinty.RibbonToggle { cells.Read(self.cell, fn(data writeRibbonData) sinty.RibbonToggle { values.Must(data.painter) }) }
+
+    fn SetPainter(self, value sinty.RibbonToggle) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.painter = .Some(value) }) }
+
+    fn Track(self) sinty.RibbonToggle { cells.Read(self.cell, fn(data writeRibbonData) sinty.RibbonToggle { values.Must(data.track) }) }
+
+    fn SetTrack(self, value sinty.RibbonToggle) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.track = .Some(value) }) }
+
+    fn NavToggle(self) sinty.RibbonToggle { cells.Read(self.cell, fn(data writeRibbonData) sinty.RibbonToggle { values.Must(data.navToggle) }) }
+
+    fn SetNavToggle(self, value sinty.RibbonToggle) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.navToggle = .Some(value) }) }
+
+    fn RulerToggle(self) sinty.RibbonToggle { cells.Read(self.cell, fn(data writeRibbonData) sinty.RibbonToggle { values.Must(data.rulerToggle) }) }
+
+    fn SetRulerToggle(self, value sinty.RibbonToggle) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.rulerToggle = .Some(value) }) }
+
+    fn MarksToggle(self) sinty.RibbonToggle { cells.Read(self.cell, fn(data writeRibbonData) sinty.RibbonToggle { values.Must(data.marksToggle) }) }
+
+    fn SetMarksToggle(self, value sinty.RibbonToggle) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.marksToggle = .Some(value) }) }
+
+    fn CommentsToggle(self) sinty.RibbonToggle { cells.Read(self.cell, fn(data writeRibbonData) sinty.RibbonToggle { values.Must(data.commentsToggle) }) }
+
+    fn SetCommentsToggle(self, value sinty.RibbonToggle) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.commentsToggle = .Some(value) }) }
+
+    fn MergeToggle(self) sinty.RibbonToggle { cells.Read(self.cell, fn(data writeRibbonData) sinty.RibbonToggle { values.Must(data.mergeToggle) }) }
+
+    fn SetMergeToggle(self, value sinty.RibbonToggle) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.mergeToggle = .Some(value) }) }
+
+    fn ViewModes(self) sinty.RibbonSelector { cells.Read(self.cell, fn(data writeRibbonData) sinty.RibbonSelector { values.Must(data.viewModes) }) }
+
+    fn SetViewModes(self, value sinty.RibbonSelector) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.viewModes = .Some(value) }) }
+
+    fn StyleIds(self) cells.List<String> { cells.Read(self.cell, fn(data writeRibbonData) cells.List<String> { data.styleIds.Clone() }) }
+
+    fn SetStyleIds(self, value cells.List<String>) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.styleIds = value.Clone() }) }
+
+    fn StyleNames(self) cells.List<String> { cells.Read(self.cell, fn(data writeRibbonData) cells.List<String> { data.styleNames.Clone() }) }
+
+    fn SetStyleNames(self, value cells.List<String>) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.styleNames = value.Clone() }) }
+
+    fn Families(self) cells.List<String> { cells.Read(self.cell, fn(data writeRibbonData) cells.List<String> { data.families.Clone() }) }
+
+    fn SetFamilies(self, value cells.List<String>) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.families = value.Clone() }) }
+
+    fn StyleSel(self) sinty.RibbonSelector { cells.Read(self.cell, fn(data writeRibbonData) sinty.RibbonSelector { values.Must(data.styleSel) }) }
+
+    fn SetStyleSel(self, value sinty.RibbonSelector) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.styleSel = .Some(value) }) }
+
+    fn FontSel(self) sinty.RibbonSelector { cells.Read(self.cell, fn(data writeRibbonData) sinty.RibbonSelector { values.Must(data.fontSel) }) }
+
+    fn SetFontSel(self, value sinty.RibbonSelector) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.fontSel = .Some(value) }) }
+
+    fn SizeSel(self) sinty.RibbonSelector { cells.Read(self.cell, fn(data writeRibbonData) sinty.RibbonSelector { values.Must(data.sizeSel) }) }
+
+    fn SetSizeSel(self, value sinty.RibbonSelector) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.sizeSel = .Some(value) }) }
+
+    fn MarkupSel(self) sinty.RibbonSelector { cells.Read(self.cell, fn(data writeRibbonData) sinty.RibbonSelector { values.Must(data.markupSel) }) }
+
+    fn SetMarkupSel(self, value sinty.RibbonSelector) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.markupSel = .Some(value) }) }
+
+    fn ZoomSel(self) sinty.RibbonSelector { cells.Read(self.cell, fn(data writeRibbonData) sinty.RibbonSelector { values.Must(data.zoomSel) }) }
+
+    fn SetZoomSel(self, value sinty.RibbonSelector) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.zoomSel = .Some(value) }) }
+
+    fn CurStyle(self) String { cells.Read(self.cell, fn(data writeRibbonData) String { strings.Copy(data.curStyle) }) }
+
+    fn SetCurStyle(self, value String) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.curStyle = strings.Copy(value) }) }
+
+    fn CurFont(self) String { cells.Read(self.cell, fn(data writeRibbonData) String { strings.Copy(data.curFont) }) }
+
+    fn SetCurFont(self, value String) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.curFont = strings.Copy(value) }) }
+
+    fn CurSize(self) f64 { cells.Read(self.cell, fn(data writeRibbonData) f64 { data.curSize }) }
+
+    fn SetCurSize(self, value f64) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.curSize = value }) }
+
+    fn CurBib(self) String { cells.Read(self.cell, fn(data writeRibbonData) String { strings.Copy(data.curBib) }) }
+
+    fn SetCurBib(self, value String) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.curBib = strings.Copy(value) }) }
+
+    fn Updating(self) bool { cells.Read(self.cell, fn(data writeRibbonData) bool { data.updating }) }
+
+    fn SetUpdating(self, value bool) void { self.cell.Edit(fn(&data writeRibbonData) void capture(value) { data.updating = value }) }
+
+    fn OnAction(self, $handler fn(String, appcore.Variant) void) u64 { cells.Read(self.cell, fn(data writeRibbonData) cells.Signal<writeRibbonAction> { data.actionEvent.Clone() }).Connect(fn(value writeRibbonAction) void capture($handler) { handler(value.name, value.param) }) }
+
+    fn EmitAction(self, name String, param appcore.Variant) void { cells.Read(self.cell, fn(data writeRibbonData) cells.Signal<writeRibbonAction> { data.actionEvent.Clone() }).Emit(writeRibbonAction { name = strings.Copy(name) param = param.Clone() }) }
+
+    fn ForgetAction(self, id u64) void { cells.Read(self.cell, fn(data writeRibbonData) cells.Signal<writeRibbonAction> { data.actionEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data writeRibbonData) cells.Signal<writeRibbonAction> { data.actionEvent.Clone() }).Disconnect(id)
+    }
+
+    fn LoadFamilies(self) void {
+        const fm = 0
+        var fams = cells.NullList<String>()
+        fams = typeset.Families()
+        const names = cells.Texts()
+        for f in fams.Items() {
+            names.Add(f)
+        }
+        names.Sort(fn(a String, b String) i32 {
+            strings.Compare(platform.CaseFold(a), platform.CaseFold(b))
+        })
+        var arr = cells.Texts()
+        for n in names.Items() {
+            arr.Add(strings.Copy(n))
+        }
+        self.SetFamilies(arr.Copy())
+    }
+
+    fn Fire(self, spec String) void {
+        var name = strings.Copy(spec)
+        var param = appcore.NoVariant()
+        const i = cells.IndexOf(spec, "::", 0)
+        if i >= 0 {
+            name = cells.Substring(spec, 0, i)
+            const v = cells.Substring(spec, i + 2, -1)
+            param = appcore.VariantDouble(values.ParseReal(v)) if WriteActionsIsDouble(name) else appcore.VariantString(v)
+        }
+        if name == "fullscreen" {
+            const app = sit.ApplicationGetDefault() else { return }
+            app.ActivateAction("fullscreen", .None)
+            return
+        }
+        self.EmitAction(name, param)
+    }
+
+    fn Button(self, c sinty.RibbonContext, icon Option<String>, label String, tip String, spec String, withLabel bool) sinty.RibbonButton {
+        const b = c.AddButton(cells.OrEmpty(icon), label, tip, "", .None)
+        b.Item.SetLabelInCompact(withLabel)
+        const owner = self.Clone()
+        const spec2 = strings.Copy(spec)
+        discard b.Item.OnActivated(fn() void capture($owner, $spec2) {
+            owner.Fire(spec2)
+        })
+        return b
+    }
+
+    fn Toggle(self, c sinty.RibbonContext, icon Option<String>, label String, tip String, spec String, withLabel bool) sinty.RibbonToggle {
+        const t = c.AddToggle(cells.OrEmpty(icon), label, tip, "", .None)
+        t.Item.SetLabelInCompact(withLabel)
+        const owner = self.Clone()
+        const spec2 = strings.Copy(spec)
+        discard t.OnToggled(fn(valueValue bool) void capture($owner, $spec2) {
+            if owner.Updating() return
+            owner.Fire(spec2)
+        })
+        return t
+    }
+
+    fn Menu(self, c sinty.RibbonContext, icon Option<String>, label String, tip String, withLabel bool, build Build) sinty.RibbonMenu {
+        const m = c.AddMenu(cells.OrEmpty(icon), label, tip)
+        m.Item.SetLabelInCompact(withLabel)
+        const build2 = build.Clone()
+        m.SetBuilder(fn(cm sinty.ContextMenu) void capture($build2) {
+            cm.Popover.AddCssClass("write-menu")
+            build2.Call(cm)
+        })
+        return m
+    }
+
+    fn Selector(self, c sinty.RibbonContext, tip String, chars i32, build Build) sinty.RibbonSelector {
+        const s = c.AddSelector(tip, chars, "")
+        const build2 = build.Clone()
+        s.AddExtra(fn(cm sinty.ContextMenu) void capture($build2) {
+            cm.Popover.AddCssClass("write-menu")
+            build2.Call(cm)
+        })
+        return s
+    }
+
+    fn AddSpecs(self, m sinty.ContextMenu, items values.Grid<String>) void {
+        var i = 0
+        while i < items.Rows() {
+            const label = items.At(i, 0)
+            const spec = items.At(i, 1)
+            if label == "" {
+                m.AddSeparator()
+                i += 1
+                continue
+            }
+            const owner = self.Clone()
+            const spec2 = strings.Copy(spec)
+            m.AddItem(label, "", fn() void capture($owner, $spec2) {
+                owner.Fire(spec2)
+            })
+            i += 1
+        }
+    }
+
+    fn AddSpecSubmenu(self, m sinty.ContextMenu, title String, items values.Grid<String>) void {
+        const sub = m.AddSubmenu(title, "")
+        sub.Popover.AddCssClass("write-menu")
+        self.AddSpecs(sub, items)
+    }
+
+    fn ScrollList(self, list sit.Box, maxHeight i32, minWidth i32) sit.WidgetRef {
+        const scroll = sit.NewScrolledWindow()
+        const policy = scroll.GetPolicy()
+        scroll.SetPolicy(sit.PolicyType.Never, policy.VscrollbarPolicy)
+        const policy2 = scroll.GetPolicy()
+        scroll.SetPolicy(policy2.HscrollbarPolicy, sit.PolicyType.Automatic)
+        scroll.SetPropagateNaturalHeight(true)
+        scroll.SetMaxContentHeight(maxHeight)
+        scroll.SetMinContentWidth(minWidth)
+        scroll.SetChild(list)
+        return scroll.AsWidget()
+    }
+
+    fn ListRow(self, label String, current bool) sinty.MenuRow {
+        const row = sinty.NewMenuRow(label, "")
+        row.Button.SetHalign(sit.Align.Fill)
+        if current {
+            row.Button.AddCssClass("checked")
+            const box = menuRowBox(row)
+            if !box.IsNone() {
+                values.Must(box).Append(sit.NewImageFromIconName("object-select-symbolic"))
+            }
+        }
+        return row
+    }
+
+    fn BuildHome(self, c sinty.RibbonContext) void {
+        const owner = self.Clone()
+        discard self.Menu(c, .Some("edit-paste-symbolic"), i18n.TrIn("singularity-write", "Clipboard"), i18n.TrIn("singularity-write", "Clipboard"), false, NewBuild(fn(m sinty.ContextMenu) void capture($owner) {
+            owner.AddSpecs(m, values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-write", "Cut"), "cut", i18n.TrIn("singularity-write", "Copy"), "copy", i18n.TrIn("singularity-write", "Paste"), "paste", "", "", i18n.TrIn("singularity-write", "Paste as Plain Text"), "paste-text", i18n.TrIn("singularity-write", "Paste Special…"), "paste-special", "", "", i18n.TrIn("singularity-write", "Format Painter"), "format-painter"]), 2))
+        }))
+        self.SetPainter(self.Toggle(c, .Some("write-format-painter-symbolic"), i18n.TrIn("singularity-write", "Format Painter"), i18n.TrIn("singularity-write", "Format Painter (Ctrl+Shift+C)"), "format-painter", false))
+        discard c.AddSeparator()
+        const owner2 = self.Clone()
+        self.SetStyleSel(self.Selector(c, i18n.TrIn("singularity-write", "Paragraph Style"), 10, NewBuild(fn(m sinty.ContextMenu) void capture($owner2) {
+            owner2.StyleMenu(m)
+        })))
+        self.StyleSel().SetText(i18n.TrIn("singularity-write", "Normal"))
+        const owner3 = self.Clone()
+        self.SetFontSel(self.Selector(c, i18n.TrIn("singularity-write", "Font"), 11, NewBuild(fn(m sinty.ContextMenu) void capture($owner3) {
+            owner3.FontMenu(m)
+        })))
+        self.FontSel().SetText(i18n.TrIn("singularity-write", "Font"))
+        const owner4 = self.Clone()
+        self.SetSizeSel(self.Selector(c, i18n.TrIn("singularity-write", "Font Size"), 3, NewBuild(fn(m sinty.ContextMenu) void capture($owner4) {
+            owner4.SizeMenu(m)
+        })))
+        self.SizeSel().SetText("11")
+        discard c.AddSeparator()
+        self.SetBold(self.Toggle(c, .Some("format-text-bold-symbolic"), i18n.TrIn("singularity-write", "Bold"), i18n.TrIn("singularity-write", "Bold (Ctrl+B)"), "bold", false))
+        self.SetItalic(self.Toggle(c, .Some("format-text-italic-symbolic"), i18n.TrIn("singularity-write", "Italic"), i18n.TrIn("singularity-write", "Italic (Ctrl+I)"), "italic", false))
+        self.SetUnderline(self.Toggle(c, .Some("format-text-underline-symbolic"), i18n.TrIn("singularity-write", "Underline"), i18n.TrIn("singularity-write", "Underline (Ctrl+U)"), "underline", false))
+        self.SetStrike(self.Toggle(c, .Some("format-text-strikethrough-symbolic"), i18n.TrIn("singularity-write", "Strikethrough"), i18n.TrIn("singularity-write", "Strikethrough"), "strike", false))
+        self.SetSup(self.Toggle(c, .Some("write-superscript-symbolic"), i18n.TrIn("singularity-write", "Superscript"), i18n.TrIn("singularity-write", "Superscript (Ctrl+Shift+Plus)"), "superscript", false))
+        self.SetSub(self.Toggle(c, .Some("write-subscript-symbolic"), i18n.TrIn("singularity-write", "Subscript"), i18n.TrIn("singularity-write", "Subscript (Ctrl+Equal)"), "subscript", false))
+        const owner5 = self.Clone()
+        discard self.Menu(c, .Some("write-text-effects-symbolic"), i18n.TrIn("singularity-write", "Text Effects"), i18n.TrIn("singularity-write", "Text Effects and Case"), false, NewBuild(fn(m sinty.ContextMenu) void capture($owner5) {
+            owner5.AddSpecs(m, values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-write", "Strikethrough"), "strike", i18n.TrIn("singularity-write", "Superscript"), "superscript", i18n.TrIn("singularity-write", "Subscript"), "subscript", i18n.TrIn("singularity-write", "Double Underline"), "double-underline", i18n.TrIn("singularity-write", "Double Strikethrough"), "dstrike", i18n.TrIn("singularity-write", "Small Caps"), "smallcaps", i18n.TrIn("singularity-write", "All Caps"), "allcaps", "", "", i18n.TrIn("singularity-write", "Grow Font"), "grow-font", i18n.TrIn("singularity-write", "Shrink Font"), "shrink-font", "", ""]), 2))
+            owner5.AddSpecSubmenu(m, i18n.TrIn("singularity-write", "Change Case"), values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-write", "Sentence case."), "change-case::sentence", i18n.TrIn("singularity-write", "lowercase"), "change-case::lower", i18n.TrIn("singularity-write", "UPPERCASE"), "change-case::upper", i18n.TrIn("singularity-write", "Capitalize Each Word"), "change-case::title", i18n.TrIn("singularity-write", "tOGGLE cASE"), "change-case::toggle"]), 2))
+            owner5.AddSpecs(m, values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-write", "Font…"), "font-dialog", i18n.TrIn("singularity-write", "Reveal Formatting"), "reveal-formatting"]), 2))
+        }))
+        self.SetColorFace(NewColorSwatchFace("write-text-color-symbolic", "#c00000"))
+        self.SetColorMenu(c.AddMenu("", i18n.TrIn("singularity-write", "Font Color"), i18n.TrIn("singularity-write", "Font Color")))
+        self.ColorMenu().SetFace(self.ColorFace().base())
+        self.SetHighlightFace(NewColorSwatchFace("write-marker-symbolic", "#ffff00"))
+        self.SetHighlightMenu(c.AddMenu("", i18n.TrIn("singularity-write", "Highlight Color"), i18n.TrIn("singularity-write", "Highlight Color")))
+        self.HighlightMenu().SetFace(self.HighlightFace().base())
+        discard self.Button(c, .Some("edit-clear-all-symbolic"), i18n.TrIn("singularity-write", "Clear Formatting"), i18n.TrIn("singularity-write", "Clear Formatting (Ctrl+Space)"), "clear-formatting", false)
+        discard c.AddSeparator()
+        const icons = cells.TextsOf(["format-justify-left-symbolic", "format-justify-center-symbolic", "format-justify-right-symbolic", "format-justify-fill-symbolic"])
+        const labels = cells.TextsOf([i18n.TrIn("singularity-write", "Align Left"), i18n.TrIn("singularity-write", "Center"), i18n.TrIn("singularity-write", "Align Right"), i18n.TrIn("singularity-write", "Justify")])
+        const tips = cells.TextsOf([i18n.TrIn("singularity-write", "Align Left (Ctrl+L)"), i18n.TrIn("singularity-write", "Center (Ctrl+E)"), i18n.TrIn("singularity-write", "Align Right (Ctrl+R)"), i18n.TrIn("singularity-write", "Justify (Ctrl+J)")])
+        const vals = cells.TextsOf(["left", "center", "right", "justify"])
+        for i in range(0, 4, 1) {
+            self.Align().Set(i, self.Toggle(c, .Some(icons.At(i)), labels.At(i), tips.At(i), "align::" + vals.At(i), false))
+        }
+        const owner6 = self.Clone()
+        discard self.Menu(c, .Some("write-line-spacing-symbolic"), i18n.TrIn("singularity-write", "Spacing"), i18n.TrIn("singularity-write", "Line and Paragraph Spacing"), false, NewBuild(fn(m sinty.ContextMenu) void capture($owner6) {
+            owner6.AddSpecs(m, values.GridOf<String>(cells.TextsOf(["1.0", "line-spacing::1.0", "1.08", "line-spacing::1.08", "1.15", "line-spacing::1.15", "1.5", "line-spacing::1.5", "2.0", "line-spacing::2.0", "2.5", "line-spacing::2.5", "3.0", "line-spacing::3.0", "", "", i18n.TrIn("singularity-write", "Add Space Before Paragraph"), "space-before", i18n.TrIn("singularity-write", "Add Space After Paragraph"), "space-after", i18n.TrIn("singularity-write", "Paragraph…"), "paragraph-dialog"]), 2))
+        }))
+        discard c.AddSeparator()
+        self.SetBullets(self.Toggle(c, .Some("view-list-bullet-symbolic"), i18n.TrIn("singularity-write", "Bullets"), i18n.TrIn("singularity-write", "Bullets (Ctrl+Shift+L)"), "bullets", false))
+        self.SetNumbers(self.Toggle(c, .Some("view-list-ordered-symbolic"), i18n.TrIn("singularity-write", "Numbering"), i18n.TrIn("singularity-write", "Numbering"), "numbering", false))
+        const owner7 = self.Clone()
+        discard self.Menu(c, .Some("view-list-symbolic"), i18n.TrIn("singularity-write", "Lists"), i18n.TrIn("singularity-write", "Lists"), false, NewBuild(fn(m sinty.ContextMenu) void capture($owner7) {
+            owner7.AddSpecs(m, values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-write", "Lists…"), "multilevel", i18n.TrIn("singularity-write", "Restart Numbering"), "restart-numbering", "", "", i18n.TrIn("singularity-write", "Decrease Indent"), "indent-less", i18n.TrIn("singularity-write", "Increase Indent"), "indent-more"]), 2))
+        }))
+        discard self.Button(c, .Some("format-indent-less-symbolic"), i18n.TrIn("singularity-write", "Decrease Indent"), i18n.TrIn("singularity-write", "Decrease Indent (Ctrl+Shift+M)"), "indent-less", false)
+        discard self.Button(c, .Some("format-indent-more-symbolic"), i18n.TrIn("singularity-write", "Increase Indent"), i18n.TrIn("singularity-write", "Increase Indent (Ctrl+M)"), "indent-more", false)
+        discard c.AddSeparator()
+        discard self.Button(c, .None, i18n.TrIn("singularity-write", "Styles"), i18n.TrIn("singularity-write", "Styles Pane (Ctrl+Alt+Shift+S)"), "styles-pane", false)
+    }
+
+    fn StyleMenu(self, m sinty.ContextMenu) void {
+        const list = sit.NewBox(sit.Orientation.Vertical, 0)
+        var i = 0
+        while i < self.StyleIds().Size() {
+            if self.StyleIds().At(i) == "__more" {
+                i += 1
+                continue
+            }
+            const id = self.StyleIds().At(i)
+            const row = self.ListRow(self.StyleNames().At(i), id == self.CurStyle())
+            const chooser = self.Clone()
+            const wanted = strings.Copy(id)
+            discard row.Button.OnClicked(fn() void capture(m, $chooser, $wanted) {
+                m.Popdown()
+                chooser.Fire("style::" + wanted)
+            })
+            list.Append(row.Button)
+            i += 1
+        }
+        m.AddWidget(self.ScrollList(list, 360, 220))
+        m.AddSeparator()
+        self.AddSpecs(m, values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-write", "Styles Pane"), "styles-pane", i18n.TrIn("singularity-write", "New Style…"), "new-style", i18n.TrIn("singularity-write", "Modify Style…"), "modify-style", i18n.TrIn("singularity-write", "Import Styles…"), "manage-styles"]), 2))
+    }
+
+    fn FontMenu(self, m sinty.ContextMenu) void {
+        const search = sit.NewSearchEntry()
+        search.SetPlaceholderText(i18n.TrIn("singularity-write", "Search Fonts"))
+        search.SetMarginStart(4)
+        search.SetMarginEnd(4)
+        search.SetMarginTop(2)
+        search.SetMarginBottom(6)
+        m.AddWidget(search)
+        const list = sit.NewBox(sit.Orientation.Vertical, 0)
+        const rows = cells.NewList<sit.WidgetRef>(fn(value sit.WidgetRef) sit.WidgetRef { value }, fn(left sit.WidgetRef, right sit.WidgetRef) bool { false })
+        const scroll = values.Must(self.ScrollList(list, 380, 240).AsScrolledWindow())
+        const current = values.NewVar<Option<sit.WidgetRef>>(.None, fn(value Option<sit.WidgetRef>) Option<sit.WidgetRef> { value })
+        for f in self.Families().Items() {
+            const fam = strings.Copy(f)
+            const r = self.ListRow(fam, fam == self.CurFont())
+            if fam == self.CurFont() {
+                current.Set(.Some(r.Button.AsWidget()))
+            }
+            const chooser = self.Clone()
+            const wanted = strings.Copy(fam)
+            discard r.Button.OnClicked(fn() void capture(m, $chooser, $wanted) {
+                m.Popdown()
+                chooser.Fire("font::" + wanted)
+            })
+            sinty.SetWidgetData(r.Button, "family", platform.CaseFold(fam))
+            list.Append(r.Button)
+            rows.Add(r.Button.AsWidget())
+        }
+        m.AddWidget(scroll)
+        const rows2 = rows.Clone()
+        discard search.OnSearchChanged(fn() void capture(search, $rows2) {
+            const q = platform.CaseFold(cells.Strip(search.GetText()))
+            for r in rows2.Items() {
+                r.SetVisible(q == "" || strings.Contains(cells.OrEmpty(sinty.WidgetData(r, "family")), q))
+            }
+        })
+        discard search.OnStopSearch(fn() void capture(m) {
+            m.Popdown()
+        })
+        const rows3 = rows.Clone()
+        discard search.OnActivate(fn() void capture($rows3) {
+            for r in rows3.Items() {
+                if r.GetVisible() {
+                    values.Must(r.AsButton()).Click()
+                    return
+                }
+            }
+        })
+        m.AddSeparator()
+        self.AddSpecs(m, values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-write", "Font…"), "font-dialog"]), 2))
+        const current2 = current.Clone()
+        discard m.Popover.OnMap(fn() void capture(search, $current2, list, scroll) {
+            discard search.GrabFocus()
+            if !current2.Get().IsNone() {
+                const target = current2.Get()
+                discard sit.AddIdle(200, fn() bool capture(target, list, scroll) {
+                    match values.Must(target).ComputePoint(list, 0.0, 0.0) {
+                        Some(point): { scroll.GetVadjustment().SetValue(numeric.Max(0.0, point[1] - 120.0)) }
+                        None: {}
+                    }
+                    return false
+                })
+            }
+        })
+    }
+
+    fn SizeMenu(self, m sinty.ContextMenu) void {
+        const list = sit.NewBox(sit.Orientation.Vertical, 0)
+        for s in WriteRibbonSizes().Items() {
+            const sz = s
+            const row = self.ListRow(WriteRibbonSizeText(sz), numeric.Abs(self.CurSize() - sz) < 0.01)
+            const chooser = self.Clone()
+            discard row.Button.OnClicked(fn() void capture(m, $chooser, sz) {
+                m.Popdown()
+                chooser.EmitAction("size", appcore.VariantDouble(sz))
+            })
+            list.Append(row.Button)
+        }
+        m.AddWidget(self.ScrollList(list, 320, 140))
+        m.AddSeparator()
+        self.AddSpecs(m, values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-write", "Grow Font"), "grow-font", i18n.TrIn("singularity-write", "Shrink Font"), "shrink-font", i18n.TrIn("singularity-write", "Font…"), "font-dialog"]), 2))
+    }
+
+    fn BreaksMenu(self, c sinty.RibbonContext) void {
+        const owner = self.Clone()
+        discard self.Menu(c, .Some("document-new-symbolic"), i18n.TrIn("singularity-write", "Breaks"), i18n.TrIn("singularity-write", "Page, Column and Section Breaks"), true, NewBuild(fn(m sinty.ContextMenu) void capture($owner) {
+            owner.AddSpecs(m, values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-write", "Page Break"), "page-break", i18n.TrIn("singularity-write", "Column Break"), "column-break", "", "", i18n.TrIn("singularity-write", "Section Break (Next Page)"), "section-break::next", i18n.TrIn("singularity-write", "Section Break (Continuous)"), "section-break::continuous", i18n.TrIn("singularity-write", "Section Break (Even Page)"), "section-break::even", i18n.TrIn("singularity-write", "Section Break (Odd Page)"), "section-break::odd"]), 2))
+        }))
+    }
+
+    fn BuildInsert(self, c sinty.RibbonContext) void {
+        self.BreaksMenu(c)
+        discard c.AddSeparator()
+        discard self.Button(c, .Some("write-table-symbolic"), i18n.TrIn("singularity-write", "Table"), i18n.TrIn("singularity-write", "Insert Table"), "table-dialog", true)
+        discard self.Button(c, .Some("insert-image-symbolic"), i18n.TrIn("singularity-write", "Picture"), i18n.TrIn("singularity-write", "Insert Picture"), "picture", true)
+        const owner = self.Clone()
+        discard self.Menu(c, .Some("write-shape-symbolic"), i18n.TrIn("singularity-write", "Shape"), i18n.TrIn("singularity-write", "Insert Shape"), true, NewBuild(fn(m sinty.ContextMenu) void capture($owner) {
+            owner.AddSpecs(m, values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-write", "Rectangle"), "shape::rect", i18n.TrIn("singularity-write", "Rounded Rectangle"), "shape::round", i18n.TrIn("singularity-write", "Ellipse"), "shape::ellipse", i18n.TrIn("singularity-write", "Triangle"), "shape::triangle", i18n.TrIn("singularity-write", "Line"), "shape::line", i18n.TrIn("singularity-write", "Arrow"), "shape::arrow"]), 2))
+        }))
+        discard self.Button(c, .Some("x-office-spreadsheet-symbolic"), i18n.TrIn("singularity-write", "Chart"), i18n.TrIn("singularity-write", "Insert Chart"), "chart", true)
+        const owner2 = self.Clone()
+        discard self.Menu(c, .Some("insert-text-symbolic"), i18n.TrIn("singularity-write", "Text"), i18n.TrIn("singularity-write", "Text Box, WordArt, Fields and More"), true, NewBuild(fn(m sinty.ContextMenu) void capture($owner2) {
+            owner2.AddSpecs(m, values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-write", "Text Box"), "textbox", i18n.TrIn("singularity-write", "WordArt…"), "wordart", i18n.TrIn("singularity-write", "Drop Cap…"), "dropcap", "", "", i18n.TrIn("singularity-write", "Date and Time…"), "date-time", i18n.TrIn("singularity-write", "Field…"), "field", i18n.TrIn("singularity-write", "Text from File…"), "insert-file", "", ""]), 2))
+            owner2.AddSpecSubmenu(m, i18n.TrIn("singularity-write", "Form Field"), values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-write", "Check Box"), "checkbox-field", i18n.TrIn("singularity-write", "Text Field"), "text-field", i18n.TrIn("singularity-write", "Drop-Down List"), "dropdown-field"]), 2))
+        }))
+        discard c.AddSeparator()
+        const owner3 = self.Clone()
+        discard self.Menu(c, .Some("write-equation-symbolic"), i18n.TrIn("singularity-write", "Equation"), i18n.TrIn("singularity-write", "Insert Equation (Alt+=)"), true, NewBuild(fn(m sinty.ContextMenu) void capture($owner3) {
+            owner3.AddSpecs(m, values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-write", "Equation"), "equation", i18n.TrIn("singularity-write", "Inline Equation"), "equation-inline", i18n.TrIn("singularity-write", "Equation Gallery…"), "equation-gallery"]), 2))
+        }))
+        discard self.Button(c, .Some("accessories-character-map-symbolic"), i18n.TrIn("singularity-write", "Symbol"), i18n.TrIn("singularity-write", "Insert Symbol"), "symbol", true)
+        discard c.AddSeparator()
+        const owner4 = self.Clone()
+        discard self.Menu(c, .Some("insert-link-symbolic"), i18n.TrIn("singularity-write", "Link"), i18n.TrIn("singularity-write", "Links, Bookmarks and Cross-references"), true, NewBuild(fn(m sinty.ContextMenu) void capture($owner4) {
+            owner4.AddSpecs(m, values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-write", "Link…"), "link", i18n.TrIn("singularity-write", "Remove Link"), "remove-link", "", "", i18n.TrIn("singularity-write", "Bookmark…"), "bookmark", i18n.TrIn("singularity-write", "Cross-reference…"), "cross-reference"]), 2))
+        }))
+        discard self.Button(c, .Some("chat-message-new-symbolic"), i18n.TrIn("singularity-write", "Comment"), i18n.TrIn("singularity-write", "New Comment (Ctrl+Alt+M)"), "new-comment", true)
+        discard c.AddSeparator()
+        const owner5 = self.Clone()
+        discard self.Menu(c, .Some("document-page-setup-symbolic"), i18n.TrIn("singularity-write", "Header and Footer"), i18n.TrIn("singularity-write", "Header, Footer and Page Numbers"), true, NewBuild(fn(m sinty.ContextMenu) void capture($owner5) {
+            owner5.AddSpecs(m, values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-write", "Edit Header"), "header", i18n.TrIn("singularity-write", "Edit Footer"), "footer", "", ""]), 2))
+            owner5.AddSpecSubmenu(m, i18n.TrIn("singularity-write", "Page Number"), values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-write", "Top of Page…"), "page-number::header", i18n.TrIn("singularity-write", "Bottom of Page…"), "page-number::footer"]), 2))
+        }))
+    }
+
+    fn BuildLayout(self, c sinty.RibbonContext) void {
+        discard self.Button(c, .Some("document-page-setup-symbolic"), i18n.TrIn("singularity-write", "Page Setup"), i18n.TrIn("singularity-write", "Margins, Paper Size and Layout"), "page-setup", true)
+        const owner = self.Clone()
+        discard self.Menu(c, .Some("orientation-portrait-right-symbolic"), i18n.TrIn("singularity-write", "Orientation"), i18n.TrIn("singularity-write", "Page Orientation"), true, NewBuild(fn(m sinty.ContextMenu) void capture($owner) {
+            owner.AddSpecs(m, values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-write", "Portrait"), "orientation::portrait", i18n.TrIn("singularity-write", "Landscape"), "orientation::landscape"]), 2))
+        }))
+        discard self.Button(c, .Some("view-dual-symbolic"), i18n.TrIn("singularity-write", "Columns"), i18n.TrIn("singularity-write", "Text Columns"), "columns", true)
+        self.BreaksMenu(c)
+        const owner2 = self.Clone()
+        discard self.Menu(c, .Some("view-list-ordered-symbolic"), i18n.TrIn("singularity-write", "Line Numbers"), i18n.TrIn("singularity-write", "Line Numbers and Hyphenation"), true, NewBuild(fn(m sinty.ContextMenu) void capture($owner2) {
+            owner2.AddSpecs(m, values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-write", "Line Numbers"), "line-numbers", i18n.TrIn("singularity-write", "Hyphenation"), "hyphenation"]), 2))
+        }))
+        discard c.AddSeparator()
+        discard self.Button(c, .Some("image-x-generic-symbolic"), i18n.TrIn("singularity-write", "Watermark"), i18n.TrIn("singularity-write", "Watermark"), "watermark", true)
+        discard self.Button(c, .Some("color-select-symbolic"), i18n.TrIn("singularity-write", "Page Color"), i18n.TrIn("singularity-write", "Page Color"), "page-color", true)
+        const owner3 = self.Clone()
+        discard self.Menu(c, .Some("view-paged-symbolic"), i18n.TrIn("singularity-write", "Borders"), i18n.TrIn("singularity-write", "Page Borders and Paragraph Borders"), true, NewBuild(fn(m sinty.ContextMenu) void capture($owner3) {
+            owner3.AddSpecs(m, values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-write", "Page Borders…"), "page-borders", i18n.TrIn("singularity-write", "Borders and Shading…"), "borders"]), 2))
+        }))
+        discard c.AddSeparator()
+        discard self.Button(c, .Some("write-line-spacing-symbolic"), i18n.TrIn("singularity-write", "Paragraph"), i18n.TrIn("singularity-write", "Indents and Spacing"), "paragraph-dialog", true)
+        const owner4 = self.Clone()
+        discard self.Menu(c, .Some("preferences-desktop-appearance-symbolic"), i18n.TrIn("singularity-write", "Style Set"), i18n.TrIn("singularity-write", "Document Style Set"), true, NewBuild(fn(m sinty.ContextMenu) void capture($owner4) {
+            owner4.AddSpecs(m, values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-write", "Classic"), "style-set::classic", i18n.TrIn("singularity-write", "Modern"), "style-set::modern", i18n.TrIn("singularity-write", "Elegant"), "style-set::elegant", i18n.TrIn("singularity-write", "Minimal"), "style-set::minimal", i18n.TrIn("singularity-write", "Technical"), "style-set::technical"]), 2))
+        }))
+        discard c.AddSeparator()
+        const owner5 = self.Clone()
+        discard self.Menu(c, .Some("write-table-symbolic"), i18n.TrIn("singularity-write", "Table"), i18n.TrIn("singularity-write", "Table Layout"), true, NewBuild(fn(m sinty.ContextMenu) void capture($owner5) {
+            owner5.AddSpecs(m, values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-write", "Insert Row Above"), "table-op::row-above", i18n.TrIn("singularity-write", "Insert Row Below"), "table-op::row-below", i18n.TrIn("singularity-write", "Insert Column Left"), "table-op::col-left", i18n.TrIn("singularity-write", "Insert Column Right"), "table-op::col-right", "", "", i18n.TrIn("singularity-write", "Delete Row"), "table-op::delete-row", i18n.TrIn("singularity-write", "Delete Column"), "table-op::delete-col", i18n.TrIn("singularity-write", "Delete Table"), "table-op::delete-table", "", "", i18n.TrIn("singularity-write", "Merge With Right Cell"), "table-op::merge-right", i18n.TrIn("singularity-write", "Merge With Cell Below"), "table-op::merge-down", i18n.TrIn("singularity-write", "Split Cell"), "table-op::split", i18n.TrIn("singularity-write", "Distribute Columns Evenly"), "table-op::distribute", i18n.TrIn("singularity-write", "Repeat Header Row"), "table-op::header-row", "", ""]), 2))
+            owner5.AddSpecSubmenu(m, i18n.TrIn("singularity-write", "Table Style"), values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-write", "Table Grid"), "table-style::TableGrid", i18n.TrIn("singularity-write", "Plain Table"), "table-style::PlainTable", i18n.TrIn("singularity-write", "Grid Table Light"), "table-style::GridTableLight", i18n.TrIn("singularity-write", "Grid Table Accent"), "table-style::GridTableAccent"]), 2))
+            owner5.AddSpecs(m, values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-write", "Sort…"), "table-sort", i18n.TrIn("singularity-write", "Formula…"), "table-formula", i18n.TrIn("singularity-write", "Table Properties…"), "table-properties", "", "", i18n.TrIn("singularity-write", "Convert Text to Table…"), "text-to-table", i18n.TrIn("singularity-write", "Convert Table to Text"), "table-to-text"]), 2))
+        }))
+    }
+
+    fn BuildReferences(self, c sinty.RibbonContext) void {
+        const owner = self.Clone()
+        discard self.Menu(c, .Some("view-list-symbolic"), i18n.TrIn("singularity-write", "Contents"), i18n.TrIn("singularity-write", "Table of Contents"), true, NewBuild(fn(m sinty.ContextMenu) void capture($owner) {
+            owner.AddSpecs(m, values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-write", "Insert Table of Contents"), "toc", i18n.TrIn("singularity-write", "Update Table of Contents"), "update-toc"]), 2))
+        }))
+        discard c.AddSeparator()
+        discard self.Button(c, .None, i18n.TrIn("singularity-write", "Footnote"), i18n.TrIn("singularity-write", "Insert Footnote (Ctrl+Alt+F)"), "footnote", false)
+        discard self.Button(c, .None, i18n.TrIn("singularity-write", "Endnote"), i18n.TrIn("singularity-write", "Insert Endnote (Ctrl+Alt+D)"), "endnote", false)
+        discard c.AddSeparator()
+        const owner3 = self.Clone()
+        discard self.Menu(c, .Some("accessories-dictionary-symbolic"), i18n.TrIn("singularity-write", "Citations"), i18n.TrIn("singularity-write", "Citations and Bibliography"), true, NewBuild(fn(m sinty.ContextMenu) void capture($owner3) {
+            owner3.AddSpecs(m, values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-write", "Insert Citation…"), "citation", i18n.TrIn("singularity-write", "Manage Sources…"), "sources", i18n.TrIn("singularity-write", "Bibliography"), "bibliography", "", ""]), 2))
+            for st in cells.TextsOf(["APA", "MLA", "Chicago", "IEEE", "Harvard"]).Items() {
+                const s = strings.Copy(st)
+                const owner2 = owner3.Clone()
+                const s2 = strings.Copy(s)
+                discard WriteRibbonCheckRow(m, s, strings.Equal(s, owner3.CurBib()), NewClickedCallback(fn() void capture($owner2, $s2) {
+                    owner2.SetCurBib(strings.Copy(s2))
+                    owner2.Fire("bib-style::" + s2)
+                }))
+            }
+        }))
+        discard c.AddSeparator()
+        discard self.Button(c, .None, i18n.TrIn("singularity-write", "Caption"), i18n.TrIn("singularity-write", "Insert Caption"), "caption", false)
+        discard self.Button(c, .None, i18n.TrIn("singularity-write", "Table of Figures"), i18n.TrIn("singularity-write", "Insert Table of Figures"), "tof", false)
+        discard self.Button(c, .None, i18n.TrIn("singularity-write", "Cross-reference"), i18n.TrIn("singularity-write", "Insert Cross-reference"), "cross-reference", false)
+        discard c.AddSeparator()
+        const owner4 = self.Clone()
+        discard self.Menu(c, .None, i18n.TrIn("singularity-write", "Index"), i18n.TrIn("singularity-write", "Index"), true, NewBuild(fn(m sinty.ContextMenu) void capture($owner4) {
+            owner4.AddSpecs(m, values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-write", "Mark Index Entry…"), "index-entry", i18n.TrIn("singularity-write", "Insert Index"), "index"]), 2))
+        }))
+        discard c.AddSeparator()
+        discard self.Button(c, .Some("view-refresh-symbolic"), i18n.TrIn("singularity-write", "Update Fields"), i18n.TrIn("singularity-write", "Update Fields (F9)"), "update-fields", true)
+    }
+
+    fn BuildReview(self, c sinty.RibbonContext) void {
+        discard self.Button(c, .Some("tools-check-spelling-symbolic"), i18n.TrIn("singularity-write", "Spelling"), i18n.TrIn("singularity-write", "Spelling and Grammar (F7)"), "spelling", true)
+        discard self.Button(c, .Some("accessories-dictionary-symbolic"), i18n.TrIn("singularity-write", "Thesaurus"), i18n.TrIn("singularity-write", "Thesaurus (Shift+F7)"), "thesaurus", false)
+        discard self.Button(c, .Some("x-office-document-symbolic"), i18n.TrIn("singularity-write", "Word Count"), i18n.TrIn("singularity-write", "Word Count (Ctrl+Shift+G)"), "word-count", false)
+        discard self.Button(c, .Some("preferences-desktop-locale-symbolic"), i18n.TrIn("singularity-write", "Proofing Language"), i18n.TrIn("singularity-write", "Proofing Language"), "language", false)
+        discard self.Button(c, .Some("preferences-desktop-accessibility-symbolic"), i18n.TrIn("singularity-write", "Check Accessibility"), i18n.TrIn("singularity-write", "Check Accessibility"), "accessibility", false)
+        discard c.AddSeparator()
+        discard self.Button(c, .Some("audio-speakers-symbolic"), i18n.TrIn("singularity-write", "Read Aloud"), i18n.TrIn("singularity-write", "Read Aloud (Ctrl+Alt+Space)"), "read-aloud", false)
+        discard self.Button(c, .Some("audio-input-microphone-symbolic"), i18n.TrIn("singularity-write", "Dictate"), i18n.TrIn("singularity-write", "Dictate"), "dictate", false)
+        discard self.Button(c, .Some("write-translate-symbolic"), i18n.TrIn("singularity-write", "Translate"), i18n.TrIn("singularity-write", "Translate"), "translate", false)
+        discard c.AddSeparator()
+        discard self.Button(c, .Some("chat-message-new-symbolic"), i18n.TrIn("singularity-write", "Comment"), i18n.TrIn("singularity-write", "New Comment (Ctrl+Alt+M)"), "new-comment", true)
+        discard self.Button(c, .Some("go-up-symbolic"), i18n.TrIn("singularity-write", "Previous Comment"), i18n.TrIn("singularity-write", "Previous Comment"), "prev-comment", false)
+        discard self.Button(c, .Some("go-down-symbolic"), i18n.TrIn("singularity-write", "Next Comment"), i18n.TrIn("singularity-write", "Next Comment"), "next-comment", false)
+        const owner = self.Clone()
+        discard self.Menu(c, .Some("mail-reply-sender-symbolic"), i18n.TrIn("singularity-write", "Comment Actions"), i18n.TrIn("singularity-write", "Comment Actions"), false, NewBuild(fn(m sinty.ContextMenu) void capture($owner) {
+            owner.AddSpecs(m, values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-write", "Reply to Comment"), "comment-reply", i18n.TrIn("singularity-write", "Resolve Comment"), "resolve-comment", i18n.TrIn("singularity-write", "Delete Comment"), "delete-comment"]), 2))
+        }))
+        discard c.AddSeparator()
+        self.SetTrack(self.Toggle(c, .None, i18n.TrIn("singularity-write", "Track Changes"), i18n.TrIn("singularity-write", "Track Changes (Ctrl+Shift+E)"), "track-changes", false))
+        self.SetMarkupSel(c.AddSelector(i18n.TrIn("singularity-write", "Show Markup"), 12, ""))
+        self.MarkupSel().AddOption("all", i18n.TrIn("singularity-write", "All Markup"))
+        self.MarkupSel().AddOption("simple", i18n.TrIn("singularity-write", "Simple Markup"))
+        self.MarkupSel().AddOption("none", i18n.TrIn("singularity-write", "No Markup"))
+        self.MarkupSel().AddOption("original", i18n.TrIn("singularity-write", "Original"))
+        self.MarkupSel().SetSelected("all")
+        const owner2 = self.Clone()
+        discard self.MarkupSel().OnChanged(fn(id String) void capture($owner2) {
+            owner2.Fire("markup::" + id)
+        })
+        const owner3 = self.Clone()
+        discard self.Menu(c, .Some("object-select-symbolic"), i18n.TrIn("singularity-write", "Accept"), i18n.TrIn("singularity-write", "Accept Changes"), true, NewBuild(fn(m sinty.ContextMenu) void capture($owner3) {
+            owner3.AddSpecs(m, values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-write", "Accept"), "accept", i18n.TrIn("singularity-write", "Accept All Changes"), "accept-all"]), 2))
+        }))
+        const owner4 = self.Clone()
+        discard self.Menu(c, .Some("window-close-symbolic"), i18n.TrIn("singularity-write", "Reject"), i18n.TrIn("singularity-write", "Reject Changes"), true, NewBuild(fn(m sinty.ContextMenu) void capture($owner4) {
+            owner4.AddSpecs(m, values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-write", "Reject"), "reject", i18n.TrIn("singularity-write", "Reject All Changes"), "reject-all"]), 2))
+        }))
+        discard self.Button(c, .Some("go-up-symbolic"), i18n.TrIn("singularity-write", "Previous Change"), i18n.TrIn("singularity-write", "Previous Change"), "prev-change", false)
+        discard self.Button(c, .Some("go-down-symbolic"), i18n.TrIn("singularity-write", "Next Change"), i18n.TrIn("singularity-write", "Next Change"), "next-change", false)
+        discard c.AddSeparator()
+        const owner5 = self.Clone()
+        discard self.Menu(c, .None, i18n.TrIn("singularity-write", "Compare"), i18n.TrIn("singularity-write", "Compare and Combine Documents"), true, NewBuild(fn(m sinty.ContextMenu) void capture($owner5) {
+            owner5.AddSpecs(m, values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-write", "Compare…"), "compare", i18n.TrIn("singularity-write", "Combine…"), "combine"]), 2))
+        }))
+        discard self.Button(c, .Some("system-users-symbolic"), i18n.TrIn("singularity-write", "Edit Together"), i18n.TrIn("singularity-write", "Edit Together"), "live-share", true)
+        discard self.Button(c, .Some("system-lock-screen-symbolic"), i18n.TrIn("singularity-write", "Restrict"), i18n.TrIn("singularity-write", "Restrict Editing"), "protect", true)
+    }
+
+    fn BuildMailings(self, c sinty.RibbonContext) void {
+        discard self.Button(c, .Some("x-office-address-book-symbolic"), i18n.TrIn("singularity-write", "Recipients"), i18n.TrIn("singularity-write", "Select Recipients"), "merge-recipients", true)
+        discard self.Button(c, .Some("insert-object-symbolic"), i18n.TrIn("singularity-write", "Merge Field"), i18n.TrIn("singularity-write", "Insert Merge Field"), "merge-field", true)
+        discard c.AddSeparator()
+        self.SetMergeToggle(self.Toggle(c, .None, i18n.TrIn("singularity-write", "Preview Results"), i18n.TrIn("singularity-write", "Preview Results"), "merge-preview", false))
+        discard self.Button(c, .Some("go-previous-symbolic"), i18n.TrIn("singularity-write", "Previous Record"), i18n.TrIn("singularity-write", "Previous Record"), "merge-prev", false)
+        discard self.Button(c, .Some("go-next-symbolic"), i18n.TrIn("singularity-write", "Next Record"), i18n.TrIn("singularity-write", "Next Record"), "merge-next", false)
+        discard c.AddSeparator()
+        const owner = self.Clone()
+        discard self.Menu(c, .Some("mail-send-symbolic"), i18n.TrIn("singularity-write", "Finish and Merge"), i18n.TrIn("singularity-write", "Finish and Merge"), true, NewBuild(fn(m sinty.ContextMenu) void capture($owner) {
+            owner.AddSpecs(m, values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-write", "Edit Individual Documents"), "merge-finish::document", i18n.TrIn("singularity-write", "Save as PDF Files…"), "merge-finish::pdf", i18n.TrIn("singularity-write", "Print Documents…"), "merge-finish::print"]), 2))
+        }))
+        discard c.AddSeparator()
+        discard self.Button(c, .Some("mail-unread-symbolic"), i18n.TrIn("singularity-write", "Envelopes"), i18n.TrIn("singularity-write", "Envelopes"), "envelopes", true)
+        discard self.Button(c, .Some("view-grid-symbolic"), i18n.TrIn("singularity-write", "Labels"), i18n.TrIn("singularity-write", "Labels"), "labels", true)
+    }
+
+    fn BuildView(self, c sinty.RibbonContext) void {
+        self.SetViewModes(c.AddSelector(i18n.TrIn("singularity-write", "Document View"), 10, "view-paged-symbolic"))
+        self.ViewModes().AddOption("read", i18n.TrIn("singularity-write", "Read"))
+        self.ViewModes().AddOption("print", i18n.TrIn("singularity-write", "Print Layout"))
+        self.ViewModes().AddOption("web", i18n.TrIn("singularity-write", "Web Layout"))
+        self.ViewModes().AddOption("outline", i18n.TrIn("singularity-write", "Outline"))
+        self.ViewModes().AddOption("draft", i18n.TrIn("singularity-write", "Draft"))
+        self.ViewModes().SetSelected("print")
+        const owner = self.Clone()
+        discard self.ViewModes().OnChanged(fn(n String) void capture($owner) {
+            if owner.Updating() return
+            owner.Fire("view::" + n)
+        })
+        discard c.AddSeparator()
+        self.SetNavToggle(self.Toggle(c, .Some("sidebar-show-symbolic"), i18n.TrIn("singularity-write", "Navigation"), i18n.TrIn("singularity-write", "Navigation Sidebar (Ctrl+Alt+N)"), "navigation", true))
+        self.SetRulerToggle(self.Toggle(c, .None, i18n.TrIn("singularity-write", "Ruler"), i18n.TrIn("singularity-write", "Show Ruler"), "ruler", false))
+        self.SetMarksToggle(self.Toggle(c, .None, i18n.TrIn("singularity-write", "Formatting Marks"), i18n.TrIn("singularity-write", "Show Formatting Marks (Ctrl+Shift+*)"), "marks", false))
+        self.SetCommentsToggle(self.Toggle(c, .None, i18n.TrIn("singularity-write", "Comments"), i18n.TrIn("singularity-write", "Comments Panel"), "comments-pane", false))
+        discard c.AddSeparator()
+        discard self.Button(c, .Some("zoom-out-symbolic"), i18n.TrIn("singularity-write", "Zoom Out"), i18n.TrIn("singularity-write", "Zoom Out (Ctrl+Minus)"), "zoom-out", false)
+        self.SetZoomSel(c.AddSelector(i18n.TrIn("singularity-write", "Zoom"), 5, ""))
+        for z in cells.TextsOf(["50", "75", "100", "125", "150", "200"]).Items() {
+            self.ZoomSel().AddOption(z, z + "%")
+        }
+        self.ZoomSel().AddSeparator()
+        self.ZoomSel().AddOption("width", i18n.TrIn("singularity-write", "Page Width"))
+        self.ZoomSel().AddOption("page", i18n.TrIn("singularity-write", "Whole Page"))
+        self.ZoomSel().SetText("100%")
+        const owner2 = self.Clone()
+        discard self.ZoomSel().OnChanged(fn(z2 String) void capture($owner2) {
+            owner2.Fire("zoom::" + z2)
+        })
+        discard self.Button(c, .Some("zoom-in-symbolic"), i18n.TrIn("singularity-write", "Zoom In"), i18n.TrIn("singularity-write", "Zoom In (Ctrl+Plus)"), "zoom-in", false)
+        discard c.AddSeparator()
+        discard self.Button(c, .Some("view-fullscreen-symbolic"), i18n.TrIn("singularity-write", "Full Screen"), i18n.TrIn("singularity-write", "Full Screen"), "fullscreen", true)
+        const owner3 = self.Clone()
+        discard self.Menu(c, .Some("media-record-symbolic"), i18n.TrIn("singularity-write", "Macros"), i18n.TrIn("singularity-write", "Macros, Scripts and AutoCorrect"), true, NewBuild(fn(m sinty.ContextMenu) void capture($owner3) {
+            owner3.AddSpecs(m, values.GridOf<String>(cells.TextsOf([i18n.TrIn("singularity-write", "Record Macro"), "macro-record", i18n.TrIn("singularity-write", "Macros…"), "macros", i18n.TrIn("singularity-write", "New Script…"), "script-new", "", "", i18n.TrIn("singularity-write", "AutoCorrect Options…"), "autocorrect"]), 2))
+        }))
+    }
+
+    fn ApplyPainter(self, on bool) void {
+        self.SetUpdating(true)
+        self.Painter().SetActive(on)
+        self.SetUpdating(false)
+    }
+
+    fn SetEditable(self, on bool) void {
+        for n in cells.TextsOf(["home", "insert", "layout", "references", "mailings"]).Items() {
+            const c = self.base().Stack().GetChildByName(n)
+            if !c.IsNone() {
+                values.Must(c).SetSensitive(on)
+            }
+        }
+    }
+
+    fn SetStyles(self, doc Document) void {
+        var ids = cells.Texts()
+        var names = cells.Texts()
+        for s in doc.Styles().QuickStyles().Items() {
+            if s.Kind() != StyleType.Paragraph continue
+            ids.Add(s.IdValue())
+            names.Add(s.Name())
+        }
+        self.SetStyleIds(ids.Copy())
+        self.SetStyleNames(names.Copy())
+    }
+
+    fn Sync(self, doc Document, ed Editor, pending CharProps) void {
+        self.SetUpdating(true)
+        const p = ed.Focus().Para()
+        const found = pending.Clone()
+        var raw = found.Clone() if !found.IsNull() else p.PropsAt(ed.Focus().Offset() if ed.Focus().Offset() > 0 && !ed.HasSelection() else ed.Focus().Offset() + 1)
+        if ed.HasSelection() {
+            var a = NoPos()
+            var b = NoPos()
+            ed.Ordered(&a, &b)
+            raw = a.Para().PropsAt(a.Offset() + 1)
+        }
+        const c = doc.Styles().ResolveChar(p, raw)
+        const pp = doc.Styles().ResolvePara(p)
+        self.Bold().SetActive(c.Bold().On())
+        self.Italic().SetActive(c.Italic().On())
+        self.Underline().SetActive(c.Underline() != Underline.None && c.Underline() != Underline.Inherit)
+        self.Strike().SetActive(c.Strike().On())
+        self.Sup().SetActive(c.Valign() == VAlign.Super)
+        self.Sub().SetActive(c.Valign() == VAlign.Sub)
+        self.SetCurSize(c.Size() if c.Size() > 0.0 else 11.0)
+        self.SizeSel().SetText(WriteRibbonSizeText(self.CurSize()))
+        self.SetCurFont(cells.Or(c.Font(), "Liberation Serif"))
+        self.FontSel().SetText(self.CurFont())
+        const ai = 1 if pp.Align() == Align.Center else (2 if pp.Align() == Align.Right else (3 if pp.Align() == Align.Justify else 0))
+        for i in range(0, 4, 1) {
+            self.Align().At(i).SetActive(i == ai)
+        }
+        const isList = pp.NumId() > 0
+        const def = doc.Numbering().DefFor(pp.NumId()) if isList else NoListDef()
+        self.Bullets().SetActive(!def.IsNull() && def.IsBullet())
+        self.Numbers().SetActive(!def.IsNull() && !def.IsBullet())
+        self.Track().SetActive(doc.TrackChanges())
+        self.SetCurStyle(p.Style())
+        var sname = p.Style()
+        for i in range(0, self.StyleIds().Size(), 1) {
+            if self.StyleIds().At(i) == p.Style() {
+                sname = self.StyleNames().At(i)
+            }
+        }
+        const st = doc.Styles().Get(.Some(p.Style()))
+        if !st.IsNull() && sname == p.Style() {
+            sname = st.Name()
+        }
+        self.StyleSel().SetText(sname)
+        self.SetUpdating(false)
+    }
+
+    fn SyncView(self, r WriteRichEditor) void {
+        self.SetUpdating(true)
+        self.NavToggle().SetActive(r.SidebarShown())
+        self.RulerToggle().SetActive(r.RulerRev().GetRevealChild())
+        self.RulerToggle().Button().SetSensitive(r.View().Mode() == ViewMode.Print)
+        self.MarksToggle().SetActive(r.View().Opts().FormattingMarks())
+        self.CommentsToggle().SetActive(r.SidebarPage() == "comments" && r.SidebarShown())
+        self.MergeToggle().SetActive(r.MergePreview())
+        const subject = r.View().Opts().Markup()
+        match subject {
+            Simple: {
+                self.MarkupSel().SetSelected("simple")
+            }
+            Final: {
+                self.MarkupSel().SetSelected("none")
+            }
+            Original: {
+                self.MarkupSel().SetSelected("original")
+            }
+            _: {
+                self.MarkupSel().SetSelected("all")
+            }
+        }
+        const zoom = values.IntOfF64(numeric.Round(r.View().Zoom() * 100.0))
+        self.ZoomSel().SetSelected(format.I32(zoom))
+        self.ZoomSel().SetText(format.I32(zoom) + "%")
+        var vm = "print"
+        const subject2 = r.View().Mode()
+        match subject2 {
+            Read: {
+                vm = "read"
+            }
+            Web: {
+                vm = "web"
+            }
+            Outline: {
+                vm = "outline"
+            }
+            Draft: {
+                vm = "draft"
+            }
+            _: {
+                vm = "print"
+            }
+        }
+        self.ViewModes().SetSelected(vm)
+        self.SetUpdating(false)
+    }
+}
+
+fn NoWriteRibbon() WriteRibbon { WriteRibbon { native = .None cell = cells.NullCell<writeRibbonData>() } }
+
+fn writeRibbonFields() writeRibbonData {
+    const items = cells.NewList<sinty.RibbonToggle>(fn(value sinty.RibbonToggle) sinty.RibbonToggle { value }, fn(_left sinty.RibbonToggle, _right sinty.RibbonToggle) bool { false })
+    writeRibbonData {
+        colorFace = NoColorSwatchFace()
+        highlightFace = NoColorSwatchFace()
+        colorMenu = .None
+        highlightMenu = .None
+        bold = .None
+        italic = .None
+        underline = .None
+        strike = .None
+        sup = .None
+        sub = .None
+        align = items.Clone()
+        bullets = .None
+        numbers = .None
+        painter = .None
+        track = .None
+        navToggle = .None
+        rulerToggle = .None
+        marksToggle = .None
+        commentsToggle = .None
+        mergeToggle = .None
+        viewModes = .None
+        styleIds = cells.Texts()
+        styleNames = cells.Texts()
+        families = cells.Texts()
+        styleSel = .None
+        fontSel = .None
+        sizeSel = .None
+        markupSel = .None
+        zoomSel = .None
+        curStyle = ""
+        curFont = ""
+        curSize = 11.0
+        curBib = ""
+        updating = false
+        actionEvent = cells.NewSignal<writeRibbonAction>()
+    }
+}
+
+fn freshWriteRibbon() WriteRibbon {
+    const base = sinty.NewContextRibbon("dev.sinty.write")
+    WriteRibbon { native = .Some(base) cell = cells.NewCell(writeRibbonFields()) }
+}
+
+fn NewWriteRibbon() WriteRibbon {
+    const made = freshWriteRibbon()
+    made.base().Root.SetOrientation(sit.Orientation.Vertical)
+    made.base().Root.SetSpacing(0)
+    made.base().Root.AddCssClass("write-ribbon")
+    made.LoadFamilies()
+    made.BuildHome(made.base().AddContext("home", i18n.TrIn("singularity-write", "Home"), "format-text-bold-symbolic"))
+    made.BuildInsert(made.base().AddContext("insert", i18n.TrIn("singularity-write", "Insert"), "list-add-symbolic"))
+    made.BuildLayout(made.base().AddContext("layout", i18n.TrIn("singularity-write", "Layout"), "document-page-setup-symbolic"))
+    made.BuildReferences(made.base().AddContext("references", i18n.TrIn("singularity-write", "References"), "accessories-dictionary-symbolic"))
+    made.BuildReview(made.base().AddContext("review", i18n.TrIn("singularity-write", "Review"), "tools-check-spelling-symbolic"))
+    made.BuildMailings(made.base().AddContext("mailings", i18n.TrIn("singularity-write", "Mailings"), "mail-send-symbolic"))
+    made.BuildView(made.base().AddContext("view", i18n.TrIn("singularity-write", "View"), "view-reveal-symbolic"))
+    made
+}
+
+@threadlocal
+var writeRibbonSizesKept cells.List<f64> = cells.RealsOf([8.0, 9.0, 10.0, 10.5, 11.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 24.0, 26.0, 28.0, 36.0, 48.0, 72.0])
+
+fn WriteRibbonSizes() cells.List<f64> { writeRibbonSizesKept.With(fn(value cells.List<f64>) cells.List<f64> { value.Clone() }) }
+
+fn WriteRibbonPopupMenu(anchor sit.WidgetRef, build Build) void {
+    const menu = sinty.NewContextMenu(anchor)
+    menu.Popover.AddCssClass("write-menu")
+    build.Call(menu)
+    var rect = sit.Rectangle { X = 0 Y = 0 Width = 0 Height = 0 }
+    rect.X = anchor.GetWidth() / 2
+    rect.Y = anchor.GetHeight()
+    rect.Width = 1
+    rect.Height = 1
+    menu.Popover.SetPointingTo(.Some(rect))
+    discard menu.Popover.OnClosed(fn() void capture(menu) {
+        discard sit.AddIdle(200, fn() bool capture(menu) {
+            if !menu.Popover.GetParent().IsNone() {
+                menu.Popover.Unparent()
+            }
+            return false
+        })
+    })
+    menu.Popup()
+}
+
+fn WriteRibbonCheckRow(menu sinty.ContextMenu, label String, active bool, cb ClickedCallback) sit.Button {
+    const row = sinty.NewMenuRow(label, "")
+    row.Button.SetHalign(sit.Align.Fill)
+    if active {
+        row.Button.AddCssClass("checked")
+        const box = menuRowBox(row)
+        if !box.IsNone() {
+            const mark = sit.NewImageFromIconName("object-select-symbolic")
+            mark.SetPixelSize(16)
+            values.Must(box).Append(mark)
+        }
+    }
+    const chosen = cb.Clone()
+    discard row.Button.OnClicked(fn() void capture(menu, $chosen) {
+        menu.Popdown()
+        chosen.Call()
+    })
+    menu.AddWidget(row.Button)
+    return row.Button
+}
+
+fn WriteRibbonSizeText(sz f64) String {
+    return format.I32(values.IntOfF64(sz)) if sz == numeric.Floor(sz) else values.Fixed(sz, 1)
+}
+
+fn menuRowBox(row sinty.MenuRow) Option<sit.Box> {
+    const child = row.Button.GetChild() else { return .None }
+    child.AsBox()
+}

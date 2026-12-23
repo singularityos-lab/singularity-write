@@ -1619,11 +1619,16 @@ struct weakBlockList {
     fn Get(self) BlockList { BlockList { cell = self.cell.Get() } }
 }
 
+struct ownerField {
+    block cells.Weak<blockData>
+    value cells.Weak<fieldBlockData>
+}
+
 enum ownerSort {
     Nobody
     Other
     Cell(cells.Weak<tableCellData>)
-    Field(cells.Weak<blockData>, cells.Weak<fieldBlockData>)
+    Field(ownerField)
     Page(cells.Weak<documentData>)
 }
 
@@ -1637,7 +1642,7 @@ struct BlockOwner {
                 Nobody: .Nobody
                 Other: .Other
                 Cell(value): .Cell(value.Clone())
-                Field(block, value): .Field(block.Clone(), value.Clone())
+                Field(held): .Field(ownerField { block = held.block.Clone() value = held.value.Clone() })
                 Page(value): .Page(value.Clone())
             }
         }
@@ -1654,7 +1659,7 @@ struct BlockOwner {
     /// Returns the field the list belongs to, null for any other owner.
     fn AsFieldBlock(self) FieldBlock {
         match self.sort {
-            Field(block, value): fieldBlockFrom(block, value)
+            Field(held): fieldBlockFrom(held.block, held.value)
             _: NoFieldBlock()
         }
     }
@@ -1679,7 +1684,7 @@ fn OtherOwner() BlockOwner { BlockOwner { sort = .Other } }
 
 fn OwnedByTableCell(owner TableCell) BlockOwner { BlockOwner { sort = .Cell(owner.cell.Weak()) } }
 
-fn OwnedByFieldBlock(owner FieldBlock) BlockOwner { BlockOwner { sort = .Field(owner.base.cell.Weak(), owner.cell.Weak()) } }
+fn OwnedByFieldBlock(owner FieldBlock) BlockOwner { BlockOwner { sort = .Field(ownerField { block = owner.base.cell.Weak() value = owner.cell.Weak() }) } }
 
 fn OwnedByDocument(owner Document) BlockOwner { BlockOwner { sort = .Page(owner.cell.Weak()) } }
 

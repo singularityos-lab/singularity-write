@@ -1,0 +1,156 @@
+package write
+
+import sinty.cells
+import sinty.platform
+import sinty.streams
+import sinty.values
+import sit.gio
+import std.format
+import std.text as strings
+
+struct formulaBridgeData {
+    made bool
+}
+
+struct FormulaBridge implements cells.Handle<FormulaBridge> {
+    cell cells.Cell<formulaBridgeData>
+
+    fn Clone(self) FormulaBridge { FormulaBridge { cell = self.cell.Clone() } }
+
+    fn Same(self, other FormulaBridge) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoFormulaBridge() FormulaBridge { FormulaBridge { cell = cells.NullCell<formulaBridgeData>() } }
+
+fn formulaBridgeFields() formulaBridgeData {
+
+    formulaBridgeData {
+        made = true
+    }
+}
+
+fn freshFormulaBridge() FormulaBridge {
+
+    FormulaBridge { cell = cells.NewCell(formulaBridgeFields()) }
+}
+
+fn NewFormulaBridge() FormulaBridge {
+    const made = freshFormulaBridge()
+    made
+}
+
+fn FormulaBridgeExecutable() Option<String> {
+    match gio.NewDesktopAppInfo("dev.sinty.formula.desktop") {
+        Some(info): {
+            const exe = info.GetExecutable()
+            if strings.StartsWith(exe, "/") && values.IsExecutable(exe) return .Some(strings.Copy(exe))
+        }
+        None: {}
+    }
+    const found = gio.FindProgramInPath("singularity-formula")
+    if found == "" return .None
+    .Some(found)
+}
+
+fn FormulaBridgeAvailable() bool {
+    return !FormulaBridgeExecutable().IsNone()
+}
+
+fn FormulaBridgeNewTarget() String {
+    const dir = values.JoinPath([values.UserDataDirectory(), "singularity-write", "equations"])
+    discard values.MakeDirectories(dir)
+    const stamp = platform.DateTimeNowLocal().Format("%Y%m%d-%H%M%S")
+    var path = values.JoinPath([strings.Copy(dir), "equation-" + stamp + ".png"])
+    var n = 2
+    while values.FileExists(path) {
+        const before = n
+        n += 1
+        path = values.JoinPath([strings.Copy(dir), "equation-" + stamp + "-" + format.I32(before) + ".png"])
+    }
+    return path
+}
+
+fn FormulaBridgeLatexFor(imagePath String) Option<String> {
+    const dot = values.LastIndexOf(imagePath, ".", 0)
+    const tex = (cells.Substring(imagePath, 0, dot) if dot > 0 else strings.Copy(imagePath)) + ".tex"
+    var failure Option<values.Fault> = .None
+    while true {
+        var text Option<String> = .None
+        const got = values.ReadFile(tex) else fault {
+            failure = .Some(fault)
+            break
+        }
+        text = .Some(got.Text())
+        return .Some(cells.Strip(cells.OrEmpty(text)))
+    }
+    match failure {
+        Some(e): {
+            return .None
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn FormulaBridgeDiscard(imagePath String) void {
+    const dot = values.LastIndexOf(imagePath, ".", 0)
+    const stem = cells.Substring(imagePath, 0, dot) if dot > 0 else strings.Copy(imagePath)
+    discard values.RemoveFile(imagePath)
+    discard values.RemoveFile(stem + ".tex")
+    discard values.RemoveFile(stem + ".mml")
+}
+
+fn FormulaBridgeMtime(path String) i64 {
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = platform.QueryInfo(platform.FileForPath(path), true) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const info = got.Clone()
+        const dt = info.GetModificationDateTime()
+        return dt.ToUnix() * 1000000 + i64.From(dt.GetMicrosecond()) if !dt.IsNull() else 0
+    }
+    match failure {
+        Some(e): {
+            return 0
+        }
+        None: {}
+    }
+    panic("not reached")
+}
+
+fn FormulaBridgeEdit(target String, latex Option<String>) bool {
+    const before i64 = FormulaBridgeMtime(target) if values.FileExists(target) else -1
+    var argv = cells.TextsOf([cells.Or(FormulaBridgeExecutable(), "singularity-formula"), "--insert", strings.Copy(target)])
+    if !latex.IsNone() && !cells.IsText(latex, "") {
+        argv.Add("--latex")
+        argv.Add(cells.OrEmpty(latex))
+    }
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = streams.NewSubprocess(argv, 0) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const proc = got.Clone()
+        const got2 = proc.Wait(streams.NoCancellable()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        break
+    }
+    match failure {
+        Some(e): {
+            values.Warn("formula: " + e.Message)
+            return false
+        }
+        None: {}
+    }
+    if !values.FileExists(target) return false
+    return before < 0 || FormulaBridgeMtime(target) != before
+}

@@ -1,0 +1,1795 @@
+package write
+
+import sinty
+import sinty.appcore
+import sinty.cells
+import sinty.drawing
+import sinty.i18n
+import sinty.numeric
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct writePaneCloseData {
+    run fn() void
+}
+
+struct WritePaneClose implements cells.Handle<WritePaneClose> {
+    cell cells.Cell<writePaneCloseData>
+
+    fn Clone(self) WritePaneClose { WritePaneClose { cell = self.cell.Clone() } }
+
+    fn Same(self, other WritePaneClose) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self) void { self.cell.With(fn(data writePaneCloseData) void { runWritePaneClose(data.run) }) }
+}
+
+fn NoWritePaneClose() WritePaneClose { WritePaneClose { cell = cells.NullCell<writePaneCloseData>() } }
+
+fn NewWritePaneClose($run fn() void) WritePaneClose { WritePaneClose { cell = cells.NewCell<writePaneCloseData>(writePaneCloseData { run = run }) } }
+
+fn runWritePaneClose(call fn() void) void { call() }
+
+struct writePaneHeaderData {
+    made bool
+}
+
+struct WritePaneHeader implements cells.Handle<WritePaneHeader> {
+    native Option<sit.Box>
+    cell cells.Cell<writePaneHeaderData>
+
+    fn Clone(self) WritePaneHeader { WritePaneHeader { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other WritePaneHeader) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sit.Box { values.Must(self.native) }
+}
+
+fn NoWritePaneHeader() WritePaneHeader { WritePaneHeader { native = .None cell = cells.NullCell<writePaneHeaderData>() } }
+
+fn writePaneHeaderFields() writePaneHeaderData {
+
+    writePaneHeaderData {
+        made = true
+    }
+}
+
+fn freshWritePaneHeader() WritePaneHeader {
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    WritePaneHeader { native = .Some(base) cell = cells.NewCell(writePaneHeaderFields()) }
+}
+
+fn NewWritePaneHeader(title String, close WritePaneClose) WritePaneHeader {
+    const made = freshWritePaneHeader()
+    made.base().SetOrientation(sit.Orientation.Horizontal)
+    made.base().SetSpacing(6)
+    made.base().SetMarginStart(12)
+    made.base().SetMarginEnd(6)
+    made.base().SetMarginTop(8)
+    made.base().SetMarginBottom(4)
+    const l = sit.NewLabel(title)
+    l.AddCssClass("heading")
+    l.SetHalign(sit.Align.Start)
+    l.SetHexpand(true)
+    made.base().Append(l)
+    if !close.IsNull() {
+        const b = sit.NewButtonFromIconName("window-close-symbolic")
+        b.AddCssClass("flat")
+        b.SetTooltipText(i18n.TrIn("singularity-write", "Close"))
+        const close2 = close.Clone()
+        discard b.OnClicked(fn() void capture($close2) {
+            close2.Call()
+        })
+        made.base().Append(b)
+    }
+    made
+}
+
+struct writeNavigationPaneData {
+    r weakWriteRichEditor
+    query String
+    stack Option<sit.Stack>
+    actions Option<sit.Stack>
+    headings Option<sit.ListBox>
+    headingsEmpty Option<sinty.WelcomePage>
+    noResults Option<sinty.StatusPage>
+    pages Option<sit.FlowBox>
+    results Option<sit.ListBox>
+    resultsInfo Option<sit.Label>
+    tabs sinty.SidebarTabs
+    lastPage String
+    refreshId u32
+    headingParas cells.List<Paragraph>
+    matches cells.List<Match>
+    focusSearchRequestedEvent cells.Signal<String>
+    clearSearchRequestedEvent cells.Signal<bool>
+}
+
+struct WriteNavigationPane implements cells.Handle<WriteNavigationPane> {
+    native Option<sinty.AppSidebar>
+    cell cells.Cell<writeNavigationPaneData>
+
+    fn Clone(self) WriteNavigationPane { WriteNavigationPane { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other WriteNavigationPane) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sinty.AppSidebar { values.Must(self.native) }
+
+    fn R(self) WriteRichEditor { cells.Read(self.cell, fn(data writeNavigationPaneData) WriteRichEditor { data.r.Get() }) }
+
+    fn SetR(self, value WriteRichEditor) void { self.cell.Edit(fn(&data writeNavigationPaneData) void capture(value) { data.r = value.Weak() }) }
+
+    fn Query(self) String { cells.Read(self.cell, fn(data writeNavigationPaneData) String { strings.Copy(data.query) }) }
+
+    fn SetQuery(self, value String) void { self.cell.Edit(fn(&data writeNavigationPaneData) void capture(value) { data.query = strings.Copy(value) }) }
+
+    fn Stack(self) sit.Stack { cells.Read(self.cell, fn(data writeNavigationPaneData) sit.Stack { values.Must(data.stack) }) }
+
+    fn SetStack(self, value sit.Stack) void { self.cell.Edit(fn(&data writeNavigationPaneData) void capture(value) { data.stack = .Some(value) }) }
+
+    fn Actions(self) sit.Stack { cells.Read(self.cell, fn(data writeNavigationPaneData) sit.Stack { values.Must(data.actions) }) }
+
+    fn SetActions(self, value sit.Stack) void { self.cell.Edit(fn(&data writeNavigationPaneData) void capture(value) { data.actions = .Some(value) }) }
+
+    fn Headings(self) sit.ListBox { cells.Read(self.cell, fn(data writeNavigationPaneData) sit.ListBox { values.Must(data.headings) }) }
+
+    fn SetHeadings(self, value sit.ListBox) void { self.cell.Edit(fn(&data writeNavigationPaneData) void capture(value) { data.headings = .Some(value) }) }
+
+    fn HeadingsEmpty(self) sinty.WelcomePage { cells.Read(self.cell, fn(data writeNavigationPaneData) sinty.WelcomePage { values.Must(data.headingsEmpty) }) }
+
+    fn SetHeadingsEmpty(self, value sinty.WelcomePage) void { self.cell.Edit(fn(&data writeNavigationPaneData) void capture(value) { data.headingsEmpty = .Some(value) }) }
+
+    fn NoResults(self) sinty.StatusPage { cells.Read(self.cell, fn(data writeNavigationPaneData) sinty.StatusPage { values.Must(data.noResults) }) }
+
+    fn SetNoResults(self, value sinty.StatusPage) void { self.cell.Edit(fn(&data writeNavigationPaneData) void capture(value) { data.noResults = .Some(value) }) }
+
+    fn Pages(self) sit.FlowBox { cells.Read(self.cell, fn(data writeNavigationPaneData) sit.FlowBox { values.Must(data.pages) }) }
+
+    fn SetPages(self, value sit.FlowBox) void { self.cell.Edit(fn(&data writeNavigationPaneData) void capture(value) { data.pages = .Some(value) }) }
+
+    fn Results(self) sit.ListBox { cells.Read(self.cell, fn(data writeNavigationPaneData) sit.ListBox { values.Must(data.results) }) }
+
+    fn SetResults(self, value sit.ListBox) void { self.cell.Edit(fn(&data writeNavigationPaneData) void capture(value) { data.results = .Some(value) }) }
+
+    fn ResultsInfo(self) sit.Label { cells.Read(self.cell, fn(data writeNavigationPaneData) sit.Label { values.Must(data.resultsInfo) }) }
+
+    fn SetResultsInfo(self, value sit.Label) void { self.cell.Edit(fn(&data writeNavigationPaneData) void capture(value) { data.resultsInfo = .Some(value) }) }
+
+    fn Tabs(self) sinty.SidebarTabs { cells.Read(self.cell, fn(data writeNavigationPaneData) sinty.SidebarTabs { data.tabs.Clone() }) }
+
+    fn SetTabs(self, value sinty.SidebarTabs) void { self.cell.Edit(fn(&data writeNavigationPaneData) void capture(value) { data.tabs = value.Clone() }) }
+
+    fn LastPage(self) String { cells.Read(self.cell, fn(data writeNavigationPaneData) String { strings.Copy(data.lastPage) }) }
+
+    fn SetLastPage(self, value String) void { self.cell.Edit(fn(&data writeNavigationPaneData) void capture(value) { data.lastPage = strings.Copy(value) }) }
+
+    fn RefreshId(self) u32 { cells.Read(self.cell, fn(data writeNavigationPaneData) u32 { data.refreshId }) }
+
+    fn SetRefreshId(self, value u32) void { self.cell.Edit(fn(&data writeNavigationPaneData) void capture(value) { data.refreshId = value }) }
+
+    fn HeadingParas(self) cells.List<Paragraph> { cells.Read(self.cell, fn(data writeNavigationPaneData) cells.List<Paragraph> { data.headingParas.Clone() }) }
+
+    fn SetHeadingParas(self, value cells.List<Paragraph>) void { self.cell.Edit(fn(&data writeNavigationPaneData) void capture(value) { data.headingParas = value.Clone() }) }
+
+    fn Matches(self) cells.List<Match> { cells.Read(self.cell, fn(data writeNavigationPaneData) cells.List<Match> { data.matches.Clone() }) }
+
+    fn SetMatches(self, value cells.List<Match>) void { self.cell.Edit(fn(&data writeNavigationPaneData) void capture(value) { data.matches = value.Clone() }) }
+
+    fn OnFocusSearchRequested(self, $handler fn(String) void) u64 { cells.Read(self.cell, fn(data writeNavigationPaneData) cells.Signal<String> { data.focusSearchRequestedEvent.Clone() }).Connect($handler) }
+
+    fn EmitFocusSearchRequested(self, seed String) void { cells.Read(self.cell, fn(data writeNavigationPaneData) cells.Signal<String> { data.focusSearchRequestedEvent.Clone() }).Emit(seed) }
+
+    fn ForgetFocusSearchRequested(self, id u64) void { cells.Read(self.cell, fn(data writeNavigationPaneData) cells.Signal<String> { data.focusSearchRequestedEvent.Clone() }).Disconnect(id) }
+
+    fn OnClearSearchRequested(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data writeNavigationPaneData) cells.Signal<bool> { data.clearSearchRequestedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitClearSearchRequested(self) void { cells.Read(self.cell, fn(data writeNavigationPaneData) cells.Signal<bool> { data.clearSearchRequestedEvent.Clone() }).Emit(true) }
+
+    fn ForgetClearSearchRequested(self, id u64) void { cells.Read(self.cell, fn(data writeNavigationPaneData) cells.Signal<bool> { data.clearSearchRequestedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data writeNavigationPaneData) cells.Signal<String> { data.focusSearchRequestedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data writeNavigationPaneData) cells.Signal<bool> { data.clearSearchRequestedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn Page(self) String {
+        var chosen String = ""
+        if self.Stack().GetVisibleChildName() == "results" {
+            chosen = self.LastPage()
+        } else {
+            const found = self.Stack().GetVisibleChildName()
+            chosen = strings.Copy(found) if !false else "headings"
+        }
+        return strings.Copy(chosen)
+    }
+
+    fn AddPage(self, name String, content sit.WidgetRef, bar Option<sit.WidgetRef>) void {
+        discard self.Stack().AddNamed(content, name)
+        if !bar.IsNone() {
+            values.Must(bar).AddCssClass("sx-control-strip")
+            discard self.Actions().AddNamed(values.Must(bar), name)
+        }
+    }
+
+    fn ShowPage(self, name String) void {
+        self.SetLastPage(strings.Copy(name))
+        if !cells.IsText(.Some(self.Tabs().Switcher.Active()), name) {
+            self.Tabs().Switcher.SetActive(name)
+        }
+        self.Stack().SetVisibleChildName(name)
+        if name == "pages" {
+            self.RefreshPages()
+        }
+        if name == "comments" {
+            self.R().CommentsPane().Refresh()
+        }
+        if name == "review" {
+            self.R().ReviewPane().Refresh()
+        }
+        if name == "markdown" {
+        }
+        if name != "pages" && name != "comments" && name != "review" && name != "markdown" {
+            self.Refresh()
+        }
+        self.SyncActions()
+        self.R().EmitStateChanged()
+    }
+
+    fn SyncActions(self) void {
+        const found = self.Stack().GetVisibleChildName()
+        const n = strings.Copy(found) if !false else ""
+        self.Actions().SetVisibleChildName(strings.Copy(n) if !self.Actions().GetChildByName(n).IsNone() else "none")
+        self.Actions().SetVisible(self.Actions().GetVisibleChildName() != "none")
+    }
+
+    fn SetMarkdown(self, md bool) void {
+        self.Tabs().Switcher.Root.SetVisible(!md)
+        if md {
+            self.Stack().SetVisibleChildName("markdown")
+            self.SyncActions()
+        } else {
+            if self.Stack().GetVisibleChildName() == "markdown" {
+                self.ShowPage("headings" if self.LastPage() == "markdown" else self.LastPage())
+            }
+        }
+    }
+
+    fn FocusSearch(self) void {
+        self.EmitFocusSearchRequested(self.R().Ed().SelectedText() if self.R().Ed().HasSelection() else "")
+    }
+
+    fn SearchFor(self, q String) void {
+        self.SetQuery(strings.Copy(q))
+        self.RunSearch()
+        if q != "" {
+            if !self.R().SidebarShown() {
+                self.R().ShowLeft(true)
+            }
+            self.Stack().SetVisibleChildName("results")
+        } else {
+            if self.Stack().GetVisibleChildName() == "results" {
+                self.Stack().SetVisibleChildName(self.LastPage())
+            }
+        }
+        self.SyncActions()
+    }
+
+    fn SearchNext(self) void {
+        self.NextResult()
+    }
+
+    fn ScheduleRefresh(self) void {
+        if self.RefreshId() != 0 return
+        const owner = self.Clone()
+        self.SetRefreshId(sit.AddTimeout(0, 400, fn() bool capture($owner) {
+            owner.SetRefreshId(0)
+            owner.Refresh()
+            return false
+        }))
+    }
+
+    fn Refresh(self) void {
+        if !self.R().SidebarShown() return
+        var c Option<sit.WidgetRef> = .None
+        while true {
+            c = self.Headings().GetFirstChild()
+            if !(!c.IsNone()) break
+            self.Headings().Remove(values.Must(c))
+        }
+        self.HeadingParas().Clear()
+        for b in self.R().Doc().Body().Items().Items() {
+            const p = b.AsParagraph()
+            if p.IsNull() continue
+            const lvl = self.R().Doc().Styles().OutlineLevel(p)
+            if lvl < 0 continue
+            const text = cells.Strip(p.PlainText(false))
+            if text == "" continue
+            self.HeadingParas().Add(p.Clone())
+            const row = sit.NewListBoxRow()
+            const l = sit.NewLabel(text)
+            l.SetXalign(0)
+            l.SetEllipsize(sit.EllipsizeMode.End)
+            l.SetMarginStart(8 + lvl * 14)
+            l.SetMarginTop(3)
+            l.SetMarginBottom(3)
+            if lvl == 0 {
+                l.AddCssClass("heading")
+            }
+            row.SetChild(l)
+            const para = p.Clone()
+            const holder = self.Clone()
+            const moved = para.Clone()
+            const drag = sit.NewDragSource()
+            drag.SetActions(sit.DragActionMove())
+            discard drag.OnPrepare(fn(_x f64, _y f64) Option<sit.ContentProvider> capture($holder, $moved) {
+                .Some(sit.NewContentProviderForValue(sit.ContentValueOfString("heading:" + format.I32(holder.HeadingParas().IndexOf(moved)))))
+            })
+            row.AddController(drag)
+            const drop = sit.NewDropTarget(sit.ContentTypeString(), sit.DragActionMove())
+            const owner = self.Clone()
+            const para2 = para.Clone()
+            discard drop.OnDrop(fn(val sit.ContentValue, x f64, y f64) bool capture($owner, $para2) {
+                const s = val.GetString()
+                if !strings.StartsWith(s, "heading:") return false
+                const from = numeric.ParseInt(cells.Substring(s, 8, -1))
+                if from < 0 || from >= owner.HeadingParas().Size() return false
+                owner.R().Ed().Checkpoint(i18n.TrIn("singularity-write", "Move Heading"), false)
+                owner.R().Ed().MoveHeadingSection(owner.HeadingParas().At(from), para2)
+                return true
+            })
+            row.AddController(drop)
+            const click = sit.NewGestureClick()
+            click.SetButton(3)
+            const owner2 = self.Clone()
+            const para3 = para.Clone()
+            discard click.OnPressed(fn(n i32, x f64, y f64) void capture($owner2, row, $para3) {
+                owner2.HeadingMenu(row.AsWidget(), para3, x, y)
+            })
+            row.AddController(click)
+            self.Headings().Append(row)
+        }
+        self.Headings().SetVisible(self.HeadingParas().Size() > 0)
+        self.HeadingsEmpty().Root.SetVisible(self.HeadingParas().Size() == 0)
+        self.HighlightCurrent()
+        if self.Stack().GetVisibleChildName() == "pages" {
+            self.RefreshPages()
+        }
+    }
+
+    fn HeadingMenu(self, row sit.WidgetRef, p Paragraph, x f64, y f64) void {
+        const m = sinty.NewContextMenu(row)
+        const owner = self.Clone()
+        const p2 = p.Clone()
+        m.AddItem(i18n.TrIn("singularity-write", "Promote"), "go-up-symbolic", fn() void capture($owner, $p2) {
+            owner.R().Ed().Checkpoint(i18n.TrIn("singularity-write", "Promote"), false)
+            owner.R().Ed().Promote(p2, -1)
+        })
+        const owner2 = self.Clone()
+        const p3 = p.Clone()
+        m.AddItem(i18n.TrIn("singularity-write", "Demote"), "go-down-symbolic", fn() void capture($owner2, $p3) {
+            owner2.R().Ed().Checkpoint(i18n.TrIn("singularity-write", "Demote"), false)
+            owner2.R().Ed().Promote(p3, 1)
+        })
+        m.AddSeparator()
+        const owner3 = self.Clone()
+        const p4 = p.Clone()
+        m.AddItem(i18n.TrIn("singularity-write", "Select Heading and Content"), "edit-select-all-symbolic", fn() void capture($owner3, $p4) {
+            const blocks = owner3.R().Ed().HeadingSection(p4)
+            var last = NoParagraph()
+            for b in blocks.Items() {
+                if b.IsParagraph() {
+                    last = b.AsParagraph()
+                }
+            }
+            if !last.IsNull() {
+                owner3.R().Ed().Select(NewPos(p4, 0), NewPos(last, last.Length()))
+            }
+        })
+        const owner4 = self.Clone()
+        const p5 = p.Clone()
+        m.AddItem(i18n.TrIn("singularity-write", "Delete Heading and Content"), "edit-delete-symbolic", fn() void capture($owner4, $p5) {
+            owner4.R().Ed().Checkpoint(i18n.TrIn("singularity-write", "Delete Section"), false)
+            const list = p5.base.Parent()
+            for b in owner4.R().Ed().HeadingSection(p5).Items() {
+                discard list.Items().Remove(b)
+            }
+            if list.Size() == 0 {
+                list.Add(NewParagraph("Normal").base)
+            }
+            owner4.R().Ed().SetCaret(NewPos(list.FirstParagraph(), 0), false)
+            owner4.R().Ed().EmitChanged()
+        })
+        const owner5 = self.Clone()
+        const p6 = p.Clone()
+        m.AddItem(i18n.TrIn("singularity-write", "New Heading After"), "list-add-symbolic", fn() void capture($owner5, $p6) {
+            owner5.R().Ed().Checkpoint(i18n.TrIn("singularity-write", "New Heading"), false)
+            const list = p6.base.Parent()
+            const blocks = owner5.R().Ed().HeadingSection(p6)
+            const at = list.Items().IndexOf(blocks.At(blocks.Size() - 1)) + 1
+            const np = NewParagraph(p6.Style())
+            list.Insert(at, np.base)
+            owner5.R().Ed().SetCaret(NewPos(np, 0), false)
+            owner5.R().Ed().EmitChanged()
+        })
+        const rect = sit.Rectangle { X = values.IntOfF64(x) Y = values.IntOfF64(y) Width = 1 Height = 1 }
+        m.Popover.SetPointingTo(.Some(rect))
+        discard m.Popover.OnClosed(fn() void capture(m) {
+            m.Popover.Unparent()
+        })
+        m.Popup()
+    }
+
+    fn HighlightCurrent(self) void {
+        if self.HeadingParas().Size() == 0 return
+        const all = self.R().Doc().Body().Items()
+        var curTop = -1
+        const focus = self.R().Ed().Focus().Para()
+        const top = focus.base.Clone()
+        const root = StoryRootOf(self.R().Doc(), focus)
+        if !root.Same(self.R().Doc().Body()) return
+        for b in all.Items() {
+            if b.IsParagraph() && self.HeadingParas().Contains(b.AsParagraph()) {
+                curTop = self.HeadingParas().IndexOf(b.AsParagraph())
+            }
+            if b.Same(top) break
+            if b.IsTable() {
+                var inside = false
+                for q in StoryParagraphs(b.AsTable().Rows().At(0).Cells().At(0).Blocks()).Items() {
+                    if q.Same(focus) {
+                        inside = true
+                    }
+                }
+                if inside break
+            }
+        }
+        if curTop >= 0 {
+            const row = self.Headings().GetRowAtIndex(curTop)
+            if !row.IsNone() {
+                self.Headings().SelectRow(values.Must(row))
+            }
+        }
+    }
+
+    fn RefreshPages(self) void {
+        var c Option<sit.WidgetRef> = .None
+        while true {
+            c = self.Pages().GetFirstChild()
+            if !(!c.IsNone()) break
+            self.Pages().Remove(values.Must(c))
+        }
+        if self.R().View().Lay().IsNull() return
+        const n = numeric.MinInt(self.R().View().Lay().Pages().Size(), 120)
+        for i in range(0, n, 1) {
+            const p = self.R().View().Lay().Pages().At(i)
+            const sc = 100.0 / p.Width()
+            const surface = drawing.NewPicture(values.IntOfF64(p.Width() * sc), values.IntOfF64(p.Height() * sc))
+            const cr = surface.Canvas()
+            cr.Scale(sc, sc)
+            const opts = self.R().View().Opts().Copy()
+            opts.SetPrint(true)
+            NewRenderer(self.R().Doc(), opts, self.R().View().Engine().Context()).DrawPage(cr, p)
+            const tex = WriteNavigationPaneTextureFrom(surface)
+            const pic = sit.NewPictureForPaintable(tex)
+            pic.SetCanShrink(false)
+            pic.AddCssClass("write-page-thumb")
+            const box = sit.NewBox(sit.Orientation.Vertical, 2)
+            box.Append(pic)
+            const l = sit.NewLabel(p.NumberText())
+            l.AddCssClass("caption")
+            box.Append(l)
+            const btn = sit.NewButton()
+            btn.SetChild(box)
+            btn.AddCssClass("flat")
+            const idx = i
+            const owner = self.Clone()
+            discard btn.OnClicked(fn() void capture($owner, idx) {
+                owner.R().View().ScrollToPage(idx)
+            })
+            self.Pages().Append(btn)
+        }
+    }
+
+    fn RunSearch(self) void {
+        var c Option<sit.WidgetRef> = .None
+        while true {
+            c = self.Results().GetFirstChild()
+            if !(!c.IsNone()) break
+            self.Results().Remove(values.Must(c))
+        }
+        self.Matches().Clear()
+        const q = self.Query()
+        if q == "" {
+            self.ResultsInfo().SetLabel("")
+            return
+        }
+        const o = NewFindOptions()
+        o.SetQuery(strings.Copy(q))
+        var failure Option<values.Fault> = .None
+        while true {
+            const got = FinderFindAll(self.R().Doc(), o) else fault {
+                failure = .Some(fault)
+                break
+            }
+            self.SetMatches(got.Clone())
+            break
+        }
+        match failure {
+            Some(raised): {
+                if raised.Matches("GLib.RegexError") {
+                } else {
+                }
+            }
+            None: {}
+        }
+        self.ResultsInfo().SetLabel(i18n.Fill1(i18n.TrNIn("singularity-write", "%d result", "%d results", self.Matches().Size()), format.I32(self.Matches().Size())))
+        self.ResultsInfo().SetVisible(self.Matches().Size() > 0)
+        self.Results().SetVisible(self.Matches().Size() > 0)
+        self.NoResults().Root.SetVisible(self.Matches().Size() == 0)
+        var shown = 0
+        for m in self.Matches().Items() {
+            const before = shown
+            shown += 1
+            if before > 300 break
+            const t = m.Para().PlainText(false)
+            const s = numeric.MaxInt(0, m.Start() - 30)
+            const e = numeric.MinInt(cells.CharCount(t), m.End() + 40)
+            const before2 = cells.EscapeMarkup(Usub(t, s, m.Start()))
+            const hit = cells.EscapeMarkup(Usub(t, m.Start(), m.End()))
+            const after = cells.EscapeMarkup(Usub(t, m.End(), e))
+            const l = sit.NewLabel("")
+            l.SetMarkup(("…" if s > 0 else "") + before2 + "<b>" + hit + "</b>" + after)
+            l.SetWrap(true)
+            l.SetXalign(0)
+            l.SetLines(3)
+            l.SetEllipsize(sit.EllipsizeMode.End)
+            l.SetMarginStart(8)
+            l.SetMarginEnd(8)
+            l.SetMarginTop(4)
+            l.SetMarginBottom(4)
+            self.Results().Append(l)
+        }
+        self.HighlightAll()
+    }
+
+    fn HighlightAll(self) void {
+        self.R().View().base.QueueDraw()
+    }
+
+    fn SelectMatch(self, m Match) void {
+        self.R().Ed().Select(NewPos(m.Para(), m.Start()), NewPos(m.Para(), m.End()))
+        self.R().View().EnsureCaretVisible()
+    }
+
+    fn NextResult(self) void {
+        if self.Matches().Size() == 0 return
+        const order = StoryAll(self.R().Doc())
+        const cur = order.IndexOf(self.R().Ed().Focus().Para())
+        for m in self.Matches().Items() {
+            const mi = order.IndexOf(m.Para())
+            if mi > cur || mi == cur && m.Start() >= self.R().Ed().Focus().Offset() {
+                self.SelectMatch(m)
+                return
+            }
+        }
+        self.SelectMatch(self.Matches().At(0))
+    }
+}
+
+fn NoWriteNavigationPane() WriteNavigationPane { WriteNavigationPane { native = .None cell = cells.NullCell<writeNavigationPaneData>() } }
+
+fn writeNavigationPaneFields() writeNavigationPaneData {
+
+    writeNavigationPaneData {
+        r = NoWriteRichEditor().Weak()
+        query = ""
+        stack = .None
+        actions = .None
+        headings = .None
+        headingsEmpty = .None
+        noResults = .None
+        pages = .None
+        results = .None
+        resultsInfo = .None
+        tabs = sinty.NewSidebarTabs(.None)
+        lastPage = "headings"
+        refreshId = 0
+        headingParas = cells.Handles<Paragraph>()
+        matches = cells.Handles<Match>()
+        focusSearchRequestedEvent = cells.NewSignal<String>()
+        clearSearchRequestedEvent = cells.NewSignal<bool>()
+    }
+}
+
+fn freshWriteNavigationPane() WriteNavigationPane {
+    const base = sinty.NewAppSidebar(300)
+    WriteNavigationPane { native = .Some(base) cell = cells.NewCell(writeNavigationPaneFields()) }
+}
+
+fn NewWriteNavigationPane(r WriteRichEditor) WriteNavigationPane {
+    const made = freshWriteNavigationPane()
+    made.SetR(r.Clone())
+    made.base().Root.AddCssClass("write-nav-sidebar")
+    made.SetTabs(sinty.NewSidebarTabs(.None))
+    made.Tabs().Switcher.AddOption("headings", i18n.TrIn("singularity-write", "Outline"))
+    made.Tabs().Switcher.AddOption("pages", i18n.TrIn("singularity-write", "Pages"))
+    made.Tabs().Switcher.AddOption("comments", i18n.TrIn("singularity-write", "Comments"))
+    made.Tabs().Switcher.AddOption("review", i18n.TrIn("singularity-write", "Changes"))
+    const owner = made.Clone()
+    discard made.Tabs().Switcher.OnSelected(fn(n String) void capture($owner) {
+        owner.ShowPage(n)
+    })
+    made.base().Root.Prepend(made.Tabs().Switcher.Root)
+    made.SetStack(sit.NewStack())
+    made.Stack().SetVhomogeneous(false)
+    made.Stack().SetHhomogeneous(true)
+    made.Stack().SetTransitionType(sit.StackTransitionType.Crossfade)
+    made.Stack().SetTransitionDuration(sinty.Duration.Small)
+    const hbox = sit.NewBox(sit.Orientation.Vertical, 0)
+    made.SetHeadings(sit.NewListBox())
+    made.Headings().AddCssClass("navigation-sidebar")
+    made.Headings().AddCssClass("write-outline")
+    made.Headings().SetSelectionMode(sit.SelectionMode.Single)
+    const owner2 = made.Clone()
+    const r2 = r.Clone()
+    discard made.Headings().OnRowActivated(fn(row sit.ListBoxRow) void capture($owner2, $r2) {
+        const i = row.GetIndex()
+        if i >= 0 && i < owner2.HeadingParas().Size() {
+            r2.View().ScrollToPara(owner2.HeadingParas().At(i))
+            discard r2.View().base.GrabFocus()
+        }
+    })
+    hbox.Append(made.Headings())
+    made.SetHeadingsEmpty(WriteNavigationPaneSectionPage("write-outline", i18n.TrIn("singularity-write", "Outline"), i18n.TrIn("singularity-write", "This document has no headings yet. Headings build the outline and the table of contents.")))
+    const r3 = r.Clone()
+    made.HeadingsEmpty().AddAction("write-outline", i18n.TrIn("singularity-write", "Add Heading"), i18n.TrIn("singularity-write", "Make the current paragraph a Heading 1"), fn() void capture($r3) {
+        r3.Run("style", appcore.VariantString("Heading1"))
+        discard r3.View().base.GrabFocus()
+    })
+    const r4 = r.Clone()
+    made.HeadingsEmpty().AddAction("x-office-document-template", i18n.TrIn("singularity-write", "Browse Styles"), i18n.TrIn("singularity-write", "See every paragraph style in the Styles panel"), fn() void capture($r4) {
+        r4.Run("styles-pane", appcore.NoVariant())
+    })
+    hbox.Append(made.HeadingsEmpty().Root)
+    discard made.Stack().AddNamed(hbox, "headings")
+    made.SetPages(sit.NewFlowBox())
+    made.Pages().SetMaxChildrenPerLine(2)
+    made.Pages().SetMinChildrenPerLine(2)
+    made.Pages().SetHomogeneous(true)
+    made.Pages().SetSelectionMode(sit.SelectionMode.None)
+    made.Pages().SetRowSpacing(8)
+    made.Pages().SetColumnSpacing(8)
+    made.Pages().SetMarginTop(4)
+    made.Pages().SetValign(sit.Align.Start)
+    discard made.Stack().AddNamed(made.Pages(), "pages")
+    const rbox = sit.NewBox(sit.Orientation.Vertical, 4)
+    made.SetResultsInfo(sit.NewLabel(""))
+    made.ResultsInfo().AddCssClass("dim-label")
+    made.ResultsInfo().AddCssClass("caption")
+    made.ResultsInfo().SetMarginStart(8)
+    made.ResultsInfo().SetMarginTop(2)
+    made.ResultsInfo().SetHalign(sit.Align.Start)
+    rbox.Append(made.ResultsInfo())
+    made.SetResults(sit.NewListBox())
+    made.Results().AddCssClass("navigation-sidebar")
+    const owner3 = made.Clone()
+    discard made.Results().OnRowActivated(fn(row sit.ListBoxRow) void capture($owner3) {
+        const i = row.GetIndex()
+        if i >= 0 && i < owner3.Matches().Size() {
+            owner3.SelectMatch(owner3.Matches().At(i))
+        }
+    })
+    rbox.Append(made.Results())
+    made.SetNoResults(sinty.NewStatusPage("", "", ""))
+    made.NoResults().SetIconName("system-search")
+    made.NoResults().SetTitle(i18n.TrIn("singularity-write", "No Results"))
+    made.NoResults().SetDescription(i18n.TrIn("singularity-write", "Nothing in this document matches the search."))
+    made.NoResults().SetCompact(true)
+    made.NoResults().Root.SetMarginTop(24)
+    const clear = sit.NewButtonWithLabel(i18n.TrIn("singularity-write", "Clear Search"))
+    clear.AddCssClass("pill")
+    clear.SetHalign(sit.Align.Center)
+    const owner4 = made.Clone()
+    discard clear.OnClicked(fn() void capture($owner4) {
+        owner4.EmitClearSearchRequested()
+    })
+    made.NoResults().SetChild(.Some(clear.AsWidget()))
+    made.NoResults().Root.SetVisible(false)
+    rbox.Append(made.NoResults().Root)
+    discard made.Stack().AddNamed(rbox, "results")
+    made.base().Content.Append(made.Stack())
+    made.SetActions(sit.NewStack())
+    made.Actions().SetVhomogeneous(false)
+    made.Actions().AddCssClass("write-sidebar-actions")
+    discard made.Actions().AddNamed(sit.NewBox(sit.Orientation.Horizontal, 0), "none")
+    made.base().Root.Append(made.Actions())
+    made.Tabs().Switcher.SetActive("headings")
+    made.SyncActions()
+    made
+}
+
+fn WriteNavigationPaneSectionPage(icon String, title String, subtitle String) sinty.WelcomePage {
+    const w = sinty.NewWelcomePage("", "", "")
+    w.SetSection(true)
+    w.SetCompact(true)
+    w.SetEmbedded(true)
+    w.SetAppIconName(strings.Copy(icon))
+    w.SetTitle(title)
+    w.SetSubtitle(subtitle)
+    w.Root.SetMarginStart(4)
+    w.Root.SetMarginEnd(4)
+    w.Root.SetValign(sit.Align.Start)
+    w.Root.SetVisible(false)
+    return w
+}
+
+fn WriteNavigationPaneTextureFrom(s drawing.Picture) sit.Texture { s.Surface().Texture() }
+
+struct writeCommentsPaneData {
+    r weakWriteRichEditor
+    list Option<sit.Box>
+    bar Option<sit.Box>
+    cards cells.Map<String, sit.WidgetRef>
+}
+
+struct WriteCommentsPane implements cells.Handle<WriteCommentsPane> {
+    native Option<sit.Box>
+    cell cells.Cell<writeCommentsPaneData>
+
+    fn Clone(self) WriteCommentsPane { WriteCommentsPane { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other WriteCommentsPane) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sit.Box { values.Must(self.native) }
+
+    fn R(self) WriteRichEditor { cells.Read(self.cell, fn(data writeCommentsPaneData) WriteRichEditor { data.r.Get() }) }
+
+    fn SetR(self, value WriteRichEditor) void { self.cell.Edit(fn(&data writeCommentsPaneData) void capture(value) { data.r = value.Weak() }) }
+
+    fn List(self) sit.Box { cells.Read(self.cell, fn(data writeCommentsPaneData) sit.Box { values.Must(data.list) }) }
+
+    fn SetList(self, value sit.Box) void { self.cell.Edit(fn(&data writeCommentsPaneData) void capture(value) { data.list = .Some(value) }) }
+
+    fn Bar(self) sit.Box { cells.Read(self.cell, fn(data writeCommentsPaneData) sit.Box { values.Must(data.bar) }) }
+
+    fn SetBar(self, value sit.Box) void { self.cell.Edit(fn(&data writeCommentsPaneData) void capture(value) { data.bar = .Some(value) }) }
+
+    fn Cards(self) cells.Map<String, sit.WidgetRef> { cells.Read(self.cell, fn(data writeCommentsPaneData) cells.Map<String, sit.WidgetRef> { data.cards.Clone() }) }
+
+    fn SetCards(self, value cells.Map<String, sit.WidgetRef>) void { self.cell.Edit(fn(&data writeCommentsPaneData) void capture(value) { data.cards = value.Clone() }) }
+
+    fn Refresh(self) void {
+        var c Option<sit.WidgetRef> = .None
+        while true {
+            c = self.List().GetFirstChild()
+            if !(!c.IsNone()) break
+            self.List().Remove(values.Must(c))
+        }
+        self.Cards().Clear()
+        const order = self.R().CommentOrder()
+        const roots = cells.Handles<Comment>()
+        for id in order.Items() {
+            const cm = self.R().Doc().FindComment(id)
+            if !cm.IsNull() && cm.ParentId().IsNone() && !roots.Contains(cm) {
+                roots.Add(cm.Clone())
+            }
+        }
+        for cm in self.R().Doc().Comments().Items() {
+            if cm.ParentId().IsNone() && !roots.Contains(cm) {
+                roots.Add(cm.Clone())
+            }
+        }
+        if roots.Size() == 0 {
+            const e = WriteNavigationPaneSectionPage("write-comments", i18n.TrIn("singularity-write", "Comments"), i18n.TrIn("singularity-write", "No comments yet. Comments stay next to the text they talk about."))
+            const owner = self.Clone()
+            e.AddAction("write-comments", i18n.TrIn("singularity-write", "New Comment"), i18n.TrIn("singularity-write", "Comment on the selected text (Ctrl+Alt+M)"), fn() void capture($owner) {
+                owner.R().InsertComment(true)
+            })
+            e.Root.SetVisible(true)
+            self.List().Append(e.Root)
+            return
+        }
+        for cm2 in roots.Items() {
+            self.List().Append(self.Card(cm2))
+        }
+    }
+
+    fn Card(self, cm Comment) sit.WidgetRef {
+        const box = sit.NewBox(sit.Orientation.Vertical, 4)
+        box.SetValign(sit.Align.Start)
+        box.SetVexpand(false)
+        box.AddCssClass("write-comment-card")
+        if cm.Done() {
+            box.AddCssClass("resolved")
+        }
+        box.Append(self.EntryFor(cm))
+        for reply in self.R().Doc().Comments().Items() {
+            if !cells.IsText(reply.ParentId(), cm.IdValue()) continue
+            const rb = self.EntryFor(reply)
+            rb.SetMarginStart(14)
+            box.Append(rb)
+        }
+        const bar = sit.NewBox(sit.Orientation.Horizontal, 4)
+        const replyB = sit.NewButtonWithLabel(i18n.TrIn("singularity-write", "Reply"))
+        replyB.AddCssClass("flat")
+        const id = cm.IdValue()
+        const owner = self.Clone()
+        const id2 = strings.Copy(id)
+        discard replyB.OnClicked(fn() void capture($owner, $id2) {
+            owner.Reply(id2)
+        })
+        bar.Append(replyB)
+        const res = sit.NewButtonWithLabel(i18n.TrIn("singularity-write", "Reopen") if cm.Done() else i18n.TrIn("singularity-write", "Resolve"))
+        res.AddCssClass("flat")
+        const owner2 = self.Clone()
+        const cm2 = cm.Clone()
+        discard res.OnClicked(fn() void capture($owner2, $cm2) {
+            owner2.R().Ed().Checkpoint(i18n.TrIn("singularity-write", "Resolve Comment"), false)
+            cm2.SetDone(!cm2.Done())
+            owner2.R().Ed().EmitChanged()
+            owner2.Refresh()
+        })
+        bar.Append(res)
+        const del = sit.NewButtonFromIconName("user-trash-symbolic")
+        del.AddCssClass("flat")
+        del.SetTooltipText(i18n.TrIn("singularity-write", "Delete comment"))
+        const owner3 = self.Clone()
+        const id3 = strings.Copy(id)
+        discard del.OnClicked(fn() void capture($owner3, $id3) {
+            owner3.R().DeleteComment(id3)
+        })
+        bar.Append(del)
+        box.Append(bar)
+        const click = sit.NewGestureClick()
+        const owner4 = self.Clone()
+        const id4 = strings.Copy(id)
+        discard click.OnPressed(fn(valueValue i32, valueValue2 f64, valueValue3 f64) void capture($owner4, $id4) {
+            owner4.R().View().SetActiveComment(.Some(strings.Copy(id4)))
+            owner4.R().GotoComment(id4)
+        })
+        box.AddController(click)
+        self.Cards().Set(cm.IdValue(), box.AsWidget())
+        return box.AsWidget()
+    }
+
+    fn EntryFor(self, cm Comment) sit.WidgetRef {
+        const box = sit.NewBox(sit.Orientation.Vertical, 2)
+        const head = sit.NewLabel("")
+        const date = cells.Substring(cm.Date(), 0, 10) if cells.Length(cm.Date()) >= 10 else cm.Date()
+        head.SetMarkup("<b>" + cells.EscapeMarkup(cm.Author()) + "</b>  <span size=\"small\" alpha=\"60%\">" + cells.EscapeMarkup(date) + "</span>")
+        head.SetXalign(0)
+        box.Append(head)
+        const body = sit.NewLabel(cm.Text() if cm.Text() != "" else i18n.TrIn("singularity-write", "Empty comment"))
+        body.SetWrap(true)
+        body.SetWrapMode(sit.WrapMode.WordChar)
+        body.SetXalign(0)
+        body.AddCssClass("write-comment-text")
+        if cm.Text() == "" {
+            body.AddCssClass("dim-label")
+        }
+        box.Append(body)
+        const canEdit = !self.R().Doc().Protection().Enforced() || self.R().Doc().Protection().Kind() != ProtectKind.ReadOnly
+        if canEdit {
+            const dbl = sit.NewGestureClick()
+            const owner = self.Clone()
+            const cm2 = cm.Clone()
+            discard dbl.OnPressed(fn(n i32, x f64, y f64) void capture($owner, $cm2) {
+                if n == 2 {
+                    owner.EditComment(cm2)
+                }
+            })
+            body.AddController(dbl)
+        }
+        return box.AsWidget()
+    }
+
+    fn EditComment(self, cm Comment) void {
+        const dlg = WriteDialogsMake(self.R(), i18n.TrIn("singularity-write", "Edit Comment"), 420, 300)
+        const tv = sit.NewTextView()
+        tv.SetWrapMode(sit.WrapMode.WordChar)
+        tv.GetBuffer().SetText(cm.Text(), -1)
+        tv.AddCssClass("write-comment-editor")
+        sinty.AttachSpelling(tv)
+        const scroll = sit.NewScrolledWindow()
+        const policy = scroll.GetPolicy()
+        scroll.SetPolicy(sit.PolicyType.Never, policy.VscrollbarPolicy)
+        scroll.SetVexpand(true)
+        scroll.SetSizeRequest(scroll.GetSizeRequest()[0], 160)
+        scroll.SetMarginStart(18)
+        scroll.SetMarginEnd(18)
+        scroll.SetMarginTop(6)
+        scroll.SetMarginBottom(12)
+        scroll.SetChild(tv)
+        dlg.Content.Append(scroll)
+        const saved = values.NewFlagVar(false)
+        const saved2 = saved.Clone()
+        const owner = self.Clone()
+        const cm2 = cm.Clone()
+        WriteDialogsFooter(dlg, i18n.TrIn("singularity-write", "Save"), NewApply(fn() void capture($saved2, $owner, $cm2, tv) {
+            saved2.Set(true)
+            owner.SaveOne(cm2, sit.TextBufferText(tv.GetBuffer()))
+            owner.Refresh()
+        }), .None, NoApply(), true)
+        const saved3 = saved.Clone()
+        const cm3 = cm.Clone()
+        const owner2 = self.Clone()
+        discard dlg.Window.OnCloseRequest(fn() bool capture($saved3, $cm3, $owner2) {
+            if !saved3.Get() && cells.Strip(cm3.Text()) == "" {
+                owner2.R().DeleteComment(cm3.IdValue())
+            }
+            return false
+        })
+        dlg.OpenDialog()
+        discard tv.GrabFocus()
+    }
+
+    fn SaveOne(self, cm Comment, t String) void {
+        if t == cm.Text() return
+        self.R().Ed().Checkpoint(i18n.TrIn("singularity-write", "Edit Comment"), false)
+        cm.Blocks().Clear()
+        for line in cells.Split(t, "\n", 0).Items() {
+            cm.Blocks().Add(NewParagraphWithText(line, "CommentText", NoCharProps()).base)
+        }
+        self.R().SetModified(true)
+        self.R().EmitTitleChanged()
+        self.R().View().base.QueueDraw()
+    }
+
+    fn Reply(self, id String) void {
+        self.R().Ed().Checkpoint(i18n.TrIn("singularity-write", "Reply"), false)
+        var nid = format.I32(self.R().Doc().NextId())
+        while !self.R().Doc().FindComment(nid).IsNull() {
+            nid = format.I32(self.R().Doc().NextId())
+        }
+        const c = NewComment(nid, self.R().Ed().Author())
+        c.SetParentId(.Some(strings.Copy(id)))
+        c.Blocks().Add(NewParagraph("CommentText").base)
+        self.R().Doc().Comments().Add(c.Clone())
+        self.R().Ed().EmitChanged()
+        self.Refresh()
+        self.FocusComment(nid, true)
+    }
+
+    fn FocusComment(self, id String, editValue bool) void {
+        if editValue {
+            const cm = self.R().Doc().FindComment(id)
+            if !cm.IsNull() {
+                self.EditComment(cm)
+            }
+        }
+        const card = values.ValueOr<sit.WidgetRef>(self.Cards().Get(id), sit.NoWidget())
+        if !card.IsNull() {
+            for c in self.Cards().Values().Items() {
+                c.RemoveCssClass("active")
+            }
+            card.AddCssClass("active")
+        }
+    }
+}
+
+fn NoWriteCommentsPane() WriteCommentsPane { WriteCommentsPane { native = .None cell = cells.NullCell<writeCommentsPaneData>() } }
+
+fn writeCommentsPaneFields() writeCommentsPaneData {
+
+    writeCommentsPaneData {
+        r = NoWriteRichEditor().Weak()
+        list = .None
+        bar = .None
+        cards = cells.TextMap<sit.WidgetRef>(fn(value sit.WidgetRef) sit.WidgetRef { value })
+    }
+}
+
+fn freshWriteCommentsPane() WriteCommentsPane {
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    WriteCommentsPane { native = .Some(base) cell = cells.NewCell(writeCommentsPaneFields()) }
+}
+
+fn NewWriteCommentsPane(r WriteRichEditor) WriteCommentsPane {
+    const made = freshWriteCommentsPane()
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(6)
+    made.SetR(r.Clone())
+    made.base().AddCssClass("write-sidebar-page")
+    made.base().SetMarginTop(4)
+    made.SetList(sit.NewBox(sit.Orientation.Vertical, 8))
+    made.List().SetMarginBottom(10)
+    made.base().Append(made.List())
+    made.SetBar(sit.NewBox(sit.Orientation.Horizontal, 6))
+    const add = sit.NewButtonWithLabel(i18n.TrIn("singularity-write", "New Comment"))
+    add.AddCssClass("flat")
+    add.SetTooltipText(i18n.TrIn("singularity-write", "New Comment (Ctrl+Alt+M)"))
+    const r2 = r.Clone()
+    discard add.OnClicked(fn() void capture($r2) {
+        r2.InsertComment(true)
+    })
+    made.Bar().Append(add)
+    const sp = sit.NewBox(sit.Orientation.Horizontal, 0)
+    sp.SetHexpand(true)
+    made.Bar().Append(sp)
+    const prev = sit.NewButtonFromIconName("go-up-symbolic")
+    prev.AddCssClass("flat")
+    prev.SetTooltipText(i18n.TrIn("singularity-write", "Previous Comment"))
+    const r3 = r.Clone()
+    discard prev.OnClicked(fn() void capture($r3) {
+        r3.Run("prev-comment", appcore.NoVariant())
+    })
+    made.Bar().Append(prev)
+    const next = sit.NewButtonFromIconName("go-down-symbolic")
+    next.AddCssClass("flat")
+    next.SetTooltipText(i18n.TrIn("singularity-write", "Next Comment"))
+    const r4 = r.Clone()
+    discard next.OnClicked(fn() void capture($r4) {
+        r4.Run("next-comment", appcore.NoVariant())
+    })
+    made.Bar().Append(next)
+    made
+}
+
+struct writeReviewPaneData {
+    r weakWriteRichEditor
+    list Option<sit.ListBox>
+    empty Option<sinty.WelcomePage>
+    bar Option<sit.Box>
+    summary Option<sit.Label>
+    revs cells.List<RevisionRef>
+}
+
+struct WriteReviewPane implements cells.Handle<WriteReviewPane> {
+    native Option<sit.Box>
+    cell cells.Cell<writeReviewPaneData>
+
+    fn Clone(self) WriteReviewPane { WriteReviewPane { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other WriteReviewPane) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sit.Box { values.Must(self.native) }
+
+    fn R(self) WriteRichEditor { cells.Read(self.cell, fn(data writeReviewPaneData) WriteRichEditor { data.r.Get() }) }
+
+    fn SetR(self, value WriteRichEditor) void { self.cell.Edit(fn(&data writeReviewPaneData) void capture(value) { data.r = value.Weak() }) }
+
+    fn List(self) sit.ListBox { cells.Read(self.cell, fn(data writeReviewPaneData) sit.ListBox { values.Must(data.list) }) }
+
+    fn SetList(self, value sit.ListBox) void { self.cell.Edit(fn(&data writeReviewPaneData) void capture(value) { data.list = .Some(value) }) }
+
+    fn Empty(self) sinty.WelcomePage { cells.Read(self.cell, fn(data writeReviewPaneData) sinty.WelcomePage { values.Must(data.empty) }) }
+
+    fn SetEmpty(self, value sinty.WelcomePage) void { self.cell.Edit(fn(&data writeReviewPaneData) void capture(value) { data.empty = .Some(value) }) }
+
+    fn Bar(self) sit.Box { cells.Read(self.cell, fn(data writeReviewPaneData) sit.Box { values.Must(data.bar) }) }
+
+    fn SetBar(self, value sit.Box) void { self.cell.Edit(fn(&data writeReviewPaneData) void capture(value) { data.bar = .Some(value) }) }
+
+    fn Summary(self) sit.Label { cells.Read(self.cell, fn(data writeReviewPaneData) sit.Label { values.Must(data.summary) }) }
+
+    fn SetSummary(self, value sit.Label) void { self.cell.Edit(fn(&data writeReviewPaneData) void capture(value) { data.summary = .Some(value) }) }
+
+    fn Revs(self) cells.List<RevisionRef> { cells.Read(self.cell, fn(data writeReviewPaneData) cells.List<RevisionRef> { data.revs.Clone() }) }
+
+    fn SetRevs(self, value cells.List<RevisionRef>) void { self.cell.Edit(fn(&data writeReviewPaneData) void capture(value) { data.revs = value.Clone() }) }
+
+    fn Refresh(self) void {
+        var c Option<sit.WidgetRef> = .None
+        while true {
+            c = self.List().GetFirstChild()
+            if !(!c.IsNone()) break
+            self.List().Remove(values.Must(c))
+        }
+        self.SetRevs(ReviewCollect(self.R().Doc()))
+        var ins = 0
+        var del = 0
+        var fmt = 0
+        for rv in self.Revs().Items() {
+            if rv.Rev().Kind() == RevKind.Insert {
+                ins += 1
+            } else {
+                if rv.Rev().Kind() == RevKind.Delete {
+                    del += 1
+                } else {
+                    fmt += 1
+                }
+            }
+            const row = sit.NewBox(sit.Orientation.Vertical, 2)
+            row.SetMarginStart(8)
+            row.SetMarginEnd(8)
+            row.SetMarginTop(4)
+            row.SetMarginBottom(4)
+            const who = sit.NewLabel("")
+            const whenValue = cells.Substring(rv.Rev().Date(), 0, 10) + " " + cells.Substring(rv.Rev().Date(), 11, 5) if cells.Length(rv.Rev().Date()) >= 16 else rv.Rev().Date()
+            who.SetMarkup("<b>" + cells.EscapeMarkup(rv.Rev().Author()) + "</b>  <span size=\"small\" alpha=\"60%\">" + cells.EscapeMarkup(whenValue) + "</span>")
+            who.SetXalign(0)
+            who.SetHexpand(true)
+            who.SetEllipsize(sit.EllipsizeMode.End)
+            const head = sit.NewBox(sit.Orientation.Horizontal, 2)
+            head.Append(who)
+            row.Append(head)
+            const what = sit.NewLabel(rv.Description())
+            what.SetXalign(0)
+            what.SetWrap(true)
+            what.SetLines(3)
+            what.SetEllipsize(sit.EllipsizeMode.End)
+            row.Append(what)
+            const a = sit.NewButtonFromIconName("object-select-symbolic")
+            a.SetTooltipText(i18n.TrIn("singularity-write", "Accept"))
+            a.AddCssClass("flat")
+            const refA = rv.Clone()
+            const owner = self.Clone()
+            const refA2 = refA.Clone()
+            discard a.OnClicked(fn() void capture($owner, $refA2) {
+                owner.R().Ed().Checkpoint(i18n.TrIn("singularity-write", "Accept Change"), false)
+                ReviewResolve(owner.R().Doc(), refA2, true)
+                owner.R().Ed().EmitChanged()
+                owner.Refresh()
+            })
+            const j = sit.NewButtonFromIconName("edit-undo-symbolic")
+            j.SetTooltipText(i18n.TrIn("singularity-write", "Reject"))
+            j.AddCssClass("flat")
+            const owner2 = self.Clone()
+            const refA3 = refA.Clone()
+            discard j.OnClicked(fn() void capture($owner2, $refA3) {
+                owner2.R().Ed().Checkpoint(i18n.TrIn("singularity-write", "Reject Change"), false)
+                ReviewResolve(owner2.R().Doc(), refA3, false)
+                owner2.R().Ed().EmitChanged()
+                owner2.Refresh()
+            })
+            head.Append(a)
+            head.Append(j)
+            self.List().Append(row)
+        }
+        self.Summary().SetLabel(i18n.Fill3(i18n.TrIn("singularity-write", "%d insertions, %d deletions, %d formatting changes"), format.I32(ins), format.I32(del), format.I32(fmt)))
+        self.Summary().SetVisible(self.Revs().Size() > 0)
+        self.List().SetVisible(self.Revs().Size() > 0)
+        self.Empty().Root.SetVisible(self.Revs().Size() == 0)
+        self.Empty().SetSubtitle(i18n.TrIn("singularity-write", "Track Changes is on. No edits yet.") if self.R().Doc().TrackChanges() else i18n.TrIn("singularity-write", "No tracked changes. Turn on Track Changes to record every edit."))
+        self.Empty().SetActionDescription(0, i18n.TrIn("singularity-write", "Turn off recording of edits (Ctrl+Shift+E)") if self.R().Doc().TrackChanges() else i18n.TrIn("singularity-write", "Record insertions, deletions and formatting (Ctrl+Shift+E)"))
+    }
+}
+
+fn NoWriteReviewPane() WriteReviewPane { WriteReviewPane { native = .None cell = cells.NullCell<writeReviewPaneData>() } }
+
+fn writeReviewPaneFields() writeReviewPaneData {
+
+    writeReviewPaneData {
+        r = NoWriteRichEditor().Weak()
+        list = .None
+        empty = .None
+        bar = .None
+        summary = .None
+        revs = cells.Handles<RevisionRef>()
+    }
+}
+
+fn freshWriteReviewPane() WriteReviewPane {
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    WriteReviewPane { native = .Some(base) cell = cells.NewCell(writeReviewPaneFields()) }
+}
+
+fn NewWriteReviewPane(r WriteRichEditor) WriteReviewPane {
+    const made = freshWriteReviewPane()
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(6)
+    made.SetR(r.Clone())
+    made.base().AddCssClass("write-sidebar-page")
+    made.base().SetMarginTop(4)
+    made.SetSummary(sit.NewLabel(""))
+    made.Summary().AddCssClass("dim-label")
+    made.Summary().AddCssClass("caption")
+    made.Summary().SetHalign(sit.Align.Start)
+    made.Summary().SetMarginStart(8)
+    made.base().Append(made.Summary())
+    made.SetList(sit.NewListBox())
+    made.List().AddCssClass("navigation-sidebar")
+    const owner = made.Clone()
+    const r2 = r.Clone()
+    discard made.List().OnRowActivated(fn(row sit.ListBoxRow) void capture($owner, $r2) {
+        const i = row.GetIndex()
+        if i < 0 || i >= owner.Revs().Size() return
+        const rv = owner.Revs().At(i)
+        const len = rv.Item().Length() if !rv.Item().IsNull() else 0
+        r2.Ed().Select(NewPos(rv.Para(), rv.Offset()), NewPos(rv.Para(), rv.Offset() + len))
+    })
+    made.base().Append(made.List())
+    made.SetEmpty(WriteNavigationPaneSectionPage("write-track-changes", i18n.TrIn("singularity-write", "Changes"), ""))
+    const r3 = r.Clone()
+    made.Empty().AddAction("write-track-changes", i18n.TrIn("singularity-write", "Track Changes"), i18n.TrIn("singularity-write", "Record insertions, deletions and formatting (Ctrl+Shift+E)"), fn() void capture($r3) {
+        r3.Run("track-changes", appcore.NoVariant())
+    })
+    made.base().Append(made.Empty().Root)
+    made.SetBar(sit.NewBox(sit.Orientation.Horizontal, 6))
+    const acc = sit.NewButtonWithLabel(i18n.TrIn("singularity-write", "Accept All"))
+    acc.AddCssClass("flat")
+    const r4 = r.Clone()
+    discard acc.OnClicked(fn() void capture($r4) {
+        r4.Run("accept-all", appcore.NoVariant())
+    })
+    made.Bar().Append(acc)
+    const rej = sit.NewButtonWithLabel(i18n.TrIn("singularity-write", "Reject All"))
+    rej.AddCssClass("flat")
+    const r5 = r.Clone()
+    discard rej.OnClicked(fn() void capture($r5) {
+        r5.Run("reject-all", appcore.NoVariant())
+    })
+    made.Bar().Append(rej)
+    const sp = sit.NewBox(sit.Orientation.Horizontal, 0)
+    sp.SetHexpand(true)
+    made.Bar().Append(sp)
+    const prev = sit.NewButtonFromIconName("go-up-symbolic")
+    prev.AddCssClass("flat")
+    prev.SetTooltipText(i18n.TrIn("singularity-write", "Previous Change"))
+    const r6 = r.Clone()
+    discard prev.OnClicked(fn() void capture($r6) {
+        r6.Run("prev-change", appcore.NoVariant())
+    })
+    made.Bar().Append(prev)
+    const next = sit.NewButtonFromIconName("go-down-symbolic")
+    next.AddCssClass("flat")
+    next.SetTooltipText(i18n.TrIn("singularity-write", "Next Change"))
+    const r7 = r.Clone()
+    discard next.OnClicked(fn() void capture($r7) {
+        r7.Run("next-change", appcore.NoVariant())
+    })
+    made.Bar().Append(next)
+    made
+}
+
+struct writeStylesPaneData {
+    r weakWriteRichEditor
+    list Option<sit.ListBox>
+    showAll Option<sit.CheckButton>
+}
+
+struct WriteStylesPane implements cells.Handle<WriteStylesPane> {
+    native Option<sit.Box>
+    cell cells.Cell<writeStylesPaneData>
+
+    fn Clone(self) WriteStylesPane { WriteStylesPane { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other WriteStylesPane) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sit.Box { values.Must(self.native) }
+
+    fn R(self) WriteRichEditor { cells.Read(self.cell, fn(data writeStylesPaneData) WriteRichEditor { data.r.Get() }) }
+
+    fn SetR(self, value WriteRichEditor) void { self.cell.Edit(fn(&data writeStylesPaneData) void capture(value) { data.r = value.Weak() }) }
+
+    fn List(self) sit.ListBox { cells.Read(self.cell, fn(data writeStylesPaneData) sit.ListBox { values.Must(data.list) }) }
+
+    fn SetList(self, value sit.ListBox) void { self.cell.Edit(fn(&data writeStylesPaneData) void capture(value) { data.list = .Some(value) }) }
+
+    fn ShowAll(self) sit.CheckButton { cells.Read(self.cell, fn(data writeStylesPaneData) sit.CheckButton { values.Must(data.showAll) }) }
+
+    fn SetShowAll(self, value sit.CheckButton) void { self.cell.Edit(fn(&data writeStylesPaneData) void capture(value) { data.showAll = .Some(value) }) }
+
+    fn Refresh(self) void {
+        var c Option<sit.WidgetRef> = .None
+        while true {
+            c = self.List().GetFirstChild()
+            if !(!c.IsNone()) break
+            self.List().Remove(values.Must(c))
+        }
+        const styles = cells.Handles<Style>()
+        for s in self.R().Doc().Styles().List().Items() {
+            if s.Kind() != StyleType.Paragraph && s.Kind() != StyleType.Character continue
+            if !self.ShowAll().GetActive() && !s.Quick() && !s.Custom() && !self.Used(s.IdValue()) continue
+            styles.Add(s.Clone())
+        }
+        styles.Sort(fn(a Style, b Style) i32 {
+            a.Priority() - b.Priority() if a.Priority() != b.Priority() else strings.Compare(a.Name(), b.Name())
+        })
+        for s2 in styles.Items() {
+            const row = sit.NewBox(sit.Orientation.Horizontal, 6)
+            row.SetMarginStart(8)
+            row.SetMarginEnd(4)
+            const l = sit.NewLabel("")
+            const cp = self.R().Doc().Styles().CharChain(.Some(s2.IdValue()))
+            const attrs = cells.NewWriter()
+            if cp.Bold().On() {
+                attrs.Append(" weight=\"bold\"")
+            }
+            if cp.Italic().On() {
+                attrs.Append(" style=\"italic\"")
+            }
+            if !cp.Color().IsNone() {
+                attrs.Append(" foreground=\"" + cells.OrEmpty(cp.Color()) + "\"")
+            }
+            const sz = numeric.Min(cp.Size(), 16.0) if cp.Size() > 0.0 else 11.0
+            l.SetMarkup("<span size=\"" + format.I32(values.IntOfF64(sz)) + "pt\"" + attrs.Text() + ">" + cells.EscapeMarkup(s2.Name()) + "</span>")
+            l.SetXalign(0)
+            l.SetHexpand(true)
+            l.SetEllipsize(sit.EllipsizeMode.End)
+            row.Append(l)
+            const kind = sit.NewLabel("a" if s2.Kind() == StyleType.Character else "¶")
+            kind.AddCssClass("dim-label")
+            row.Append(kind)
+            const mod = sit.NewButtonFromIconName("document-edit-symbolic")
+            mod.AddCssClass("flat")
+            mod.SetTooltipText(i18n.TrIn("singularity-write", "Modify"))
+            const st = s2.Clone()
+            const owner = self.Clone()
+            const st2 = st.Clone()
+            discard mod.OnClicked(fn() void capture($owner, $st2) {
+                WriteDialogsStyleEditor(owner.R(), st2)
+            })
+            row.Append(mod)
+            if s2.Custom() {
+                const del = sit.NewButtonFromIconName("user-trash-symbolic")
+                del.AddCssClass("flat")
+                del.SetTooltipText(i18n.TrIn("singularity-write", "Delete"))
+                const owner2 = self.Clone()
+                const st3 = st.Clone()
+                discard del.OnClicked(fn() void capture($owner2, $st3) {
+                    owner2.R().Ed().Checkpoint(i18n.TrIn("singularity-write", "Delete Style"), false)
+                    for p in StoryAll(owner2.R().Doc()).Items() {
+                        if strings.Equal(p.Style(), st3.IdValue()) {
+                            p.SetStyle(cells.Or(st3.BasedOn(), "Normal"))
+                            p.base.Touch()
+                        }
+                        for it in p.Inlines().Items() {
+                            if cells.IsText(it.Props().Style(), st3.IdValue()) {
+                                it.Props().SetStyle(.None)
+                            }
+                        }
+                    }
+                    owner2.R().Doc().Styles().Remove(st3.IdValue())
+                    owner2.R().Doc().Styles().Touch()
+                    owner2.R().Fbar().SetStyles(owner2.R().Doc())
+                    owner2.R().TouchAll()
+                    owner2.Refresh()
+                })
+                row.Append(del)
+            }
+            const lr = sit.NewListBoxRow()
+            lr.SetChild(row)
+            const click = sit.NewGestureClick()
+            const owner2 = self.Clone()
+            const st3 = st.Clone()
+            discard click.OnPressed(fn(n i32, x f64, y f64) void capture($owner2, $st3) {
+                if n == 1 {
+                    owner2.R().Run("style", appcore.VariantString(st3.IdValue()))
+                }
+            })
+            lr.AddController(click)
+            self.List().Append(lr)
+        }
+    }
+
+    fn Used(self, id String) bool {
+        for p in StoryParagraphs(self.R().Doc().Body()).Items() {
+            if p.Style() == id return true
+            for i in p.Inlines().Items() {
+                if cells.IsText(i.Props().Style(), id) return true
+            }
+        }
+        return false
+    }
+}
+
+fn NoWriteStylesPane() WriteStylesPane { WriteStylesPane { native = .None cell = cells.NullCell<writeStylesPaneData>() } }
+
+fn writeStylesPaneFields() writeStylesPaneData {
+
+    writeStylesPaneData {
+        r = NoWriteRichEditor().Weak()
+        list = .None
+        showAll = .None
+    }
+}
+
+fn freshWriteStylesPane() WriteStylesPane {
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    WriteStylesPane { native = .Some(base) cell = cells.NewCell(writeStylesPaneFields()) }
+}
+
+fn NewWriteStylesPane(r WriteRichEditor) WriteStylesPane {
+    const made = freshWriteStylesPane()
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(6)
+    made.SetR(r.Clone())
+    made.base().AddCssClass("write-pane")
+    const r2 = r.Clone()
+    made.base().Append(NewWritePaneHeader(i18n.TrIn("singularity-write", "Styles"), NewWritePaneClose(fn() void capture($r2) {
+        r2.ShowRight("styles")
+    })).base())
+    made.SetShowAll(sit.NewCheckButtonWithLabel(i18n.TrIn("singularity-write", "Show All Styles")))
+    made.ShowAll().SetMarginStart(12)
+    const owner = made.Clone()
+    discard made.ShowAll().OnToggled(fn() void capture($owner) {
+        owner.Refresh()
+    })
+    made.base().Append(made.ShowAll())
+    made.SetList(sit.NewListBox())
+    made.List().AddCssClass("navigation-sidebar")
+    const sc = sit.NewScrolledWindow()
+    sc.SetChild(made.List())
+    sc.SetVexpand(true)
+    const policy = sc.GetPolicy()
+    sc.SetPolicy(sit.PolicyType.Never, policy.VscrollbarPolicy)
+    made.base().Append(sc)
+    const bar = sit.NewBox(sit.Orientation.Horizontal, 6)
+    bar.AddCssClass("sx-control-strip")
+    bar.AddCssClass("write-sidebar-actions")
+    const nb = sit.NewButtonWithLabel(i18n.TrIn("singularity-write", "New Style"))
+    nb.AddCssClass("flat")
+    const r3 = r.Clone()
+    discard nb.OnClicked(fn() void capture($r3) {
+        WriteDialogsStyleEditor(r3, NoStyle())
+    })
+    bar.Append(nb)
+    const sets = sit.NewButton()
+    const sbox = sit.NewBox(sit.Orientation.Horizontal, 4)
+    sbox.Append(sit.NewLabel(i18n.TrIn("singularity-write", "Style Set")))
+    const arrow = sit.NewImageFromIconName("pan-down-symbolic")
+    arrow.SetPixelSize(12)
+    sbox.Append(arrow)
+    sets.SetChild(sbox)
+    sets.AddCssClass("flat")
+    const r6 = r.Clone()
+    discard sets.OnClicked(fn() void capture(sets, $r6) {
+        const r5 = r6.Clone()
+        WriteRibbonPopupMenu(sets.AsWidget(), NewBuild(fn(m sinty.ContextMenu) void capture($r5) {
+            for st in StyleSetsNames().Items() {
+                const id = strings.Copy(st)
+                const r4 = r5.Clone()
+                const id2 = strings.Copy(id)
+                m.AddItem(StyleSetsLabel(id), "", fn() void capture($r4, $id2) {
+                    r4.Run("style-set", appcore.VariantString(id2))
+                })
+            }
+        }))
+    })
+    bar.Append(sets)
+    const sp = sit.NewBox(sit.Orientation.Horizontal, 0)
+    sp.SetHexpand(true)
+    bar.Append(sp)
+    const imp = sit.NewButtonFromIconName("document-open-symbolic")
+    imp.AddCssClass("flat")
+    imp.SetTooltipText(i18n.TrIn("singularity-write", "Import Styles from Another Document"))
+    const r7 = r.Clone()
+    discard imp.OnClicked(fn() void capture($r7) {
+        WriteDialogsImportStyles(r7)
+    })
+    bar.Append(imp)
+    made.base().Append(bar)
+    made
+}
+
+struct writeCheckPaneData {
+    r weakWriteRichEditor
+    title Option<sit.Label>
+    body Option<sit.Box>
+    issues cells.List<Issue>
+    index i32
+}
+
+struct WriteCheckPane implements cells.Handle<WriteCheckPane> {
+    native Option<sit.Box>
+    cell cells.Cell<writeCheckPaneData>
+
+    fn Clone(self) WriteCheckPane { WriteCheckPane { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other WriteCheckPane) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sit.Box { values.Must(self.native) }
+
+    fn R(self) WriteRichEditor { cells.Read(self.cell, fn(data writeCheckPaneData) WriteRichEditor { data.r.Get() }) }
+
+    fn SetR(self, value WriteRichEditor) void { self.cell.Edit(fn(&data writeCheckPaneData) void capture(value) { data.r = value.Weak() }) }
+
+    fn Title(self) sit.Label { cells.Read(self.cell, fn(data writeCheckPaneData) sit.Label { values.Must(data.title) }) }
+
+    fn SetTitle(self, value sit.Label) void { self.cell.Edit(fn(&data writeCheckPaneData) void capture(value) { data.title = .Some(value) }) }
+
+    fn Body(self) sit.Box { cells.Read(self.cell, fn(data writeCheckPaneData) sit.Box { values.Must(data.body) }) }
+
+    fn SetBody(self, value sit.Box) void { self.cell.Edit(fn(&data writeCheckPaneData) void capture(value) { data.body = .Some(value) }) }
+
+    fn Issues(self) cells.List<Issue> { cells.Read(self.cell, fn(data writeCheckPaneData) cells.List<Issue> { data.issues.Clone() }) }
+
+    fn SetIssues(self, value cells.List<Issue>) void { self.cell.Edit(fn(&data writeCheckPaneData) void capture(value) { data.issues = value.Clone() }) }
+
+    fn Index(self) i32 { cells.Read(self.cell, fn(data writeCheckPaneData) i32 { data.index }) }
+
+    fn SetIndex(self, value i32) void { self.cell.Edit(fn(&data writeCheckPaneData) void capture(value) { data.index = value }) }
+
+    fn Clear(self) void {
+        var c Option<sit.WidgetRef> = .None
+        while true {
+            c = self.Body().GetFirstChild()
+            if !(!c.IsNone()) break
+            self.Body().Remove(values.Must(c))
+        }
+    }
+
+    fn StartSpelling(self) void {
+        self.Title().SetLabel(i18n.TrIn("singularity-write", "Spelling and Grammar"))
+        self.SetIssues(self.R().View().AllIssues(true))
+        self.SetIndex(0)
+        self.ShowIssue()
+    }
+
+    fn ShowIssue(self) void {
+        self.Clear()
+        if self.Index() >= self.Issues().Size() {
+            const l = sit.NewLabel(i18n.TrIn("singularity-write", "No spelling or grammar issues found.") if self.Issues().Size() == 0 else i18n.TrIn("singularity-write", "The check is complete."))
+            l.SetWrap(true)
+            l.SetMarginTop(12)
+            self.Body().Append(l)
+            return
+        }
+        const is = self.Issues().At(self.Index())
+        self.R().Ed().Select(NewPos(is.Para(), is.Start()), NewPos(is.Para(), is.End()))
+        const kind = sit.NewLabel(i18n.TrIn("singularity-write", "Spelling") if is.Kind() == "spelling" else (i18n.TrIn("singularity-write", "Style") if is.Kind() == "style" else i18n.TrIn("singularity-write", "Grammar")))
+        kind.AddCssClass("dim-label")
+        kind.SetXalign(0)
+        self.Body().Append(kind)
+        const msg = sit.NewLabel(is.Message())
+        msg.SetWrap(true)
+        msg.SetXalign(0)
+        self.Body().Append(msg)
+        const ctx = sit.NewLabel("")
+        const t = is.Para().PlainText(false)
+        const s = numeric.MaxInt(0, is.Start() - 40)
+        const e = numeric.MinInt(cells.CharCount(t), is.End() + 40)
+        ctx.SetMarkup(cells.EscapeMarkup(Usub(t, s, is.Start())) + "<span underline=\"error\"><b>" + cells.EscapeMarkup(Usub(t, is.Start(), is.End())) + "</b></span>" + cells.EscapeMarkup(Usub(t, is.End(), e)))
+        ctx.SetWrap(true)
+        ctx.SetXalign(0)
+        ctx.AddCssClass("write-check-context")
+        self.Body().Append(ctx)
+        const group = sinty.NewPreferencesGroup(i18n.TrIn("singularity-write", "Suggestions"))
+        for sug in is.Suggestions().Items() {
+            const row = sinty.NewActionRow(i18n.TrIn("singularity-write", "(delete)") if sug == "" else strings.Copy(sug), "")
+            const rep = strings.Copy(sug)
+            const owner = self.Clone()
+            const is2 = is.Clone()
+            const rep2 = strings.Copy(rep)
+            discard row.OnActivated(fn() void capture($owner, $is2, $rep2) {
+                owner.Apply(is2, rep2)
+                owner.SetIndex(owner.Index() + 1)
+                owner.ShowIssue()
+            })
+            group.AddRow(row.AsWidget())
+        }
+        if is.Suggestions().Size() == 0 {
+            group.AddRow(sinty.NewActionRow(i18n.TrIn("singularity-write", "No suggestions"), "").AsWidget())
+        }
+        self.Body().Append(group.AsWidget())
+        const bar = sit.NewBox(sit.Orientation.Horizontal, 6)
+        const ignore = sit.NewButtonWithLabel(i18n.TrIn("singularity-write", "Ignore"))
+        const owner = self.Clone()
+        discard ignore.OnClicked(fn() void capture($owner) {
+            owner.SetIndex(owner.Index() + 1)
+            owner.ShowIssue()
+        })
+        bar.Append(ignore)
+        if is.Kind() == "spelling" {
+            const ignAll = sit.NewButtonWithLabel(i18n.TrIn("singularity-write", "Ignore All"))
+            const word = Usub(is.Para().Text(), is.Start(), is.End())
+            const owner2 = self.Clone()
+            const word2 = strings.Copy(word)
+            discard ignAll.OnClicked(fn() void capture($owner2, $word2) {
+                discard owner2.R().View().Ignored().Add(strings.Copy(word2))
+                var i = owner2.Issues().Size() - 1
+                while i > owner2.Index() {
+                    if strings.Equal(Usub(owner2.Issues().At(i).Para().Text(), owner2.Issues().At(i).Start(), owner2.Issues().At(i).End()), word2) {
+                        discard owner2.Issues().RemoveAt(i)
+                    }
+                    i -= 1
+                }
+                owner2.R().View().RefreshSpelling()
+                owner2.SetIndex(owner2.Index() + 1)
+                owner2.ShowIssue()
+            })
+            bar.Append(ignAll)
+            const add = sit.NewButtonWithLabel(i18n.TrIn("singularity-write", "Add to Dictionary"))
+            const owner3 = self.Clone()
+            const is2 = is.Clone()
+            const word3 = strings.Copy(word)
+            discard add.OnClicked(fn() void capture($owner3, $is2, $word3) {
+                owner3.R().View().SpellCheckerAt(NewPos(is2.Para(), is2.Start())).AddToDictionary(word3)
+                owner3.R().View().RefreshSpelling()
+                owner3.SetIndex(owner3.Index() + 1)
+                owner3.ShowIssue()
+            })
+            bar.Append(add)
+        }
+        self.Body().Append(bar)
+        const progress = sit.NewLabel(i18n.Fill2(i18n.TrIn("singularity-write", "Issue %d of %d"), format.I32(self.Index() + 1), format.I32(self.Issues().Size())))
+        progress.AddCssClass("dim-label")
+        progress.AddCssClass("caption")
+        progress.SetXalign(0)
+        self.Body().Append(progress)
+    }
+
+    fn Apply(self, is Issue, rep String) void {
+        self.R().Ed().Checkpoint(i18n.TrIn("singularity-write", "Correct"), false)
+        const props = is.Para().PropsAt(is.Start() + 1)
+        self.R().Ed().Select(NewPos(is.Para(), is.Start()), NewPos(is.Para(), is.End()))
+        self.R().Ed().DeleteSelection()
+        if rep != "" {
+            self.R().Ed().InsertText(rep, props)
+        }
+        const delta = cells.CharCount(rep) - (is.End() - is.Start())
+        for i in range(self.Index() + 1, self.Issues().Size(), 1) {
+            if !self.Issues().At(i).Para().Same(is.Para()) || self.Issues().At(i).Start() < is.End() continue
+            const held = self.Issues().At(i)
+            held.SetStart(held.Start() + delta)
+            const held2 = self.Issues().At(i)
+            held2.SetEnd(held2.End() + delta)
+        }
+    }
+
+    fn StartAccessibility(self) void {
+        self.Title().SetLabel(i18n.TrIn("singularity-write", "Accessibility"))
+        self.Clear()
+        const found = AccessibilityCheckerCheck(self.R().Doc())
+        if found.Size() == 0 {
+            const l = sit.NewLabel(i18n.TrIn("singularity-write", "No accessibility issues found."))
+            l.SetWrap(true)
+            l.SetMarginTop(12)
+            self.Body().Append(l)
+            return
+        }
+        const sev = cells.TextsOf(["error", "warning", "tip"])
+        const titles = cells.TextsOf([i18n.TrIn("singularity-write", "Errors"), i18n.TrIn("singularity-write", "Warnings"), i18n.TrIn("singularity-write", "Tips")])
+        for k in range(0, 3, 1) {
+            const group = sinty.NewPreferencesGroup(titles.At(k))
+            var n = 0
+            for f in found.Items() {
+                if f.Severity() != sev.At(k) continue
+                n += 1
+                const row = sinty.NewActionRow(f.Title(), f.Detail())
+                const ff = f.Clone()
+                const fixLabel = self.FixName(f.Fix())
+                if fixLabel != "" {
+                    const b = sit.NewButtonWithLabel(fixLabel)
+                    b.SetValign(sit.Align.Center)
+                    const owner = self.Clone()
+                    const ff2 = ff.Clone()
+                    discard b.OnClicked(fn() void capture($owner, $ff2) {
+                        owner.Fix(ff2)
+                    })
+                    row.AddSuffix(b)
+                }
+                const ff2 = ff.Clone()
+                const owner = self.Clone()
+                discard row.OnActivated(fn() void capture($ff2, $owner) {
+                    if !ff2.Para().IsNull() {
+                        owner.R().View().ScrollToPara(ff2.Para())
+                    }
+                })
+                group.AddRow(row.AsWidget())
+            }
+            if n > 0 {
+                self.Body().Append(group.AsWidget())
+            }
+        }
+    }
+
+    fn FixName(self, fix String) String {
+        if fix == "alt" return i18n.TrIn("singularity-write", "Add Alt Text")
+        if fix == "properties" return i18n.TrIn("singularity-write", "Properties")
+        if fix == "header-row" return i18n.TrIn("singularity-write", "Mark Header Row")
+        if fix == "table-alt" return i18n.TrIn("singularity-write", "Describe")
+        if fix == "inline" return i18n.TrIn("singularity-write", "Place In Line")
+        return ""
+    }
+
+    fn Fix(self, f Finding) void {
+        const subject = f.Fix()
+        if subject == "alt" {
+            if f.Item().IsFloatingInline() {
+                const owner = self.Clone()
+                WriteDialogsAltText(self.R(), f.Item().AsFloatingInline(), NewApply(fn() void capture($owner) {
+                    owner.StartAccessibility()
+                }))
+            }
+        }
+        if subject == "properties" {
+            WriteDialogsDocProperties(self.R())
+        }
+        if subject == "header-row" {
+            if !f.Table().IsNull() && f.Table().Rows().Size() > 0 {
+                self.R().Ed().Checkpoint(i18n.TrIn("singularity-write", "Header Row"), false)
+                f.Table().Rows().At(0).SetHeader(true)
+                self.R().TouchAll()
+                self.StartAccessibility()
+            }
+        }
+        if subject == "table-alt" {
+            if !f.Table().IsNull() {
+                const owner = self.Clone()
+                WriteDialogsTableAlt(self.R(), f.Table(), NewApply(fn() void capture($owner) {
+                    owner.StartAccessibility()
+                }))
+            }
+        }
+        if subject == "inline" {
+            if f.Item().IsFloatingInline() {
+                self.R().Ed().Checkpoint(i18n.TrIn("singularity-write", "In Line With Text"), false)
+                f.Item().AsFloatingInline().SetWrap(Wrap.Inline)
+                self.R().TouchAll()
+                self.StartAccessibility()
+            }
+        }
+    }
+}
+
+fn NoWriteCheckPane() WriteCheckPane { WriteCheckPane { native = .None cell = cells.NullCell<writeCheckPaneData>() } }
+
+fn writeCheckPaneFields() writeCheckPaneData {
+
+    writeCheckPaneData {
+        r = NoWriteRichEditor().Weak()
+        title = .None
+        body = .None
+        issues = cells.Handles<Issue>()
+        index = 0
+    }
+}
+
+fn freshWriteCheckPane() WriteCheckPane {
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    WriteCheckPane { native = .Some(base) cell = cells.NewCell(writeCheckPaneFields()) }
+}
+
+fn NewWriteCheckPane(r WriteRichEditor) WriteCheckPane {
+    const made = freshWriteCheckPane()
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(6)
+    made.SetR(r.Clone())
+    made.base().AddCssClass("write-pane")
+    const head = sit.NewBox(sit.Orientation.Horizontal, 6)
+    made.SetTitle(sit.NewLabel(""))
+    made.Title().AddCssClass("heading")
+    made.Title().SetHexpand(true)
+    made.Title().SetXalign(0)
+    made.Title().SetMarginStart(12)
+    made.Title().SetMarginTop(8)
+    head.Append(made.Title())
+    const close = sit.NewButtonFromIconName("window-close-symbolic")
+    close.AddCssClass("flat")
+    const r2 = r.Clone()
+    discard close.OnClicked(fn() void capture($r2) {
+        r2.ShowRight("check")
+    })
+    head.Append(close)
+    made.base().Append(head)
+    made.SetBody(sit.NewBox(sit.Orientation.Vertical, 8))
+    made.Body().SetMarginStart(12)
+    made.Body().SetMarginEnd(12)
+    const sc = sit.NewScrolledWindow()
+    sc.SetChild(made.Body())
+    sc.SetVexpand(true)
+    const policy = sc.GetPolicy()
+    sc.SetPolicy(sit.PolicyType.Never, policy.VscrollbarPolicy)
+    made.base().Append(sc)
+    made
+}

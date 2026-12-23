@@ -1,0 +1,47 @@
+package write
+
+import sinty
+import sinty.fibers
+import sinty.values
+import std.text as strings
+
+fn busFault(problem String) values.Fault {
+    if strings.StartsWith(problem, "GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown") return values.NewFault("GLib.DBusError.SERVICE_UNKNOWN", sinty.StripRemoteError(problem))
+    values.NewFault("GLib.IOError.FAILED", sinty.StripRemoteError(problem))
+}
+
+/// Calls a method on the session bus and pauses the running work until the reply is there.
+fn callSessionBus(name String, path String, interface String, method String, parameters sinty.Variant, limit i32) Result<sinty.Variant, values.Fault> {
+    const bus = sinty.SessionBusResult() else problem { return .Err(busFault(problem)) }
+    const got = fibers.Await<Result<sinty.Variant, String>>(fn(answer fibers.Answer<Result<sinty.Variant, String>>) void capture(bus, name, path, interface, method, parameters, limit) {
+        const reply = answer.Clone()
+        bus.CallWith(name, path, interface, method, parameters, 0, limit, fn(result Option<sinty.Variant>, problem String) void capture($reply) {
+            match result {
+                Some(found): { reply.Give(.Ok(found.Copy())) }
+                None: { reply.Give(.Err(problem + "")) }
+            }
+        })
+    })
+    match got {
+        Ok(found): .Ok(found)
+        Err(problem): .Err(busFault(problem))
+    }
+}
+
+/// Calls a method of the app that answers an interface and pauses the running work until the reply is there.
+fn callCapability(interface String, method String, parameters sinty.Variant) Result<sinty.Variant, values.Fault> {
+    if !sinty.CapabilityAvailable(interface) return .Err(values.NewFault("GLib.IOError.NOT_SUPPORTED", interface))
+    const got = fibers.Await<Result<sinty.Variant, String>>(fn(answer fibers.Answer<Result<sinty.Variant, String>>) void capture(interface, method, parameters) {
+        const reply = answer.Clone()
+        sinty.CallCapability(interface, method, parameters, fn(result Option<sinty.Variant>, problem String) void capture($reply) {
+            match result {
+                Some(found): { reply.Give(.Ok(found.Copy())) }
+                None: { reply.Give(.Err(problem + "")) }
+            }
+        })
+    })
+    match got {
+        Ok(found): .Ok(found)
+        Err(problem): .Err(busFault(problem))
+    }
+}

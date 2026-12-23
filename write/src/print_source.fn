@@ -1,0 +1,290 @@
+package write
+
+import sinty.cells
+import sinty.equations
+import sinty.mathobjects
+import sinty.numeric
+import sinty.platform
+import sinty.printing
+import sinty.streams
+import sinty.values
+import sit
+import sit.gio
+import std.text as strings
+
+struct sourceFuncData {
+    run fn() bool
+}
+
+struct SourceFunc implements cells.Handle<SourceFunc> {
+    cell cells.Cell<sourceFuncData>
+
+    fn Clone(self) SourceFunc { SourceFunc { cell = self.cell.Clone() } }
+
+    fn Same(self, other SourceFunc) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self) bool { cells.Read(self.cell, fn(data sourceFuncData) bool { runSourceFunc(data.run) }) }
+}
+
+fn NoSourceFunc() SourceFunc { SourceFunc { cell = cells.NullCell<sourceFuncData>() } }
+
+fn NewSourceFunc($run fn() bool) SourceFunc { SourceFunc { cell = cells.NewCell<sourceFuncData>(sourceFuncData { run = run }) } }
+
+fn runSourceFunc(call fn() bool) bool { call() }
+
+struct writePageSourceData {
+    doc Document
+    lay DocLayout
+    engine LayoutEngine
+    opts ViewOptions
+    format printing.PageFormat
+    withMarkup bool
+    filename String
+    selectionDoc Document
+}
+
+struct WritePageSource implements cells.Handle<WritePageSource> {
+    native printing.PageSource
+    cell cells.Cell<writePageSourceData>
+
+    fn Clone(self) WritePageSource { WritePageSource { native = self.native.Clone() cell = self.cell.Clone() } }
+
+    fn Same(self, other WritePageSource) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) printing.PageSource { self.native.Clone() }
+
+    fn Doc(self) Document { cells.Read(self.cell, fn(data writePageSourceData) Document { data.doc.Clone() }) }
+
+    fn SetDoc(self, value Document) void { self.cell.Edit(fn(&data writePageSourceData) void capture(value) { data.doc = value.Clone() }) }
+
+    fn Lay(self) DocLayout { cells.Read(self.cell, fn(data writePageSourceData) DocLayout { data.lay.Clone() }) }
+
+    fn SetLay(self, value DocLayout) void { self.cell.Edit(fn(&data writePageSourceData) void capture(value) { data.lay = value.Clone() }) }
+
+    fn Engine(self) LayoutEngine { cells.Read(self.cell, fn(data writePageSourceData) LayoutEngine { data.engine.Clone() }) }
+
+    fn SetEngine(self, value LayoutEngine) void { self.cell.Edit(fn(&data writePageSourceData) void capture(value) { data.engine = value.Clone() }) }
+
+    fn Opts(self) ViewOptions { cells.Read(self.cell, fn(data writePageSourceData) ViewOptions { data.opts.Clone() }) }
+
+    fn SetOpts(self, value ViewOptions) void { self.cell.Edit(fn(&data writePageSourceData) void capture(value) { data.opts = value.Clone() }) }
+
+    fn Format(self) printing.PageFormat { cells.Read(self.cell, fn(data writePageSourceData) printing.PageFormat { data.format.Clone() }) }
+
+    fn SetFormat(self, value printing.PageFormat) void { self.cell.Edit(fn(&data writePageSourceData) void capture(value) { data.format = value.Clone() }) }
+
+    fn WithMarkup(self) bool { cells.Read(self.cell, fn(data writePageSourceData) bool { data.withMarkup }) }
+
+    fn SetWithMarkup(self, value bool) void { self.cell.Edit(fn(&data writePageSourceData) void capture(value) { data.withMarkup = value }) }
+
+    fn Filename(self) String { cells.Read(self.cell, fn(data writePageSourceData) String { strings.Copy(data.filename) }) }
+
+    fn SetFilename(self, value String) void { self.cell.Edit(fn(&data writePageSourceData) void capture(value) { data.filename = strings.Copy(value) }) }
+
+    fn SelectionDoc(self) Document { cells.Read(self.cell, fn(data writePageSourceData) Document { data.selectionDoc.Clone() }) }
+
+    fn SetSelectionDoc(self, value Document) void { self.cell.Edit(fn(&data writePageSourceData) void capture(value) { data.selectionDoc = value.Clone() }) }
+
+    fn CanReflow(self) bool {
+        return true
+    }
+
+    fn Paginate(self, f printing.PageFormat) Result<i32, values.Fault> {
+        self.SetFormat(f)
+        self.base().SetPageWidth(f.Width())
+        self.base().SetPageHeight(f.Height())
+        self.Opts().SetMarkup(ViewMarkup.All if self.WithMarkup() else ViewMarkup.Final)
+        var source = self.Doc()
+        if self.base().PrintSelection() && self.base().HasSelection() && !self.SelectionDoc().IsNull() {
+            source = self.SelectionDoc()
+        }
+        self.SetEngine(NewLayoutEngine(source, self.Opts()))
+        self.Engine().SetFilename(self.Filename())
+        self.SetLay(self.Engine().Run())
+        self.base().SetDocumentPages(self.Lay().Pages().Size())
+        return .Ok(self.Lay().Pages().Size())
+    }
+
+    fn RenderPage(self, cr sit.Canvas, index i32) void {
+        if self.Lay().IsNull() || index < 0 || index >= self.Lay().Pages().Size() return
+        const p = self.Lay().Pages().At(index)
+        const sx = self.base().PageWidth() / p.Width()
+        const sy = self.base().PageHeight() / p.Height()
+        var s = numeric.Min(sx, sy)
+        if numeric.Abs(s - 1.0) < 0.02 {
+            s = 1.0
+        }
+        cr.Save()
+        cr.Translate((self.base().PageWidth() - p.Width() * s) / 2.0, (self.base().PageHeight() - p.Height() * s) / 2.0)
+        cr.Scale(s, s)
+        const r = NewRenderer(self.Doc() if self.Lay().IsNull() else self.Doc(), self.Opts(), self.Engine().Context())
+        r.DrawPage(cr, p)
+        cr.Restore()
+    }
+}
+
+fn NoWritePageSource() WritePageSource { WritePageSource { native = printing.NoPageSource() cell = cells.NullCell<writePageSourceData>() } }
+
+fn writePageSourceFields() writePageSourceData {
+
+    writePageSourceData {
+        doc = NoDocument()
+        lay = NoDocLayout()
+        engine = NoLayoutEngine()
+        opts = NoViewOptions()
+        format = printing.NewPageFormat()
+        withMarkup = false
+        filename = ""
+        selectionDoc = NoDocument()
+    }
+}
+
+fn freshWritePageSource() WritePageSource {
+    const cell = cells.NewCell(writePageSourceFields())
+    const base = printing.FreshPageSource()
+    const paged = cell.Clone()
+    base.RoutePaginate(fn(node printing.PageSource, format printing.PageFormat) Result<i32, values.Fault> capture($paged) { WritePageSource { native = node.Clone() cell = paged.Clone() }.Paginate(format) })
+    const painted = cell.Clone()
+    base.RouteRenderPage(fn(node printing.PageSource, cr sit.Canvas, page i32) void capture($painted) { WritePageSource { native = node.Clone() cell = painted.Clone() }.RenderPage(cr, page) })
+    base.RouteCanReflow(fn(_node printing.PageSource) bool { true })
+    WritePageSource { native = base cell = cell }
+}
+
+fn NewWritePageSource(doc Document, title String) WritePageSource {
+    const made = freshWritePageSource()
+    made.SetDoc(doc.Clone())
+    made.base().SetTitle(title)
+    made.SetOpts(NewViewOptions())
+    made.Opts().SetPrint(true)
+    made.Opts().SetFieldShading(false)
+    made.Opts().SetMarkup(ViewMarkup.Final)
+    made.Opts().SetHyphenate(doc.Hyphenate())
+    made
+}
+
+struct equationSupportData {
+    made bool
+}
+
+struct EquationSupport implements cells.Handle<EquationSupport> {
+    cell cells.Cell<equationSupportData>
+
+    fn Clone(self) EquationSupport { EquationSupport { cell = self.cell.Clone() } }
+
+    fn Same(self, other EquationSupport) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoEquationSupport() EquationSupport { EquationSupport { cell = cells.NullCell<equationSupportData>() } }
+
+fn equationSupportFields() equationSupportData {
+
+    equationSupportData {
+        made = true
+    }
+}
+
+fn freshEquationSupport() EquationSupport {
+
+    EquationSupport { cell = cells.NewCell(equationSupportFields()) }
+}
+
+fn NewEquationSupport() EquationSupport {
+    const made = freshEquationSupport()
+    made
+}
+
+fn EquationSupportSetup() void {
+    if equations.EquationEditorAvailable() return
+    const exe = gio.FileReadLink("/proc/self/exe") else { return }
+    const dev = values.JoinPath([values.DirectoryName(values.DirectoryName(exe)), "singularity-formula", "singularity-formula"])
+    if values.IsExecutable(dev) {
+        discard platform.SetEnvironment("SINGULARITY_EQUATION_HELPER", dev, false)
+    }
+}
+
+fn EquationSupportAvailable() bool {
+    EquationSupportSetup()
+    return equations.EquationEditorAvailable()
+}
+
+fn EquationSupportToEquation(e EquationRun) mathobjects.Equation {
+    var eq = mathobjects.NoEquation()
+    if e.Mathml() != "" {
+        eq = mathobjects.NewEquationFromMathml(e.Mathml())
+    } else {
+        if !e.Omml().IsNone() {
+            eq = mathobjects.EquationFromOmml(cells.OrEmpty(e.Omml()))
+        }
+    }
+    if eq.IsNull() {
+        eq = mathobjects.NewEquationFromLatex(e.Latex())
+    }
+    eq.SetDisplay(e.Display())
+    eq.SetNumbered(e.Numbered())
+    if !e.Label().IsNone() {
+        eq.SetLabel(e.Label())
+    }
+    return eq
+}
+
+fn EquationSupportRender(e EquationRun, sizePt f64, columnPt f64) bool {
+    if !EquationSupportAvailable() return false
+    const eq = EquationSupportToEquation(e)
+    if columnPt > 0.0 {
+        eq.SetMaxWidthPt(columnPt)
+    }
+    const scale = 3.0
+    if !eq.Render(sizePt, scale, streams.NoCancellable()) return false
+    const tex = eq.Texture()
+    if tex.IsNone() return false
+    const picture = values.Must(tex).SaveToPngBytes() else { return false }
+    e.SetPreview(values.OctetsOfBytes(picture))
+    e.SetWidth(eq.WidthPt())
+    e.SetAscent(eq.AscentPt())
+    e.SetDescent(eq.DescentPt())
+    if e.Mathml() == "" {
+        e.SetMathml(eq.Mathml())
+    }
+    return true
+}
+
+fn EquationSupportEdit(e EquationRun, parent Option<sit.Window>) bool {
+    if !EquationSupportAvailable() return false
+    const eq = EquationSupportToEquation(e)
+    if !eq.Edit(parent) return false
+    e.SetMathml(eq.Mathml())
+    e.SetLatex(eq.Latex())
+    e.SetOmml(.None)
+    e.SetPreview(values.NoOctets())
+    return true
+}
+
+fn EquationSupportRenderAll(doc Document, done SourceFunc) void {
+    if !EquationSupportAvailable() return
+    for p in StoryAll(doc).Items() {
+        for i in p.Inlines().Items() {
+            const e = i.AsEquationRun()
+            if e.IsNull() || !e.Preview().IsNull() continue
+            const c = doc.Styles().ResolveChar(p, e.base.Props())
+            const sec = doc.SectionFor(p.base)
+            if EquationSupportRender(e, c.Size() if c.Size() > 0.0 else 11.0, sec.ColumnWidth() if !sec.IsNull() else 0.0) {
+                p.base.Touch()
+            }
+        }
+    }
+    if !done.IsNull() {
+        discard done.Call()
+    }
+}

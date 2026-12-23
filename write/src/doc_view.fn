@@ -1,0 +1,3234 @@
+package write
+
+import sinty
+import sinty.cells
+import sinty.drawing
+import sinty.i18n
+import sinty.numeric
+import sinty.typeset
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct writeDocViewContextMenu {
+    x f64
+    y f64
+}
+
+enum ViewMode {
+    Print
+    Web
+    Read
+    Outline
+    Draft
+}
+
+methods ViewMode {
+    fn Value(self) i32 {
+        match self {
+            Print: 0
+            Web: 1
+            Read: 2
+            Outline: 3
+            Draft: 4
+        }
+    }
+}
+
+/// Returns the value with a number, or the first one.
+fn ViewModeOf(value i32) ViewMode {
+    if value == 1 return ViewMode.Web
+    if value == 2 return ViewMode.Read
+    if value == 3 return ViewMode.Outline
+    if value == 4 return ViewMode.Draft
+    ViewMode.Print
+}
+
+struct spellRangeData {
+    start i32
+    end i32
+    grammar bool
+    issue Issue
+}
+
+struct SpellRange implements cells.Handle<SpellRange> {
+    cell cells.Cell<spellRangeData>
+
+    fn Clone(self) SpellRange { SpellRange { cell = self.cell.Clone() } }
+
+    fn Same(self, other SpellRange) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Start(self) i32 { cells.Read(self.cell, fn(data spellRangeData) i32 { data.start }) }
+
+    fn SetStart(self, value i32) void { self.cell.Edit(fn(&data spellRangeData) void capture(value) { data.start = value }) }
+
+    fn End(self) i32 { cells.Read(self.cell, fn(data spellRangeData) i32 { data.end }) }
+
+    fn SetEnd(self, value i32) void { self.cell.Edit(fn(&data spellRangeData) void capture(value) { data.end = value }) }
+
+    fn Grammar(self) bool { cells.Read(self.cell, fn(data spellRangeData) bool { data.grammar }) }
+
+    fn SetGrammar(self, value bool) void { self.cell.Edit(fn(&data spellRangeData) void capture(value) { data.grammar = value }) }
+
+    fn Issue(self) Issue { cells.Read(self.cell, fn(data spellRangeData) Issue { data.issue.Clone() }) }
+
+    fn SetIssue(self, value Issue) void { self.cell.Edit(fn(&data spellRangeData) void capture(value) { data.issue = value.Clone() }) }
+}
+
+fn NoSpellRange() SpellRange { SpellRange { cell = cells.NullCell<spellRangeData>() } }
+
+fn spellRangeFields() spellRangeData {
+
+    spellRangeData {
+        start = 0
+        end = 0
+        grammar = false
+        issue = NoIssue()
+    }
+}
+
+fn freshSpellRange() SpellRange {
+
+    SpellRange { cell = cells.NewCell(spellRangeFields()) }
+}
+
+fn NewSpellRange() SpellRange {
+    const made = freshSpellRange()
+    made
+}
+
+struct remoteCaretData {
+    name String
+    color String
+    focus LivePosition
+    anchor LivePosition
+}
+
+struct RemoteCaret implements cells.Handle<RemoteCaret> {
+    cell cells.Cell<remoteCaretData>
+
+    fn Clone(self) RemoteCaret { RemoteCaret { cell = self.cell.Clone() } }
+
+    fn Same(self, other RemoteCaret) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Name(self) String { cells.Read(self.cell, fn(data remoteCaretData) String { strings.Copy(data.name) }) }
+
+    fn SetName(self, value String) void { self.cell.Edit(fn(&data remoteCaretData) void capture(value) { data.name = strings.Copy(value) }) }
+
+    fn Color(self) String { cells.Read(self.cell, fn(data remoteCaretData) String { strings.Copy(data.color) }) }
+
+    fn SetColor(self, value String) void { self.cell.Edit(fn(&data remoteCaretData) void capture(value) { data.color = strings.Copy(value) }) }
+
+    fn Focus(self) LivePosition { cells.Read(self.cell, fn(data remoteCaretData) LivePosition { data.focus.Clone() }) }
+
+    fn SetFocus(self, value LivePosition) void { self.cell.Edit(fn(&data remoteCaretData) void capture(value) { data.focus = value.Clone() }) }
+
+    fn Anchor(self) LivePosition { cells.Read(self.cell, fn(data remoteCaretData) LivePosition { data.anchor.Clone() }) }
+
+    fn SetAnchor(self, value LivePosition) void { self.cell.Edit(fn(&data remoteCaretData) void capture(value) { data.anchor = value.Clone() }) }
+}
+
+fn NoRemoteCaret() RemoteCaret { RemoteCaret { cell = cells.NullCell<remoteCaretData>() } }
+
+fn remoteCaretFields() remoteCaretData {
+
+    remoteCaretData {
+        name = ""
+        color = "#1c71d8"
+        focus = NoLivePosition()
+        anchor = NoLivePosition()
+    }
+}
+
+fn freshRemoteCaret() RemoteCaret {
+
+    RemoteCaret { cell = cells.NewCell(remoteCaretFields()) }
+}
+
+fn NewRemoteCaret() RemoteCaret {
+    const made = freshRemoteCaret()
+    made
+}
+
+struct spellCacheData {
+    version u32
+    lang String
+    ranges cells.List<SpellRange>
+}
+
+struct SpellCache implements cells.Handle<SpellCache> {
+    cell cells.Cell<spellCacheData>
+
+    fn Clone(self) SpellCache { SpellCache { cell = self.cell.Clone() } }
+
+    fn Same(self, other SpellCache) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Version(self) u32 { cells.Read(self.cell, fn(data spellCacheData) u32 { data.version }) }
+
+    fn SetVersion(self, value u32) void { self.cell.Edit(fn(&data spellCacheData) void capture(value) { data.version = value }) }
+
+    fn Lang(self) String { cells.Read(self.cell, fn(data spellCacheData) String { strings.Copy(data.lang) }) }
+
+    fn SetLang(self, value String) void { self.cell.Edit(fn(&data spellCacheData) void capture(value) { data.lang = strings.Copy(value) }) }
+
+    fn Ranges(self) cells.List<SpellRange> { cells.Read(self.cell, fn(data spellCacheData) cells.List<SpellRange> { data.ranges.Clone() }) }
+
+    fn SetRanges(self, value cells.List<SpellRange>) void { self.cell.Edit(fn(&data spellCacheData) void capture(value) { data.ranges = value.Clone() }) }
+}
+
+fn NoSpellCache() SpellCache { SpellCache { cell = cells.NullCell<spellCacheData>() } }
+
+fn spellCacheFields() spellCacheData {
+
+    spellCacheData {
+        version = 0
+        lang = ""
+        ranges = cells.Handles<SpellRange>()
+    }
+}
+
+fn freshSpellCache() SpellCache {
+
+    SpellCache { cell = cells.NewCell(spellCacheFields()) }
+}
+
+fn NewSpellCache() SpellCache {
+    const made = freshSpellCache()
+    made
+}
+
+struct pageTextureData {
+    texture Option<sit.Texture>
+    bytes i64
+    used u64
+    shift f64
+}
+
+struct PageTexture implements cells.Handle<PageTexture> {
+    cell cells.Cell<pageTextureData>
+
+    fn Clone(self) PageTexture { PageTexture { cell = self.cell.Clone() } }
+
+    fn Same(self, other PageTexture) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Texture(self) sit.Texture { cells.Read(self.cell, fn(data pageTextureData) sit.Texture { values.Must(data.texture) }) }
+
+    fn SetTexture(self, value sit.Texture) void { self.cell.Edit(fn(&data pageTextureData) void capture(value) { data.texture = .Some(value) }) }
+
+    fn Bytes(self) i64 { cells.Read(self.cell, fn(data pageTextureData) i64 { data.bytes }) }
+
+    fn SetBytes(self, value i64) void { self.cell.Edit(fn(&data pageTextureData) void capture(value) { data.bytes = value }) }
+
+    fn Used(self) u64 { cells.Read(self.cell, fn(data pageTextureData) u64 { data.used }) }
+
+    fn SetUsed(self, value u64) void { self.cell.Edit(fn(&data pageTextureData) void capture(value) { data.used = value }) }
+
+    fn Shift(self) f64 { cells.Read(self.cell, fn(data pageTextureData) f64 { data.shift }) }
+
+    fn SetShift(self, value f64) void { self.cell.Edit(fn(&data pageTextureData) void capture(value) { data.shift = value }) }
+}
+
+fn NoPageTexture() PageTexture { PageTexture { cell = cells.NullCell<pageTextureData>() } }
+
+fn pageTextureFields() pageTextureData {
+
+    pageTextureData {
+        texture = .None
+        bytes = 0
+        used = 0
+        shift = 0.0
+    }
+}
+
+fn freshPageTexture() PageTexture {
+
+    PageTexture { cell = cells.NewCell(pageTextureFields()) }
+}
+
+fn NewPageTexture() PageTexture {
+    const made = freshPageTexture()
+    made
+}
+
+struct writeDocViewData {
+    doc Document
+    ed Editor
+    engine LayoutEngine
+    lay DocLayout
+    opts ViewOptions
+    renderer Renderer
+    zoom f64
+    mode ViewMode
+    fitWidth bool
+    fitPage bool
+    readOnly bool
+    spellEnabled bool
+    grammarEnabled bool
+    filename String
+    pending CharProps
+    editRegion Region
+    editPage i32
+    selectedObj ObjBox
+    cropMode bool
+    remote cells.List<RemoteCaret>
+    remoteEditBy String
+    docLang String
+    showComments bool
+    hadj Option<sit.Adjustment>
+    vadj Option<sit.Adjustment>
+    hpol sit.ScrollablePolicy
+    vpol sit.ScrollablePolicy
+    pageX cells.List<f64>
+    pageY cells.List<f64>
+    canvasW f64
+    canvasH f64
+    relayoutId u32
+    caretOn bool
+    blinkId u32
+    goalX f64
+    im Option<sit.InputMethodContext>
+    preedit String
+    spell cells.Map<Paragraph, SpellCache>
+    grammar GrammarChecker
+    pressCount i32
+    dragX0 f64
+    dragY0 f64
+    dragMode i32
+    dragHandle i32
+    objX0 f64
+    objY0 f64
+    objW0 f64
+    objH0 f64
+    crop0L f64
+    crop0T f64
+    crop0R f64
+    crop0B f64
+    commentPositions cells.Map<String, f64>
+    activeComment Option<String>
+    scrollAfterLayout bool
+    layoutGen u32
+    spellGen u32
+    pageCacheKey String
+    pageFrame u64
+    pageCache cells.Map<i32, PageTexture>
+    spellQueue cells.List<Paragraph>
+    spellIdle u32
+    ignored cells.Set<String>
+    dragStarted bool
+    changedEvent cells.Signal<bool>
+    selectionChangedEvent cells.Signal<bool>
+    layoutChangedEvent cells.Signal<bool>
+    contextMenuEvent cells.Signal<writeDocViewContextMenu>
+    editEquationEvent cells.Signal<EquationRun>
+    editObjectEvent cells.Signal<Inline>
+    openLinkEvent cells.Signal<String>
+    commentActivatedEvent cells.Signal<String>
+    zoomChangedEvent cells.Signal<bool>
+    regionChangedEvent cells.Signal<bool>
+    typedEvent cells.Signal<String>
+}
+
+struct WriteDocView implements cells.Handle<WriteDocView> {
+    base sit.WidgetRef
+    cell cells.Cell<writeDocViewData>
+
+    fn Clone(self) WriteDocView { WriteDocView { base = self.base cell = self.cell.Clone() } }
+
+    fn Same(self, other WriteDocView) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Doc(self) Document { cells.Read(self.cell, fn(data writeDocViewData) Document { data.doc.Clone() }) }
+
+    fn SetDoc(self, value Document) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.doc = value.Clone() }) }
+
+    fn Ed(self) Editor { cells.Read(self.cell, fn(data writeDocViewData) Editor { data.ed.Clone() }) }
+
+    fn SetEd(self, value Editor) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.ed = value.Clone() }) }
+
+    fn Engine(self) LayoutEngine { cells.Read(self.cell, fn(data writeDocViewData) LayoutEngine { data.engine.Clone() }) }
+
+    fn SetEngine(self, value LayoutEngine) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.engine = value.Clone() }) }
+
+    fn Lay(self) DocLayout { cells.Read(self.cell, fn(data writeDocViewData) DocLayout { data.lay.Clone() }) }
+
+    fn SetLay(self, value DocLayout) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.lay = value.Clone() }) }
+
+    fn Opts(self) ViewOptions { cells.Read(self.cell, fn(data writeDocViewData) ViewOptions { data.opts.Clone() }) }
+
+    fn SetOpts(self, value ViewOptions) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.opts = value.Clone() }) }
+
+    fn Renderer(self) Renderer { cells.Read(self.cell, fn(data writeDocViewData) Renderer { data.renderer.Clone() }) }
+
+    fn SetRenderer(self, value Renderer) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.renderer = value.Clone() }) }
+
+    fn Zoom(self) f64 { cells.Read(self.cell, fn(data writeDocViewData) f64 { data.zoom }) }
+
+    fn SetZoom(self, value f64) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.zoom = value }) }
+
+    fn Mode(self) ViewMode { cells.Read(self.cell, fn(data writeDocViewData) ViewMode { data.mode }) }
+
+    fn SetMode(self, value ViewMode) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.mode = value }) }
+
+    fn FitWidth(self) bool { cells.Read(self.cell, fn(data writeDocViewData) bool { data.fitWidth }) }
+
+    fn SetFitWidth(self, value bool) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.fitWidth = value }) }
+
+    fn FitPage(self) bool { cells.Read(self.cell, fn(data writeDocViewData) bool { data.fitPage }) }
+
+    fn SetFitPage(self, value bool) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.fitPage = value }) }
+
+    fn ReadOnly(self) bool { cells.Read(self.cell, fn(data writeDocViewData) bool { data.readOnly }) }
+
+    fn SetReadOnly(self, value bool) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.readOnly = value }) }
+
+    fn SpellEnabled(self) bool { cells.Read(self.cell, fn(data writeDocViewData) bool { data.spellEnabled }) }
+
+    fn SetSpellEnabled(self, value bool) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.spellEnabled = value }) }
+
+    fn GrammarEnabled(self) bool { cells.Read(self.cell, fn(data writeDocViewData) bool { data.grammarEnabled }) }
+
+    fn SetGrammarEnabled(self, value bool) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.grammarEnabled = value }) }
+
+    fn Filename(self) String { cells.Read(self.cell, fn(data writeDocViewData) String { strings.Copy(data.filename) }) }
+
+    fn SetFilename(self, value String) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.filename = strings.Copy(value) }) }
+
+    fn Pending(self) CharProps { cells.Read(self.cell, fn(data writeDocViewData) CharProps { data.pending.Clone() }) }
+
+    fn SetPending(self, value CharProps) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.pending = value.Clone() }) }
+
+    fn EditRegion(self) Region { cells.Read(self.cell, fn(data writeDocViewData) Region { data.editRegion }) }
+
+    fn SetEditRegion(self, value Region) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.editRegion = value }) }
+
+    fn EditPage(self) i32 { cells.Read(self.cell, fn(data writeDocViewData) i32 { data.editPage }) }
+
+    fn SetEditPage(self, value i32) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.editPage = value }) }
+
+    fn SelectedObj(self) ObjBox { cells.Read(self.cell, fn(data writeDocViewData) ObjBox { data.selectedObj.Clone() }) }
+
+    fn SetSelectedObj(self, value ObjBox) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.selectedObj = value.Clone() }) }
+
+    fn CropMode(self) bool { cells.Read(self.cell, fn(data writeDocViewData) bool { data.cropMode }) }
+
+    fn SetCropMode(self, value bool) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.cropMode = value }) }
+
+    fn Remote(self) cells.List<RemoteCaret> { cells.Read(self.cell, fn(data writeDocViewData) cells.List<RemoteCaret> { data.remote.Clone() }) }
+
+    fn SetRemote(self, value cells.List<RemoteCaret>) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.remote = value.Clone() }) }
+
+    fn RemoteEditBy(self) String { cells.Read(self.cell, fn(data writeDocViewData) String { strings.Copy(data.remoteEditBy) }) }
+
+    fn SetRemoteEditBy(self, value String) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.remoteEditBy = strings.Copy(value) }) }
+
+    fn DocLang(self) String { cells.Read(self.cell, fn(data writeDocViewData) String { strings.Copy(data.docLang) }) }
+
+    fn SetDocLang(self, value String) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.docLang = strings.Copy(value) }) }
+
+    fn ShowComments(self) bool { cells.Read(self.cell, fn(data writeDocViewData) bool { data.showComments }) }
+
+    fn SetShowComments(self, value bool) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.showComments = value }) }
+
+    fn Hadj(self) Option<sit.Adjustment> { cells.Read(self.cell, fn(data writeDocViewData) Option<sit.Adjustment> { data.hadj }) }
+
+    fn SetHadj(self, value Option<sit.Adjustment>) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.hadj = value }) }
+
+    fn Vadj(self) Option<sit.Adjustment> { cells.Read(self.cell, fn(data writeDocViewData) Option<sit.Adjustment> { data.vadj }) }
+
+    fn SetVadj(self, value Option<sit.Adjustment>) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.vadj = value }) }
+
+    fn Hpol(self) sit.ScrollablePolicy { cells.Read(self.cell, fn(data writeDocViewData) sit.ScrollablePolicy { data.hpol }) }
+
+    fn SetHpol(self, value sit.ScrollablePolicy) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.hpol = value }) }
+
+    fn Vpol(self) sit.ScrollablePolicy { cells.Read(self.cell, fn(data writeDocViewData) sit.ScrollablePolicy { data.vpol }) }
+
+    fn SetVpol(self, value sit.ScrollablePolicy) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.vpol = value }) }
+
+    fn PageX(self) cells.List<f64> { cells.Read(self.cell, fn(data writeDocViewData) cells.List<f64> { data.pageX.Clone() }) }
+
+    fn SetPageX(self, value cells.List<f64>) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.pageX = value.Clone() }) }
+
+    fn PageY(self) cells.List<f64> { cells.Read(self.cell, fn(data writeDocViewData) cells.List<f64> { data.pageY.Clone() }) }
+
+    fn SetPageY(self, value cells.List<f64>) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.pageY = value.Clone() }) }
+
+    fn CanvasW(self) f64 { cells.Read(self.cell, fn(data writeDocViewData) f64 { data.canvasW }) }
+
+    fn SetCanvasW(self, value f64) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.canvasW = value }) }
+
+    fn CanvasH(self) f64 { cells.Read(self.cell, fn(data writeDocViewData) f64 { data.canvasH }) }
+
+    fn SetCanvasH(self, value f64) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.canvasH = value }) }
+
+    fn RelayoutId(self) u32 { cells.Read(self.cell, fn(data writeDocViewData) u32 { data.relayoutId }) }
+
+    fn SetRelayoutId(self, value u32) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.relayoutId = value }) }
+
+    fn CaretOn(self) bool { cells.Read(self.cell, fn(data writeDocViewData) bool { data.caretOn }) }
+
+    fn SetCaretOn(self, value bool) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.caretOn = value }) }
+
+    fn BlinkId(self) u32 { cells.Read(self.cell, fn(data writeDocViewData) u32 { data.blinkId }) }
+
+    fn SetBlinkId(self, value u32) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.blinkId = value }) }
+
+    fn GoalX(self) f64 { cells.Read(self.cell, fn(data writeDocViewData) f64 { data.goalX }) }
+
+    fn SetGoalX(self, value f64) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.goalX = value }) }
+
+    fn Im(self) sit.InputMethodContext { cells.Read(self.cell, fn(data writeDocViewData) sit.InputMethodContext { values.Must(data.im) }) }
+
+    fn SetIm(self, value sit.InputMethodContext) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.im = .Some(value) }) }
+
+    fn Preedit(self) String { cells.Read(self.cell, fn(data writeDocViewData) String { strings.Copy(data.preedit) }) }
+
+    fn SetPreedit(self, value String) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.preedit = strings.Copy(value) }) }
+
+    fn Spell(self) cells.Map<Paragraph, SpellCache> { cells.Read(self.cell, fn(data writeDocViewData) cells.Map<Paragraph, SpellCache> { data.spell.Clone() }) }
+
+    fn SetSpell(self, value cells.Map<Paragraph, SpellCache>) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.spell = value.Clone() }) }
+
+    fn Grammar(self) GrammarChecker { cells.Read(self.cell, fn(data writeDocViewData) GrammarChecker { data.grammar.Clone() }) }
+
+    fn SetGrammar(self, value GrammarChecker) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.grammar = value.Clone() }) }
+
+    fn PressCount(self) i32 { cells.Read(self.cell, fn(data writeDocViewData) i32 { data.pressCount }) }
+
+    fn SetPressCount(self, value i32) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.pressCount = value }) }
+
+    fn DragX0(self) f64 { cells.Read(self.cell, fn(data writeDocViewData) f64 { data.dragX0 }) }
+
+    fn SetDragX0(self, value f64) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.dragX0 = value }) }
+
+    fn DragY0(self) f64 { cells.Read(self.cell, fn(data writeDocViewData) f64 { data.dragY0 }) }
+
+    fn SetDragY0(self, value f64) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.dragY0 = value }) }
+
+    fn DragMode(self) i32 { cells.Read(self.cell, fn(data writeDocViewData) i32 { data.dragMode }) }
+
+    fn SetDragMode(self, value i32) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.dragMode = value }) }
+
+    fn DragHandle(self) i32 { cells.Read(self.cell, fn(data writeDocViewData) i32 { data.dragHandle }) }
+
+    fn SetDragHandle(self, value i32) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.dragHandle = value }) }
+
+    fn ObjX0(self) f64 { cells.Read(self.cell, fn(data writeDocViewData) f64 { data.objX0 }) }
+
+    fn SetObjX0(self, value f64) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.objX0 = value }) }
+
+    fn ObjY0(self) f64 { cells.Read(self.cell, fn(data writeDocViewData) f64 { data.objY0 }) }
+
+    fn SetObjY0(self, value f64) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.objY0 = value }) }
+
+    fn ObjW0(self) f64 { cells.Read(self.cell, fn(data writeDocViewData) f64 { data.objW0 }) }
+
+    fn SetObjW0(self, value f64) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.objW0 = value }) }
+
+    fn ObjH0(self) f64 { cells.Read(self.cell, fn(data writeDocViewData) f64 { data.objH0 }) }
+
+    fn SetObjH0(self, value f64) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.objH0 = value }) }
+
+    fn Crop0L(self) f64 { cells.Read(self.cell, fn(data writeDocViewData) f64 { data.crop0L }) }
+
+    fn SetCrop0L(self, value f64) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.crop0L = value }) }
+
+    fn Crop0T(self) f64 { cells.Read(self.cell, fn(data writeDocViewData) f64 { data.crop0T }) }
+
+    fn SetCrop0T(self, value f64) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.crop0T = value }) }
+
+    fn Crop0R(self) f64 { cells.Read(self.cell, fn(data writeDocViewData) f64 { data.crop0R }) }
+
+    fn SetCrop0R(self, value f64) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.crop0R = value }) }
+
+    fn Crop0B(self) f64 { cells.Read(self.cell, fn(data writeDocViewData) f64 { data.crop0B }) }
+
+    fn SetCrop0B(self, value f64) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.crop0B = value }) }
+
+    fn CommentPositions(self) cells.Map<String, f64> { cells.Read(self.cell, fn(data writeDocViewData) cells.Map<String, f64> { data.commentPositions.Clone() }) }
+
+    fn SetCommentPositions(self, value cells.Map<String, f64>) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.commentPositions = value.Clone() }) }
+
+    fn ActiveComment(self) Option<String> { cells.Read(self.cell, fn(data writeDocViewData) Option<String> { cells.CopyOption(data.activeComment) }) }
+
+    fn SetActiveComment(self, value Option<String>) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.activeComment = cells.CopyOption(value) }) }
+
+    fn ScrollAfterLayout(self) bool { cells.Read(self.cell, fn(data writeDocViewData) bool { data.scrollAfterLayout }) }
+
+    fn SetScrollAfterLayout(self, value bool) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.scrollAfterLayout = value }) }
+
+    fn LayoutGen(self) u32 { cells.Read(self.cell, fn(data writeDocViewData) u32 { data.layoutGen }) }
+
+    fn SetLayoutGen(self, value u32) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.layoutGen = value }) }
+
+    fn SpellGen(self) u32 { cells.Read(self.cell, fn(data writeDocViewData) u32 { data.spellGen }) }
+
+    fn SetSpellGen(self, value u32) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.spellGen = value }) }
+
+    fn PageCacheKey(self) String { cells.Read(self.cell, fn(data writeDocViewData) String { strings.Copy(data.pageCacheKey) }) }
+
+    fn SetPageCacheKey(self, value String) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.pageCacheKey = strings.Copy(value) }) }
+
+    fn PageFrame(self) u64 { cells.Read(self.cell, fn(data writeDocViewData) u64 { data.pageFrame }) }
+
+    fn SetPageFrame(self, value u64) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.pageFrame = value }) }
+
+    fn PageCache(self) cells.Map<i32, PageTexture> { cells.Read(self.cell, fn(data writeDocViewData) cells.Map<i32, PageTexture> { data.pageCache.Clone() }) }
+
+    fn SetPageCache(self, value cells.Map<i32, PageTexture>) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.pageCache = value.Clone() }) }
+
+    fn SpellQueue(self) cells.List<Paragraph> { cells.Read(self.cell, fn(data writeDocViewData) cells.List<Paragraph> { data.spellQueue.Clone() }) }
+
+    fn SetSpellQueue(self, value cells.List<Paragraph>) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.spellQueue = value.Clone() }) }
+
+    fn SpellIdle(self) u32 { cells.Read(self.cell, fn(data writeDocViewData) u32 { data.spellIdle }) }
+
+    fn SetSpellIdle(self, value u32) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.spellIdle = value }) }
+
+    fn Ignored(self) cells.Set<String> { cells.Read(self.cell, fn(data writeDocViewData) cells.Set<String> { data.ignored.Clone() }) }
+
+    fn SetIgnored(self, value cells.Set<String>) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.ignored = value.Clone() }) }
+
+    fn DragStarted(self) bool { cells.Read(self.cell, fn(data writeDocViewData) bool { data.dragStarted }) }
+
+    fn SetDragStarted(self, value bool) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.dragStarted = value }) }
+
+    fn OnChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<bool> { data.changedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitChanged(self) void { cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<bool> { data.changedEvent.Clone() }).Emit(true) }
+
+    fn ForgetChanged(self, id u64) void { cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<bool> { data.changedEvent.Clone() }).Disconnect(id) }
+
+    fn OnSelectionChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<bool> { data.selectionChangedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitSelectionChanged(self) void { cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<bool> { data.selectionChangedEvent.Clone() }).Emit(true) }
+
+    fn ForgetSelectionChanged(self, id u64) void { cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<bool> { data.selectionChangedEvent.Clone() }).Disconnect(id) }
+
+    fn OnLayoutChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<bool> { data.layoutChangedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitLayoutChanged(self) void { cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<bool> { data.layoutChangedEvent.Clone() }).Emit(true) }
+
+    fn ForgetLayoutChanged(self, id u64) void { cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<bool> { data.layoutChangedEvent.Clone() }).Disconnect(id) }
+
+    fn OnContextMenu(self, $handler fn(f64, f64) void) u64 { cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<writeDocViewContextMenu> { data.contextMenuEvent.Clone() }).Connect(fn(value writeDocViewContextMenu) void capture($handler) { handler(value.x, value.y) }) }
+
+    fn EmitContextMenu(self, x f64, y f64) void { cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<writeDocViewContextMenu> { data.contextMenuEvent.Clone() }).Emit(writeDocViewContextMenu { x = x y = y }) }
+
+    fn ForgetContextMenu(self, id u64) void { cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<writeDocViewContextMenu> { data.contextMenuEvent.Clone() }).Disconnect(id) }
+
+    fn OnEditEquation(self, $handler fn(EquationRun) void) u64 { cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<EquationRun> { data.editEquationEvent.Clone() }).Connect($handler) }
+
+    fn EmitEditEquation(self, e EquationRun) void { cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<EquationRun> { data.editEquationEvent.Clone() }).Emit(e) }
+
+    fn ForgetEditEquation(self, id u64) void { cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<EquationRun> { data.editEquationEvent.Clone() }).Disconnect(id) }
+
+    fn OnEditObject(self, $handler fn(Inline) void) u64 { cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<Inline> { data.editObjectEvent.Clone() }).Connect($handler) }
+
+    fn EmitEditObject(self, item Inline) void { cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<Inline> { data.editObjectEvent.Clone() }).Emit(item) }
+
+    fn ForgetEditObject(self, id u64) void { cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<Inline> { data.editObjectEvent.Clone() }).Disconnect(id) }
+
+    fn OnOpenLink(self, $handler fn(String) void) u64 { cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<String> { data.openLinkEvent.Clone() }).Connect($handler) }
+
+    fn EmitOpenLink(self, url String) void { cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<String> { data.openLinkEvent.Clone() }).Emit(url) }
+
+    fn ForgetOpenLink(self, id u64) void { cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<String> { data.openLinkEvent.Clone() }).Disconnect(id) }
+
+    fn OnCommentActivated(self, $handler fn(String) void) u64 { cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<String> { data.commentActivatedEvent.Clone() }).Connect($handler) }
+
+    fn EmitCommentActivated(self, id String) void { cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<String> { data.commentActivatedEvent.Clone() }).Emit(id) }
+
+    fn ForgetCommentActivated(self, id u64) void { cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<String> { data.commentActivatedEvent.Clone() }).Disconnect(id) }
+
+    fn OnZoomChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<bool> { data.zoomChangedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitZoomChanged(self) void { cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<bool> { data.zoomChangedEvent.Clone() }).Emit(true) }
+
+    fn ForgetZoomChanged(self, id u64) void { cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<bool> { data.zoomChangedEvent.Clone() }).Disconnect(id) }
+
+    fn OnRegionChanged(self, $handler fn() void) u64 { cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<bool> { data.regionChangedEvent.Clone() }).Connect(fn(_value bool) void capture($handler) { handler() }) }
+
+    fn EmitRegionChanged(self) void { cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<bool> { data.regionChangedEvent.Clone() }).Emit(true) }
+
+    fn ForgetRegionChanged(self, id u64) void { cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<bool> { data.regionChangedEvent.Clone() }).Disconnect(id) }
+
+    fn OnTyped(self, $handler fn(String) void) u64 { cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<String> { data.typedEvent.Clone() }).Connect($handler) }
+
+    fn EmitTyped(self, text String) void { cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<String> { data.typedEvent.Clone() }).Emit(text) }
+
+    fn ForgetTyped(self, id u64) void { cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<String> { data.typedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<bool> { data.changedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<bool> { data.selectionChangedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<bool> { data.layoutChangedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<writeDocViewContextMenu> { data.contextMenuEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<EquationRun> { data.editEquationEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<Inline> { data.editObjectEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<String> { data.openLinkEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<String> { data.commentActivatedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<bool> { data.zoomChangedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<bool> { data.regionChangedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data writeDocViewData) cells.Signal<String> { data.typedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn Hadjustment(self) sit.Adjustment {
+        return values.Must(self.Hadj())
+    }
+
+    fn SetHadjustment(self, valueValue sit.Adjustment) void {
+        self.SetHadj(.Some(valueValue))
+        if !self.Hadj().IsNone() {
+            const owner = self.Clone()
+            discard valueValue.OnValueChanged(fn() void capture($owner, valueValue) {
+                const now = owner.Hadj() else { return }
+                if now.Identity() == valueValue.Identity() { owner.OnScroll() }
+            })
+        }
+        self.ConfigureAdjustments()
+    }
+
+    fn Vadjustment(self) sit.Adjustment {
+        return values.Must(self.Vadj())
+    }
+
+    fn SetVadjustment(self, valueValue sit.Adjustment) void {
+        self.SetVadj(.Some(valueValue))
+        if !self.Vadj().IsNone() {
+            const owner = self.Clone()
+            discard valueValue.OnValueChanged(fn() void capture($owner, valueValue) {
+                const now = owner.Vadj() else { return }
+                if now.Identity() == valueValue.Identity() { owner.OnScroll() }
+            })
+        }
+        self.ConfigureAdjustments()
+    }
+
+    fn HscrollPolicy(self) sit.ScrollablePolicy {
+        return self.Hpol()
+    }
+
+    fn SetHscrollPolicy(self, valueValue sit.ScrollablePolicy) void {
+        self.SetHpol(valueValue)
+    }
+
+    fn VscrollPolicy(self) sit.ScrollablePolicy {
+        return self.Vpol()
+    }
+
+    fn SetVscrollPolicy(self, valueValue sit.ScrollablePolicy) void {
+        self.SetVpol(valueValue)
+    }
+
+    fn Scale(self) f64 {
+        return self.Zoom() * WriteDocViewPx()
+    }
+
+
+    fn SetDocument(self, d Document, e Editor) void {
+        self.SetDoc(d.Clone())
+        self.SetDocLang("")
+        self.SetEd(e.Clone())
+        self.SetEngine(NewLayoutEngine(d, self.Opts()))
+        self.Engine().SetFilename(self.Filename())
+        self.SetRenderer(NewRenderer(d, self.Opts(), self.Engine().Context()))
+        const owner = self.Clone()
+        discard self.Ed().OnSelectionChanged(fn() void capture($owner) {
+            owner.SetGoalX(-1.0)
+            owner.EnsureCaretVisible()
+            owner.RestartBlink()
+            owner.base.QueueDraw()
+            owner.EmitSelectionChanged()
+            sit.UpdateAccessibleCaret(owner.base, fn() i32 capture(owner) { values.IntOfU32(owner.GetCaretPosition()) })
+            sit.UpdateAccessibleSelection(owner.base)
+        })
+        const owner2 = self.Clone()
+        discard self.Ed().OnChanged(fn() void capture($owner2) {
+            owner2.SetScrollAfterLayout(true)
+            owner2.QueueRelayout()
+            owner2.EmitChanged()
+        })
+        self.Spell().Clear()
+        self.SetEditRegion(Region.Body)
+        self.SetSelectedObj(NoObjBox())
+        self.RelayoutNow()
+    }
+
+    fn ChooseZoom(self, z f64) void {
+        self.SetFitWidth(false)
+        self.SetFitPage(false)
+        self.ApplyZoom(z)
+    }
+
+    fn ApplyZoom(self, z f64) void {
+        self.SetZoom(numeric.Clamp(z, 0.1, 5.0))
+        self.ComputePositions()
+        self.ConfigureAdjustments()
+        self.base.QueueDraw()
+        self.EmitZoomChanged()
+    }
+
+    fn ApplyMode(self, m ViewMode) void {
+        self.SetMode(m)
+        self.Opts().SetDraft(m == ViewMode.Web || m == ViewMode.Draft || m == ViewMode.Outline)
+        self.Engine().SetOutlineMode(m == ViewMode.Outline)
+        if m == ViewMode.Read {
+            self.SetReadOnly(true)
+        }
+        self.Engine().Invalidate()
+        self.RelayoutNow()
+    }
+
+    fn QueueRelayout(self) void {
+        if self.RelayoutId() != 0 return
+        const owner = self.Clone()
+        self.SetRelayoutId(sit.AddIdle(105, fn() bool capture($owner) {
+            owner.SetRelayoutId(0)
+            owner.RelayoutNow()
+            return false
+        }))
+    }
+
+    fn RelayoutNow(self) void {
+        if self.RelayoutId() != 0 {
+            discard sit.RemoveSource(self.RelayoutId())
+            self.SetRelayoutId(0)
+        }
+        if self.Doc().IsNull() return
+        if self.Opts().Draft() {
+            const w = f64.From(self.base.GetWidth()) if self.base.GetWidth() > 0 else 900.0
+            self.Engine().SetDraftWidth(numeric.Max(200.0, (w - 40.0) / self.Scale()))
+        }
+        self.Engine().SetFilename(self.Filename())
+        self.SetLay(self.Engine().Run())
+        self.SetLayoutGen(values.AddU32(self.LayoutGen(), 1))
+        if self.EditPage() >= self.Lay().Pages().Size() {
+            self.SetEditPage(numeric.MaxInt(0, self.Lay().Pages().Size() - 1))
+        }
+        if self.FitWidth() || self.FitPage() {
+            self.FitZoom()
+        }
+        self.ComputePositions()
+        self.ConfigureAdjustments()
+        self.base.QueueDraw()
+        self.EmitLayoutChanged()
+        if self.ScrollAfterLayout() {
+            self.SetScrollAfterLayout(false)
+            self.EnsureCaretVisible()
+        }
+        self.contentsChanged()
+    }
+
+    fn FitZoom(self) void {
+        if self.Lay().IsNull() || self.Lay().Pages().Size() == 0 || self.base.GetWidth() <= 0 return
+        const p = self.Lay().Pages().At(0)
+        const availW = f64.From(self.base.GetWidth()) - 2.0 * WriteDocViewGap() - (WriteDocViewCommentW() if self.ShowComments() && self.HasComments() else 0.0)
+        var z = availW / (p.Width() * WriteDocViewPx())
+        if self.FitPage() {
+            z = numeric.Min(z, (f64.From(self.base.GetHeight()) - 2.0 * WriteDocViewGap()) / (p.Height() * WriteDocViewPx()))
+        }
+        self.SetZoom(numeric.Clamp(z, 0.1, 5.0))
+        self.EmitZoomChanged()
+    }
+
+    fn HasComments(self) bool {
+        return !self.Doc().IsNull() && self.Doc().Comments().Size() > 0
+    }
+
+    fn ComputePositions(self) void {
+        if self.Lay().IsNull() return
+        const n = self.Lay().Pages().Size()
+        self.SetPageX(values.RealsFilled(n, 0.0))
+        self.SetPageY(values.RealsFilled(n, 0.0))
+        const w = f64.From(self.base.GetWidth())
+        const s = self.Scale()
+        const extra = WriteDocViewCommentW() if self.ShowComments() && self.HasComments() && self.Mode() == ViewMode.Print else 0.0
+        if self.Mode() == ViewMode.Read {
+            var y = WriteDocViewGap()
+            var maxw = 0.0
+            for i in range(0, n, 2) {
+                const pw = self.Lay().Pages().At(i).Width() * s
+                const pw2 = self.Lay().Pages().At(i + 1).Width() * s if i + 1 < n else 0.0
+                const rw = pw + (WriteDocViewGap() + pw2 if pw2 > 0.0 else 0.0)
+                const x0 = numeric.Max(WriteDocViewGap(), (w - rw) / 2.0)
+                self.PageX().Set(i, x0)
+                self.PageY().Set(i, y)
+                if i + 1 < n {
+                    self.PageX().Set(i + 1, x0 + pw + WriteDocViewGap())
+                    self.PageY().Set(i + 1, y)
+                }
+                const h = numeric.Max(self.Lay().Pages().At(i).Height(), self.Lay().Pages().At(i + 1).Height() if i + 1 < n else 0.0) * s
+                y += h + WriteDocViewGap()
+                maxw = numeric.Max(maxw, rw)
+            }
+            self.SetCanvasW(numeric.Max(w, maxw + 2.0 * WriteDocViewGap()))
+            self.SetCanvasH(y)
+            return
+        }
+        var maxpw = 0.0
+        for p in self.Lay().Pages().Items() {
+            maxpw = numeric.Max(maxpw, p.Width() * s)
+        }
+        self.SetCanvasW(numeric.Max(w, maxpw + 2.0 * WriteDocViewGap() + extra))
+        var y = 0.0 if self.Opts().Draft() else WriteDocViewGap()
+        for i in range(0, n, 1) {
+            const pw = self.Lay().Pages().At(i).Width() * s
+            self.PageX().Set(i, 0.0 if self.Opts().Draft() else numeric.Max(WriteDocViewGap(), (self.CanvasW() - extra - pw) / 2.0))
+            self.PageY().Set(i, y)
+            var ph = self.Lay().Pages().At(i).Height() * s
+            if self.Opts().Draft() {
+                var maxy = 0.0
+                for lb in self.Lay().Pages().At(i).Lines().Items() {
+                    maxy = numeric.Max(maxy, lb.Top() + lb.Height())
+                }
+                for o in self.Lay().Pages().At(i).Objects().Items() {
+                    maxy = numeric.Max(maxy, o.Y() + o.H())
+                }
+                ph = (maxy + 40.0) * s
+                self.Lay().Pages().At(i).SetHeight(maxy + 40.0)
+            }
+            y += ph + (0.0 if self.Opts().Draft() else WriteDocViewGap())
+        }
+        self.SetCanvasH(y)
+    }
+
+    fn ConfigureAdjustments(self) void {
+        const w = f64.From(self.base.GetWidth())
+        const h = f64.From(self.base.GetHeight())
+        if !self.Hadj().IsNone() {
+            const v = values.Must(self.Hadj()).GetValue()
+            values.Must(self.Hadj()).Configure(numeric.Clamp(v, 0.0, numeric.Max(0.0, self.CanvasW() - w)), 0.0, numeric.Max(self.CanvasW(), w), w * 0.1, w * 0.9, w)
+        }
+        if !self.Vadj().IsNone() {
+            const v = values.Must(self.Vadj()).GetValue()
+            values.Must(self.Vadj()).Configure(numeric.Clamp(v, 0.0, numeric.Max(0.0, self.CanvasH() - h)), 0.0, numeric.Max(self.CanvasH(), h), 40.0, h * 0.9, h)
+        }
+    }
+
+    fn OnScroll(self) void {
+        self.base.QueueDraw()
+    }
+
+    fn SizeAllocate(self, width i32, height i32, baseline i32) void {
+        if self.Opts().Draft() {
+            self.QueueRelayout()
+        }
+        if self.FitWidth() || self.FitPage() {
+            self.FitZoom()
+        }
+        self.ComputePositions()
+        self.ConfigureAdjustments()
+    }
+
+    fn Measure(self, o sit.Orientation, forSize i32, &min i32, &nat i32, &minBase i32, &natBase i32) void {
+        min = 100
+        nat = 900 if o == sit.Orientation.Horizontal else 700
+        minBase = -1
+        natBase = -1
+    }
+
+    fn Sx(self) f64 {
+        return values.Must(self.Hadj()).GetValue() if !self.Hadj().IsNone() else 0.0
+    }
+
+    fn Sy(self) f64 {
+        return values.Must(self.Vadj()).GetValue() if !self.Vadj().IsNone() else 0.0
+    }
+
+    fn VisiblePage(self) i32 {
+        if self.Lay().IsNull() || self.Lay().Pages().Size() == 0 return 0
+        const mid = self.Sy() + f64.From(self.base.GetHeight()) * 0.3
+        for i in range(0, self.Lay().Pages().Size(), 1) {
+            if self.PageY().At(i) + self.Lay().Pages().At(i).Height() * self.Scale() >= mid return i
+        }
+        return self.Lay().Pages().Size() - 1
+    }
+
+    fn ToPage(self, wx f64, wy f64, &page i32, &px f64, &py f64) void {
+        const cx = wx + self.Sx()
+        const cy = wy + self.Sy()
+        page = -1
+        px = 0.0
+        py = 0.0
+        if self.Lay().IsNull() || self.Lay().Pages().Size() == 0 return
+        var best = numeric.MaxReal()
+        for i in range(0, self.Lay().Pages().Size(), 1) {
+            const x0 = self.PageX().At(i)
+            const y0 = self.PageY().At(i)
+            const x1 = x0 + self.Lay().Pages().At(i).Width() * self.Scale()
+            const y1 = y0 + self.Lay().Pages().At(i).Height() * self.Scale()
+            const dx = x0 - cx if cx < x0 else (cx - x1 if cx > x1 else 0.0)
+            const dy = y0 - cy if cy < y0 else (cy - y1 if cy > y1 else 0.0)
+            const d = dy * 10.0 + dx
+            if d < best {
+                best = d
+                page = i
+            }
+        }
+        px = (cx - self.PageX().At(page)) / self.Scale()
+        py = (cy - self.PageY().At(page)) / self.Scale()
+    }
+
+    fn PageToWidget(self, page i32, px f64, py f64, &wx f64, &wy f64) void {
+        wx = self.PageX().At(page) + px * self.Scale() - self.Sx()
+        wy = self.PageY().At(page) + py * self.Scale() - self.Sy()
+    }
+
+    fn RegionOk(self, lb LineBox) bool {
+        const subject = self.EditRegion()
+        if subject == Region.Header || subject == Region.Footer {
+            return lb.Region() == Region.Header || lb.Region() == Region.Footer
+        }
+        return lb.Region() == Region.Body || lb.Region() == Region.Notes || lb.Region() == Region.Frame
+    }
+
+    fn PageLines(self, page i32) cells.List<LineBox> {
+        const list = cells.Handles<LineBox>()
+        if self.Lay().IsNull() || page < 0 || page >= self.Lay().Pages().Size() return list
+        for lb in self.Lay().Pages().At(page).Lines().Items() {
+            if self.RegionOk(lb) {
+                list.Add(lb.Clone())
+            }
+        }
+        for o in self.Lay().Pages().At(page).Objects().Items() {
+            if o.Inner().IsNull() continue
+            for lb2 in o.Inner().Lines().Items() {
+                if self.RegionOk(lb2) {
+                    list.Add(lb2.Clone())
+                }
+            }
+        }
+        return list
+    }
+
+    fn Hit(self, page i32, px f64, py f64) Pos {
+        const lines = self.PageLines(page)
+        if lines.Size() == 0 return NoPos()
+        var best = NoLineBox()
+        var bestD = numeric.MaxReal()
+        for lb in lines.Items() {
+            const inY = py >= lb.Top() && py < lb.Top() + lb.Height()
+            const inX = px >= lb.ClipX0() - 12.0 && px <= lb.ClipX1() + 12.0
+            const dy = 0.0 if inY else (lb.Top() - py if py < lb.Top() else py - lb.Top() - lb.Height())
+            const dx = 0.0 if inX else (lb.ClipX0() - px if px < lb.ClipX0() else px - lb.ClipX1())
+            var d = dy * 3.0 + dx
+            if lb.Region() == Region.Frame && !(inX && inY) {
+                d = d + 1000.0
+            }
+            if d < bestD {
+                bestD = d
+                best = lb.Clone()
+            }
+        }
+        if best.IsNull() return NoPos()
+        const b = best.Hit(px)
+        return NewPos(best.Para(), best.Pl().Text().ByteToModel(b))
+    }
+
+    fn LineFor(self, p Pos) LineBox {
+        if self.Lay().IsNull() return NoLineBox()
+        const list = values.ValueOr<cells.List<LineBox>>(self.Lay().ParaLines().Get(p.Para()), cells.NullList<LineBox>())
+        if list.IsNull() || list.Size() == 0 return NoLineBox()
+        const b = list.At(0).Pl().Text().ToByte(p.Offset())
+        var found = NoLineBox()
+        for lb in list.Items() {
+            const here = b >= lb.Info().StartByte() && b < lb.Info().EndByte()
+            const atEnd = b == lb.Info().EndByte() && (lb.Last() || lb.Info().EndByte() == lb.Info().StartByte())
+            if !here && !atEnd continue
+            if (self.EditRegion() == Region.Header || self.EditRegion() == Region.Footer) && lb.Page() != self.EditPage() {
+                if found.IsNull() {
+                    found = lb.Clone()
+                }
+                continue
+            }
+            return lb.Clone()
+        }
+        if !found.IsNull() return found
+        for lb2 in list.Items() {
+            if b <= lb2.Info().EndByte() return lb2.Clone()
+        }
+        return list.At(list.Size() - 1)
+    }
+
+    fn CaretRect(self, p Pos, &page i32, &x f64, &y f64, &h f64) bool {
+        page = 0
+        x = 0.0
+        y = 0.0
+        h = 12.0
+        const lb = self.LineFor(p)
+        if lb.IsNull() return false
+        page = lb.Page()
+        x = lb.CaretX(lb.Pl().Text().ToByte(p.Offset()))
+        y = lb.Top()
+        h = lb.Height()
+        return true
+    }
+
+    fn EnsureCaretVisible(self) void {
+        if self.Ed().IsNull() || self.Vadj().IsNone() || self.Lay().IsNull() return
+        var pg = 0
+        var x = 0.0
+        var y = 0.0
+        var h = 0.0
+        if !self.CaretRect(self.Ed().Focus(), &pg, &x, &y, &h) return
+        if pg >= self.PageY().Size() return
+        const cy = self.PageY().At(pg) + y * self.Scale()
+        const ch = h * self.Scale()
+        const top = values.Must(self.Vadj()).GetValue()
+        const bot = top + values.Must(self.Vadj()).GetPageSize()
+        if cy < top + 10.0 {
+            values.Must(self.Vadj()).SetValue(numeric.Max(0.0, cy - 40.0))
+        } else {
+            if cy + ch > bot - 10.0 {
+                values.Must(self.Vadj()).SetValue(cy + ch - values.Must(self.Vadj()).GetPageSize() + 40.0)
+            }
+        }
+        if !self.Hadj().IsNone() {
+            const cx = self.PageX().At(pg) + x * self.Scale()
+            if cx < values.Must(self.Hadj()).GetValue() {
+                values.Must(self.Hadj()).SetValue(numeric.Max(0.0, cx - 40.0))
+            } else {
+                if cx > values.Must(self.Hadj()).GetValue() + values.Must(self.Hadj()).GetPageSize() {
+                    values.Must(self.Hadj()).SetValue(cx - values.Must(self.Hadj()).GetPageSize() + 40.0)
+                }
+            }
+        }
+    }
+
+    fn ScrollToPara(self, p Paragraph) void {
+        self.Ed().SetCaret(NewPos(p, 0), false)
+        if self.Vadj().IsNone() return
+        var pg = 0
+        var x = 0.0
+        var y = 0.0
+        var h = 0.0
+        if !self.CaretRect(self.Ed().Focus(), &pg, &x, &y, &h) return
+        values.Must(self.Vadj()).SetValue(numeric.Max(0.0, self.PageY().At(pg) + y * self.Scale() - 60.0))
+    }
+
+    fn ScrollToPage(self, i i32) void {
+        if self.Vadj().IsNone() || i < 0 || i >= self.PageY().Size() return
+        values.Must(self.Vadj()).SetValue(self.PageY().At(i) - WriteDocViewGap() / 2.0)
+    }
+
+    fn RestartBlink(self) void {
+        self.SetCaretOn(true)
+        if self.BlinkId() != 0 {
+            discard sit.RemoveSource(self.BlinkId())
+        }
+        const owner = self.Clone()
+        self.SetBlinkId(sit.AddTimeout(0, 530, fn() bool capture($owner) {
+            owner.SetCaretOn(!owner.CaretOn())
+            owner.base.QueueDraw()
+            return true
+        }))
+        self.base.QueueDraw()
+    }
+
+    fn Dispose(self) void {
+        if self.SpellIdle() != 0 {
+            discard sit.RemoveSource(self.SpellIdle())
+            self.SetSpellIdle(0)
+        }
+        if self.BlinkId() != 0 {
+            discard sit.RemoveSource(self.BlinkId())
+            self.SetBlinkId(0)
+        }
+        if self.RelayoutId() != 0 {
+            discard sit.RemoveSource(self.RelayoutId())
+            self.SetRelayoutId(0)
+        }
+    }
+
+    fn SetAccent(self, cr sit.Canvas, alpha f64) void {
+        const c = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+        const parsed = sit.ParseRgba(sinty.CurrentAccentHex())
+        match parsed {
+            Some(color): { c = color }
+            None: {}
+        }
+        if !parsed.IsSome() {
+            const parsed2 = sit.ParseRgba("#3584e4")
+            match parsed2 {
+                Some(color2): { c = color2 }
+                None: {}
+            }
+            discard parsed2.IsSome()
+        }
+        cr.SetSourceRgba(c.Red, c.Green, c.Blue, alpha)
+    }
+
+    fn Snapshot(self, snap sit.Snapshot) void {
+        const w = self.base.GetWidth()
+        const h = self.base.GetHeight()
+        const bounds = sit.WidgetBounds { X = 0.0 Y = 0.0 Width = 0.0 Height = 0.0 }
+        bounds = sit.WidgetBounds { X = 0.0 Y = 0.0 Width = f64.From(w) Height = f64.From(h) }
+        if self.Opts().Draft() {
+            const white = sit.Rgba { Red = 1.0 Green = 1.0 Blue = 1.0 Alpha = 1.0 }
+            snap.AppendColor(white, bounds.X, bounds.Y, bounds.Width, bounds.Height)
+        }
+        if self.Lay().IsNull() return
+        const s = self.Scale()
+        self.Renderer().SetDimBody(self.EditRegion() == Region.Header || self.EditRegion() == Region.Footer)
+        self.Renderer().SetDimHeaders(!self.Renderer().DimBody() && self.Mode() == ViewMode.Print)
+        const device = sinty.DeviceScale(self.base)
+        const key = format.U64(self.Lay().Id()) + "|" + format.U32(self.LayoutGen()) + "|" + values.General(s, 6) + "|" + values.General(device, 6) + "|" + format.Bool(self.Renderer().DimBody()) + "|" + format.Bool(self.Renderer().DimHeaders()) + "|" + format.Bool(self.Renderer().Tagged()) + "|" + self.Opts().Key() + "|" + format.U32(self.SpellGen()) + "|" + format.I32(self.Mode().Value()) + "|" + format.I32(self.EditRegion().Value()) + "|" + format.Bool(self.ShowComments()) + "|" + format.Bool(self.SpellEnabled()) + "|" + format.Bool(self.GrammarEnabled()) + "|" + format.Bool(self.ReadOnly())
+        if key != self.PageCacheKey() {
+            self.PageCache().Clear()
+            self.SetPageCacheKey(strings.Copy(key))
+        }
+        self.SetPageFrame(values.AddU64(self.PageFrame(), 1))
+        const shadow = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.18000000715255737 }
+        const visible = cells.Ints()
+        var i = 0
+        while i < self.Lay().Pages().Size() {
+            const p = self.Lay().Pages().At(i)
+            const x0 = self.PageX().At(i) - self.Sx()
+            const y0 = self.PageY().At(i) - self.Sy()
+            const pw = p.Width() * s
+            const ph = p.Height() * s
+            if y0 > f64.From(h) || y0 + ph < 0.0 || x0 > f64.From(w) || x0 + pw < 0.0 {
+                i += 1
+                continue
+            }
+            visible.Add(i)
+            if !self.Opts().Draft() {
+                const area = sit.WidgetBounds { X = values.Single(x0 + 1.0) Y = values.Single(y0 + 2.0) Width = values.Single(pw) Height = values.Single(ph) }
+                snap.AppendColor(shadow, area.X, area.Y, area.Width, area.Height)
+            }
+            const left = numeric.Floor(x0 * device)
+            const shift = x0 * device - left
+            const tex = self.PageTexture(i, p, s, device, shift)
+            if !tex.IsNone() {
+                const sx0 = left / device
+                const sy0 = numeric.Round(y0 * device) / device
+                const area = sit.WidgetBounds { X = values.Single(sx0) Y = values.Single(sy0) Width = values.Single(f64.From(values.Must(tex).GetWidth()) / device) Height = values.Single(f64.From(values.Must(tex).GetHeight()) / device) }
+                snap.AppendScaledTexture(values.Must(tex), sit.CanvasFilter.Nearest, area.X, area.Y, area.Width, area.Height)
+            } else {
+                const area = sit.WidgetBounds { X = values.Single(x0) Y = values.Single(y0) Width = values.Single(pw) Height = values.Single(ph) }
+                const sheet = self.Clone()
+                snap.AppendCairo(area.X, area.Y, area.Width, area.Height, fn(pcr sit.Canvas) void capture(sheet, p, i, s, x0, y0) {
+                    pcr.Translate(x0, y0)
+                    pcr.Scale(s, s)
+                    pcr.Rectangle(0.0, 0.0, p.Width(), p.Height())
+                    pcr.Clip()
+                    sheet.Renderer().DrawPage(pcr, p)
+                    if !sheet.Opts().Print() {
+                        sheet.DrawOverlays(pcr, p, i)
+                    }
+                })
+            }
+            i += 1
+        }
+        var live = sit.WidgetBounds { X = 0.0 Y = 0.0 Width = 0.0 Height = 0.0 }
+        if !self.Opts().Print() && self.LiveBounds(s, &live) {
+            const sheet = self.Clone()
+            snap.AppendCairo(live.X, live.Y, live.Width, live.Height, fn(cr sit.Canvas) void capture(sheet, visible, s) {
+                for i2 in visible.Items() {
+                    const p = sheet.Lay().Pages().At(i2)
+                    cr.Save()
+                    cr.Translate(sheet.PageX().At(i2) - sheet.Sx(), sheet.PageY().At(i2) - sheet.Sy())
+                    cr.Scale(s, s)
+                    cr.Rectangle(0.0, 0.0, p.Width(), p.Height())
+                    cr.Clip()
+                    sheet.DrawLiveOverlays(cr, i2)
+                    cr.Restore()
+                }
+            })
+        }
+        if self.ShowComments() && self.HasComments() && self.Mode() == ViewMode.Print {
+            const sheet = self.Clone()
+            snap.AppendCairo(0.0, 0.0, f64.From(w), f64.From(h), fn(cr sit.Canvas) void capture(sheet) { sheet.DrawCommentBalloons(cr) })
+        }
+    }
+
+    fn DrawOverlays(self, cr sit.Canvas, p PageBox, index i32) void {
+        if self.EditRegion() == Region.Header || self.EditRegion() == Region.Footer {
+            if index == self.EditPage() || true {
+                self.SetAccent(cr, 0.8)
+                cr.SetLineWidth(0.6)
+                const dash = cells.RealsOf([3.0, 2.0])
+                drawing.SetDash(cr, dash, 0.0)
+                const hb = numeric.Max(p.HeaderBottom(), p.Section().MarginTop() - 6.0)
+                cr.MoveTo(0.0, hb + 2.0)
+                cr.LineTo(p.Width(), hb + 2.0)
+                const ft = p.FooterTop() if p.FooterTop() > 0.0 else p.Height() - p.Section().MarginBottom() + 6.0
+                cr.MoveTo(0.0, ft - 2.0)
+                cr.LineTo(p.Width(), ft - 2.0)
+                cr.Stroke()
+                cr.SetSolid()
+                const l = typeset.NewParagraph(self.Engine().Context())
+                l.SetFont(drawing.ParseFontSpec("Liberation Sans 7"))
+                const head = i18n.TrIn("singularity-write", "First Page Header") if p.Section().TitlePage() && p.FirstOfSection() else ((i18n.TrIn("singularity-write", "Even Page Header") if p.Number() % 2 == 0 else i18n.TrIn("singularity-write", "Odd Page Header")) if self.Doc().EvenOddHeaders() else i18n.TrIn("singularity-write", "Header"))
+                l.SetText(head)
+                cr.MoveTo(p.BodyLeft(), hb + 3.0)
+                l.Show(cr)
+                l.SetText(values.Replaced(head, i18n.TrIn("singularity-write", "Header"), i18n.TrIn("singularity-write", "Footer")))
+                cr.MoveTo(p.BodyLeft(), ft - 12.0)
+                l.Show(cr)
+            }
+        }
+        if self.Mode() == ViewMode.Print && !self.Opts().Draft() {
+            cr.SetSourceRgba(0.6, 0.6, 0.6, 0.35)
+            cr.SetLineWidth(0.4)
+            const l0 = p.BodyLeft()
+            const r0 = p.BodyRight()
+            const t0 = p.BodyTop()
+            const b0 = p.BodyBottom()
+            const m = 8.0
+            cr.MoveTo(l0 - m, t0)
+            cr.LineTo(l0, t0)
+            cr.LineTo(l0, t0 - m)
+            cr.MoveTo(r0 + m, t0)
+            cr.LineTo(r0, t0)
+            cr.LineTo(r0, t0 - m)
+            cr.MoveTo(l0 - m, b0)
+            cr.LineTo(l0, b0)
+            cr.LineTo(l0, b0 + m)
+            cr.MoveTo(r0 + m, b0)
+            cr.LineTo(r0, b0)
+            cr.LineTo(r0, b0 + m)
+            cr.Stroke()
+        }
+        self.DrawCommentRanges(cr, p)
+        self.DrawSpelling(cr, p)
+    }
+
+    fn CaretVisible(self) bool {
+        return self.base.HasFocus() && self.CaretOn() && !self.Ed().IsNull() && !self.Ed().HasSelection() && self.SelectedObj().IsNull()
+    }
+
+    fn DrawLiveOverlays(self, cr sit.Canvas, index i32) void {
+        self.DrawSelection(cr, index)
+        self.DrawRemote(cr, index)
+        self.DrawObjectSelection(cr, index)
+        if self.CaretVisible() {
+            self.DrawCaret(cr, index)
+        }
+    }
+
+    fn LiveBounds(self, s f64, &rect sit.WidgetBounds) bool {
+        rect = sit.WidgetBounds { X = 0.0 Y = 0.0 Width = 0.0 Height = 0.0 }
+        const caret = self.CaretVisible()
+        const other = !self.Ed().IsNull() && self.Ed().HasSelection() || self.Remote().Size() > 0 || !self.SelectedObj().IsNull() || self.Preedit() != ""
+        if !caret && !other return false
+        if other {
+            rect = sit.WidgetBounds { X = 0.0 Y = 0.0 Width = f64.From(self.base.GetWidth()) Height = f64.From(self.base.GetHeight()) }
+            return true
+        }
+        var pg = 0
+        var x = 0.0
+        var y = 0.0
+        var h = 0.0
+        if !self.CaretRect(self.Ed().Focus(), &pg, &x, &y, &h) || pg < 0 || pg >= self.Lay().Pages().Size() return false
+        const wx = self.PageX().At(pg) - self.Sx() + x * s
+        const wy = self.PageY().At(pg) - self.Sy() + y * s
+        rect = sit.WidgetBounds { X = values.Single(numeric.Floor(wx - 4.0)) Y = values.Single(numeric.Floor(wy - 4.0)) Width = values.Single(numeric.Ceil(8.0 + 2.0 * s)) Height = values.Single(numeric.Ceil(h * s + 8.0)) }
+        return true
+    }
+
+    fn DrawCommentRanges(self, cr sit.Canvas, p PageBox) void {
+        if !self.ShowComments() return
+        for a in p.Comments().Items() {
+            cr.SetSourceRgba(0.98, 0.8, 0.2, 0.45 if cells.IsText(self.ActiveComment(), a.IdValue()) else 0.25)
+            const y0 = a.Y()
+            const y1 = a.YEnd()
+            if y1 <= y0 + 1.0 || a.XEnd() <= a.X() {
+                cr.Rectangle(a.X() - 1.0, y0, numeric.Max(3.0, a.XEnd() - a.X() + 2.0), numeric.Max(10.0, y1 - y0))
+            } else {
+                cr.Rectangle(a.X(), y0, a.XEnd() - a.X(), y1 - y0)
+            }
+            cr.Fill()
+        }
+    }
+
+    fn DrawCommentBalloons(self, cr sit.Canvas) void {
+        self.CommentPositions().Clear()
+        var lastBottom = -1e9
+        const l = typeset.NewParagraph(self.Engine().Context())
+        var i = 0
+        while i < self.Lay().Pages().Size() {
+            const p = self.Lay().Pages().At(i)
+            const px = self.PageX().At(i) + p.Width() * self.Scale() + 12.0 - self.Sx()
+            for a in p.Comments().Items() {
+                const c = self.Doc().FindComment(a.IdValue())
+                if c.IsNull() continue
+                const ay = self.PageY().At(i) + a.Y() * self.Scale() - self.Sy()
+                const by = numeric.Max(ay, lastBottom + 6.0)
+                l.SetWidth(values.IntOfF64((WriteDocViewCommentW() - 36.0) * f64.From(1024)))
+                l.SetWrap(sit.WrapMode.WordChar)
+                l.SetFont(drawing.ParseFontSpec("Liberation Sans 8.5"))
+                const sb = cells.NewWriter()
+                sb.Append("<b>" + cells.EscapeMarkup(c.Author()) + "</b>\n" + cells.EscapeMarkup(c.Text()))
+                for r in self.Doc().Comments().Items() {
+                    if cells.IsText(r.ParentId(), c.IdValue()) {
+                        sb.Append("\n<b>" + cells.EscapeMarkup(r.Author()) + "</b>: " + cells.EscapeMarkup(r.Text()))
+                    }
+                }
+                if c.Done() {
+                    sb.Append("\n<i>" + i18n.TrIn("singularity-write", "Resolved") + "</i>")
+                }
+                l.SetMarkup(sb.Text())
+                var ink = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+                var lg = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+                const extents = l.Extents()
+                ink = extents.Ink
+                lg = extents.Logical
+                const bh = f64.From(lg.Height) / f64.From(1024) + 12.0
+                const bw = WriteDocViewCommentW() - 24.0
+                self.CommentPositions().Set(a.IdValue(), by)
+                cr.SetSourceRgba(0.98, 0.8, 0.2, 0.7)
+                cr.SetLineWidth(0.8)
+                cr.MoveTo(self.PageX().At(i) + a.X() * self.Scale() - self.Sx(), ay + 2.0)
+                cr.LineTo(px, by + 8.0)
+                cr.Stroke()
+                cr.SetSourceRgb(0.93 if c.Done() else 1.0, 0.93 if c.Done() else 0.98, 0.93 if c.Done() else 0.88)
+                WriteDocViewRounded(cr, px, by, bw, bh, 6.0)
+                cr.FillPreserve()
+                cr.SetSourceRgba(0.85, 0.65, 0.1, 1.0 if cells.IsText(self.ActiveComment(), a.IdValue()) else 0.6)
+                cr.Stroke()
+                cr.SetSourceRgb(0.15, 0.15, 0.15)
+                cr.MoveTo(px + 6.0, by + 6.0)
+                l.Show(cr)
+                lastBottom = by + bh
+            }
+            i += 1
+        }
+    }
+
+    fn DrawCaret(self, cr sit.Canvas, index i32) void {
+        var pg = 0
+        var x = 0.0
+        var y = 0.0
+        var h = 0.0
+        if !self.CaretRect(self.Ed().Focus(), &pg, &x, &y, &h) return
+        if pg != index return
+        const fg = self.base.GetColor()
+        cr.SetSourceRgb(0.1, 0.1, 0.12)
+        if !self.Doc().PageColor().IsNone() {
+            var r = 0.0
+            var g = 0.0
+            var b = 0.0
+            PaletteRgbd(self.Doc().PageColor(), &r, &g, &b)
+            if 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.4 {
+                cr.SetSourceRgb(fg.Red, fg.Green, fg.Blue)
+            }
+        }
+        if self.Preedit() != "" {
+            const l = typeset.NewParagraph(self.Engine().Context())
+            const found = self.Pending()
+            const props = found.Clone() if !found.IsNull() else self.Ed().PropsForInsert()
+            l.SetFont(TextBuilderFontFor(self.Doc().Styles().ResolveChar(self.Ed().Focus().Para(), props)))
+            l.SetText(self.Preedit())
+            const attrs = drawing.NewTextAttributes()
+            attrs.Insert(drawing.UnderlineAttribute("single"))
+            l.SetAttributes(attrs)
+            cr.MoveTo(x, y)
+            l.Show(cr)
+            return
+        }
+        cr.SetLineWidth(1.2 / self.Scale())
+        cr.MoveTo(x, y)
+        cr.LineTo(x, y + h)
+        cr.Stroke()
+    }
+
+    fn DrawRemote(self, cr sit.Canvas, index i32) void {
+        if self.Remote().Size() == 0 || self.Doc().IsNull() return
+        for rc in self.Remote().Items() {
+            const f = LiveDocResolve(self.Doc(), rc.Focus())
+            if f.IsNull() continue
+            var r = 0.0
+            var g = 0.0
+            var b = 0.0
+            PaletteRgbd(.Some(rc.Color()), &r, &g, &b)
+            const a = LiveDocResolve(self.Doc(), rc.Anchor()) if !rc.Anchor().IsNull() else NoPos()
+            if !a.IsNull() && (!a.Para().Same(f.Para()) || a.Offset() != f.Offset()) {
+                var s0 = a.Clone()
+                var e0 = f.Clone()
+                if StoryCompare(self.Doc(), a, f) > 0 {
+                    s0 = f.Clone()
+                    e0 = a.Clone()
+                }
+                cr.SetSourceRgba(r, g, b, 0.22)
+                for p in StoryBetween(self.Doc(), s0, e0).Items() {
+                    const list = values.ValueOr<cells.List<LineBox>>(self.Lay().ParaLines().Get(p), cells.NullList<LineBox>())
+                    if list.IsNull() continue
+                    const bs = list.At(0).Pl().Text().ToByte(s0.Offset() if p.Same(s0.Para()) else 0)
+                    const be = list.At(0).Pl().Text().ToByte(e0.Offset() if p.Same(e0.Para()) else p.Length())
+                    for lb in list.Items() {
+                        if lb.Page() != index || lb.Region() != Region.Body continue
+                        const ls = numeric.MaxInt(bs, lb.Info().StartByte())
+                        const le = numeric.MinInt(be, lb.Info().EndByte())
+                        if le < ls continue
+                        const x0 = lb.CaretX(ls)
+                        const x1 = lb.CaretX(le)
+                        cr.Rectangle(x0, lb.Top(), numeric.Max(1.0, x1 - x0), lb.Height())
+                        cr.Fill()
+                    }
+                }
+            }
+            var pg = 0
+            var x = 0.0
+            var y = 0.0
+            var h = 0.0
+            if !self.CaretRect(f, &pg, &x, &y, &h) || pg != index continue
+            cr.SetSourceRgb(r, g, b)
+            cr.SetLineWidth(1.6 / self.Scale())
+            cr.MoveTo(x, y)
+            cr.LineTo(x, y + h)
+            cr.Stroke()
+            const l = typeset.NewParagraph(self.Engine().Context())
+            l.SetFont(drawing.ParseFontSpec("Liberation Sans Bold 6.5"))
+            l.SetText(rc.Name())
+            var ink = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+            var lg = sit.RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+            const extents = l.Extents()
+            ink = extents.Ink
+            lg = extents.Logical
+            const tw = f64.From(lg.Width) / f64.From(1024) + 4.0
+            const th = f64.From(lg.Height) / f64.From(1024) + 1.0
+            cr.Rectangle(x, y - th, tw, th)
+            cr.Fill()
+            cr.SetSourceRgb(1.0, 1.0, 1.0)
+            cr.MoveTo(x + 2.0, y - th + 0.5)
+            l.Show(cr)
+        }
+    }
+
+    fn DrawSelection(self, cr sit.Canvas, index i32) void {
+        if self.Ed().IsNull() || !self.Ed().HasSelection() return
+        var a = NoPos()
+        var b = NoPos()
+        self.Ed().Ordered(&a, &b)
+        self.SetAccent(cr, 0.3)
+        for p in StoryBetween(self.Doc(), a, b).Items() {
+            const list = values.ValueOr<cells.List<LineBox>>(self.Lay().ParaLines().Get(p), cells.NullList<LineBox>())
+            if list.IsNull() continue
+            const s = a.Offset() if p.Same(a.Para()) else 0
+            const e = b.Offset() if p.Same(b.Para()) else p.Length()
+            const bs = list.At(0).Pl().Text().ToByte(s)
+            const be = list.At(0).Pl().Text().ToByte(e)
+            for lb in list.Items() {
+                if lb.Page() != index continue
+                if (self.EditRegion() == Region.Header || self.EditRegion() == Region.Footer) != (lb.Region() == Region.Header || lb.Region() == Region.Footer) continue
+                const ls = numeric.MaxInt(bs, lb.Info().StartByte())
+                const le = numeric.MinInt(be, lb.Info().EndByte())
+                if le < ls || le == ls && !(!p.Same(b.Para()) && lb.Last()) continue
+                const x0 = lb.CaretX(ls)
+                var x1 = lb.CaretX(le)
+                if !p.Same(b.Para()) && lb.Last() && le >= lb.Info().EndByte() {
+                    x1 = x1 + 5.0
+                }
+                cr.Rectangle(x0, lb.Top(), numeric.Max(1.0, x1 - x0), lb.Height())
+                cr.Fill()
+            }
+        }
+    }
+
+    fn DrawObjectSelection(self, cr sit.Canvas, index i32) void {
+        if self.SelectedObj().IsNull() return
+        const o = self.FindBox(self.SelectedObj().Item())
+        if o.IsNull() || self.PageOfBox(o) != index return
+        self.SetAccent(cr, 0.9)
+        cr.SetLineWidth(1.0 / self.Scale())
+        cr.Rectangle(o.X(), o.Y(), o.W(), o.H())
+        cr.Stroke()
+        const hs = 4.0 / self.Scale()
+        var hx = cells.NullList<f64>()
+        var hy = cells.NullList<f64>()
+        WriteDocViewHandles(o, &hx, &hy)
+        for i in range(0, 8, 1) {
+            cr.Rectangle(hx.At(i) - hs, hy.At(i) - hs, hs * 2.0, hs * 2.0)
+            cr.SetSourceRgb(1.0, 1.0, 1.0)
+            cr.FillPreserve()
+            self.SetAccent(cr, 1.0)
+            cr.Stroke()
+        }
+        if self.CropMode() {
+            cr.SetSourceRgba(0.0, 0.0, 0.0, 0.8)
+            cr.SetLineWidth(3.0 / self.Scale())
+            for i in range(0, 8, 1) {
+                cr.MoveTo(hx.At(i) - 6.0 / self.Scale(), hy.At(i))
+                cr.LineTo(hx.At(i) + 6.0 / self.Scale(), hy.At(i))
+            }
+            cr.Stroke()
+        }
+    }
+
+    fn FindBox(self, item Inline) ObjBox {
+        if self.Lay().IsNull() return NoObjBox()
+        for p in self.Lay().Pages().Items() {
+            for o in p.Objects().Items() {
+                if o.Item().Same(item) return o.Clone()
+            }
+        }
+        return NoObjBox()
+    }
+
+    fn PageOfBox(self, o ObjBox) i32 {
+        for i in range(0, self.Lay().Pages().Size(), 1) {
+            if self.Lay().Pages().At(i).Objects().Contains(o) return i
+        }
+        return -1
+    }
+
+    fn DrawSpelling(self, cr sit.Canvas, p PageBox) void {
+        if !self.SpellEnabled() && !self.GrammarEnabled() return
+        if self.ReadOnly() && self.Mode() == ViewMode.Read return
+        const seen = cells.NewSet<Paragraph>(fn(value Paragraph) Paragraph { value.Clone() }, fn(left Paragraph, right Paragraph) bool { left.Same(right) }, fn(value Paragraph) u64 { value.Id() })
+        for lb in p.Lines().Items() {
+            if seen.Has(lb.Para()) {
+                self.DrawSpellLine(cr, lb)
+                continue
+            }
+            discard seen.Add(lb.Para())
+            self.EnsureSpellSoon(lb.Para())
+            self.DrawSpellLine(cr, lb)
+        }
+    }
+
+    fn DrawSpellLine(self, cr sit.Canvas, lb LineBox) void {
+        const sc = values.ValueOr<SpellCache>(self.Spell().Get(lb.Para()), NoSpellCache())
+        if sc.IsNull() || sc.Version() != lb.Para().base.Version() return
+        for r in sc.Ranges().Items() {
+            if r.Grammar() && !self.GrammarEnabled() continue
+            if !r.Grammar() && !self.SpellEnabled() continue
+            const bs = lb.Pl().Text().ToByte(r.Start())
+            const be = lb.Pl().Text().ToByte(r.End())
+            const ls = numeric.MaxInt(bs, lb.Info().StartByte())
+            const le = numeric.MinInt(be, lb.Info().EndByte())
+            if le <= ls continue
+            const x0 = lb.CaretX(ls)
+            const x1 = lb.CaretX(le)
+            const y = lb.Baseline() + 2.0
+            if r.Grammar() {
+                self.SetAccent(cr, 0.85)
+                cr.SetLineWidth(0.6)
+                cr.MoveTo(x0, y)
+                cr.LineTo(x1, y)
+                cr.MoveTo(x0, y + 1.3)
+                cr.LineTo(x1, y + 1.3)
+                cr.Stroke()
+            } else {
+                cr.SetSourceRgba(0.85, 0.1, 0.1, 0.9)
+                cr.SetLineWidth(0.6)
+                var x = x0
+                var up = true
+                cr.MoveTo(x, y)
+                while x < x1 {
+                    x += 1.5
+                    cr.LineTo(numeric.Min(x, x1), y + 1.2 if up else y)
+                    up = !up
+                }
+                cr.Stroke()
+            }
+        }
+    }
+
+    fn PageTexture(self, index i32, p PageBox, s f64, device f64, shift f64) Option<sit.Texture> {
+        const px = values.IntOfF64(numeric.Ceil(p.Width() * s * device + shift))
+        const py = values.IntOfF64(numeric.Ceil(p.Height() * s * device))
+        if px <= 0 || py <= 0 || px > WriteDocViewMaxPageTexture() || py > WriteDocViewMaxPageTexture() return .None
+        var hit = values.ValueOr<PageTexture>(self.PageCache().Get(index), NoPageTexture())
+        if !hit.IsNull() && numeric.Abs(hit.Shift() - shift) > 0.01 {
+            discard self.PageCache().Unset(index)
+            hit = NoPageTexture()
+        }
+        if !hit.IsNull() {
+            hit.SetUsed(self.PageFrame())
+            return .Some(hit.Texture())
+        }
+        if self.base.GetRenderer().IsNone() return .None
+        const surface = sit.NewImageSurface(px, py)
+        const pcr = sit.NewCanvas(surface)
+        pcr.Scale(device, device)
+        pcr.Translate(shift / device, 0.0)
+        pcr.Scale(s, s)
+        pcr.Rectangle(0.0, 0.0, p.Width(), p.Height())
+        pcr.Clip()
+        self.Renderer().DrawPage(pcr, p)
+        if !self.Opts().Print() {
+            self.DrawOverlays(pcr, p, index)
+        }
+        const entry = NewPageTexture()
+        entry.SetTexture(surface.Texture())
+        entry.SetBytes(i64.From(px) * i64.From(py) * 4)
+        entry.SetUsed(self.PageFrame())
+        entry.SetShift(shift)
+        self.PageCache().Set(index, entry.Clone())
+        self.TrimPageCache()
+        return .Some(entry.Texture())
+    }
+
+    fn TrimPageCache(self) void {
+        var total i64 = 0
+        for e in self.PageCache().Values().Items() {
+            total += e.Bytes()
+        }
+        while total > WriteDocViewMaxPageCacheBytes() && self.PageCache().Size() > 1 {
+            var oldest = -1
+            var whenValue u64 = 18446744073709551615
+            const table = self.PageCache()
+            for key in table.Keys().Items() {
+                const entry = table.At(key)
+                if entry.Used() < whenValue {
+                    whenValue = entry.Used()
+                    oldest = key
+                }
+            }
+            total -= values.ValueOr<PageTexture>(self.PageCache().Get(oldest), NoPageTexture()).Bytes()
+            discard self.PageCache().Unset(oldest)
+        }
+    }
+
+    fn EnsureSpellSoon(self, p Paragraph) void {
+        const sc = values.ValueOr<SpellCache>(self.Spell().Get(p), NoSpellCache())
+        if !sc.IsNull() && sc.Version() == p.base.Version() && sc.Lang() == self.ProofingLanguage() return
+        if !self.SpellQueue().Contains(p) {
+            self.SpellQueue().Add(p.Clone())
+        }
+        if self.SpellIdle() != 0 return
+        const owner = self.Clone()
+        self.SetSpellIdle(sit.AddIdle(300, fn() bool capture($owner) {
+            const until = values.MonotonicMicros() + 6000
+            while !owner.SpellQueue().IsEmpty() && values.MonotonicMicros() < until {
+                owner.EnsureSpell(owner.SpellQueue().RemoveAt(0))
+            }
+            if !owner.SpellQueue().IsEmpty() return true
+            owner.SetSpellIdle(0)
+            owner.base.QueueDraw()
+            return false
+        }))
+    }
+
+    fn EnsureSpell(self, p Paragraph) void {
+        var sc = values.ValueOr<SpellCache>(self.Spell().Get(p), NoSpellCache())
+        const lang = self.ProofingLanguage()
+        if !sc.IsNull() && sc.Version() == p.base.Version() && sc.Lang() == lang return
+        self.SetSpellGen(values.AddU32(self.SpellGen(), 1))
+        sc = NewSpellCache()
+        sc.SetVersion(p.base.Version())
+        sc.SetLang(strings.Copy(lang))
+        self.Spell().Set(p.Clone(), sc.Clone())
+        if strings.StartsWith(p.Style(), "TOC") || p.Style() == "SourceCode" return
+        const t = p.Text()
+        if self.SpellEnabled() {
+            const checker = sinty.DefaultSpellChecker()
+            if checker.Enabled() {
+                var ci = 0
+                var ws = -1
+                const word = cells.NewWriter()
+                var c u32 = 0
+                var i = 0
+                while true {
+                    const more = cells.NextChar(t, &i, &c)
+                    if more && (cells.IsLetter(c) || c == 39 && word.Len() > 0 || c == 0x2019) {
+                        if ws < 0 {
+                            ws = ci
+                        }
+                        word.AppendChar(39 if c == 0x2019 else c)
+                    } else {
+                        if ws >= 0 {
+                            var w = word.Text()
+                            while strings.EndsWith(w, "'") {
+                                w = cells.Substring(w, 0, cells.Length(w) - 1)
+                            }
+                            if cells.CharCount(w) > 1 && !self.Ignored().Has(w) && !self.IsLinkAt(p, ws) && !self.SpellCheckerAt(NewPos(p, ws)).Check(w) {
+                                const r = NewSpellRange()
+                                r.SetStart(ws)
+                                r.SetEnd(ws + cells.CharCount(w))
+                                sc.Ranges().Add(r.Clone())
+                            }
+                            ws = -1
+                            word.Truncate(0)
+                        }
+                    }
+                    if !more break
+                    ci += 1
+                }
+            }
+        }
+        if self.GrammarEnabled() {
+            for issue in self.Grammar().Check(p, lang).Items() {
+                const r = NewSpellRange()
+                r.SetStart(issue.Start())
+                r.SetEnd(issue.End())
+                r.SetGrammar(true)
+                r.SetIssue(issue.Clone())
+                sc.Ranges().Add(r.Clone())
+            }
+        }
+    }
+
+    fn IsLinkAt(self, p Paragraph, off i32) bool {
+        const it = p.InlineAt(off)
+        return !it.IsNull() && !it.Props().Link().IsNone()
+    }
+
+    fn ProofingLanguage(self) String {
+        if self.DocLang() != "" return self.DocLang()
+        if self.Doc().Lang() != "" return self.Doc().Lang()
+        return HyphenatorDefaultLang()
+    }
+
+    fn SpellCheckerAt(self, p Pos) sinty.SpellChecker {
+        const kept = p.Para().InlineAt(p.Offset())
+        var safe CharProps = NoCharProps()
+        if !kept.IsNull() {
+            safe = kept.Props()
+        }
+        const lang = safe.Lang()
+        return sinty.SpellCheckerForLanguage(cells.Or(lang, self.ProofingLanguage()))
+    }
+
+    fn RefreshSpelling(self) void {
+        self.Spell().Clear()
+        self.SetSpellGen(values.AddU32(self.SpellGen(), 1))
+        self.base.QueueDraw()
+    }
+
+    fn SpellAt(self, p Pos) SpellRange {
+        self.EnsureSpell(p.Para())
+        const sc = values.ValueOr<SpellCache>(self.Spell().Get(p.Para()), NoSpellCache())
+        if sc.IsNull() return NoSpellRange()
+        for r in sc.Ranges().Items() {
+            if p.Offset() >= r.Start() && p.Offset() <= r.End() return r.Clone()
+        }
+        return NoSpellRange()
+    }
+
+    fn AllIssues(self, withSpelling bool) cells.List<Issue> {
+        const list = cells.Handles<Issue>()
+        for p in StoryParagraphs(self.Doc().Body()).Items() {
+            self.EnsureSpell(p)
+            const sc = values.ValueOr<SpellCache>(self.Spell().Get(p), NoSpellCache())
+            if sc.IsNull() continue
+            for r in sc.Ranges().Items() {
+                if r.Grammar() {
+                    list.Add(r.Issue())
+                } else {
+                    if withSpelling {
+                        const word = Usub(p.Text(), r.Start(), r.End())
+                        const issue = NewIssue(p, r.Start(), r.End(), "spelling", i18n.Fill1(i18n.TrIn("singularity-write", "Not in dictionary: “%s”"), word))
+                        issue.SetSuggestions(self.SpellCheckerAt(NewPos(p, r.Start())).Suggest(word, 6))
+                        list.Add(issue.Clone())
+                    }
+                }
+            }
+        }
+        return list
+    }
+
+    fn OnMotion(self, x f64, y f64) void {
+        if self.Lay().IsNull() return
+        var pg = 0
+        var px = 0.0
+        var py = 0.0
+        self.ToPage(x, y, &pg, &px, &py)
+        if pg < 0 return
+        var cursor = "text"
+        var tip Option<String> = .None
+        for o in self.Lay().Pages().At(pg).Objects().Items() {
+            if px >= o.X() && px <= o.X() + o.W() && py >= o.Y() && py <= o.Y() + o.H() && o.Inner().IsNull() {
+                cursor = "move" if !self.SelectedObj().IsNull() && self.SelectedObj().Item().Same(o.Item()) else "default"
+                if o.Item().IsEquationRun() {
+                    tip = .Some(i18n.TrIn("singularity-write", "Double-click to edit the equation"))
+                }
+                break
+            }
+        }
+        if !self.SelectedObj().IsNull() {
+            const o2 = self.FindBox(self.SelectedObj().Item())
+            if !o2.IsNull() && self.PageOfBox(o2) == pg {
+                var hx = cells.NullList<f64>()
+                var hy = cells.NullList<f64>()
+                WriteDocViewHandles(o2, &hx, &hy)
+                const names = cells.TextsOf(["nwse-resize", "ns-resize", "nesw-resize", "ew-resize", "nwse-resize", "ns-resize", "nesw-resize", "ew-resize"])
+                for i in range(0, 8, 1) {
+                    if numeric.Abs(px - hx.At(i)) * self.Scale() < 6.0 && numeric.Abs(py - hy.At(i)) * self.Scale() < 6.0 {
+                        cursor = names.At(i)
+                    }
+                }
+            }
+        }
+        const pos = self.Hit(pg, px, py)
+        if !pos.IsNull() {
+            const it = pos.Para().InlineAt(pos.Offset())
+            if !it.IsNull() && !it.Props().Link().IsNone() {
+                tip = .Some(i18n.Fill1(i18n.TrIn("singularity-write", "Ctrl+click to follow %s"), cells.OrEmpty(it.Props().Link())))
+                cursor = "pointer"
+            }
+            const sr = self.SpellAt(pos)
+            if !sr.IsNull() && sr.Grammar() && !sr.Issue().IsNull() {
+                tip = .Some(sr.Issue().Message())
+            }
+        }
+        self.base.SetCursorFromName(cursor)
+        self.base.SetTooltipText(cells.OrEmpty(tip))
+    }
+
+    fn OnPress(self, g sit.GestureClick, n i32, x f64, y f64) void {
+        discard self.base.GrabFocus()
+        if self.Lay().IsNull() || self.Ed().IsNull() return
+        const button = g.GetCurrentButton()
+        const stateValue = g.GetCurrentEventState()
+        const shift = (stateValue & sit.ModifierTypeShiftMask()) != 0
+        const ctrl = (stateValue & sit.ModifierTypeControlMask()) != 0
+        var pg = 0
+        var px = 0.0
+        var py = 0.0
+        self.ToPage(x, y, &pg, &px, &py)
+        if pg < 0 return
+        self.SetDragX0(px)
+        self.SetDragY0(py)
+        self.SetDragMode(0)
+        self.SetPressCount(n)
+        if self.ShowComments() && button == 1 && self.Mode() == ViewMode.Print && px > self.Lay().Pages().At(pg).Width() {
+            const table = self.CommentPositions()
+            for key in table.Keys().Items() {
+                const entry = table.At(key)
+                const by = entry
+                if y >= by && y <= by + 60.0 {
+                    self.SetActiveComment(.Some(strings.Copy(key)))
+                    self.EmitCommentActivated(key)
+                    self.base.QueueDraw()
+                    return
+                }
+            }
+        }
+        if !self.SelectedObj().IsNull() && button == 1 {
+            const o = self.FindBox(self.SelectedObj().Item())
+            if !o.IsNull() && self.PageOfBox(o) == pg {
+                var hx = cells.NullList<f64>()
+                var hy = cells.NullList<f64>()
+                WriteDocViewHandles(o, &hx, &hy)
+                for i in range(0, 8, 1) {
+                    if numeric.Abs(px - hx.At(i)) * self.Scale() < 7.0 && numeric.Abs(py - hy.At(i)) * self.Scale() < 7.0 {
+                        self.BeginObjectDrag(o, 3, i)
+                        return
+                    }
+                }
+            }
+        }
+        for o in self.Lay().Pages().At(pg).Objects().Items() {
+            if !(px >= o.X() && px <= o.X() + o.W() && py >= o.Y() && py <= o.Y() + o.H()) continue
+            if !o.Inner().IsNull() && !self.SelectedObj().IsNull() && self.SelectedObj().Item().Same(o.Item()) break
+            if o.Item().IsFloatingInline() || o.Item().IsEquationRun() || o.Item().IsOpaqueRun() {
+                if n == 2 && o.Item().IsEquationRun() {
+                    self.EmitEditEquation(o.Item().AsEquationRun())
+                    return
+                }
+                if n == 2 && !o.Inner().IsNull() {
+                    self.SetSelectedObj(NoObjBox())
+                    break
+                }
+                if n == 2 {
+                    self.EmitEditObject(o.Item())
+                    return
+                }
+                self.SetSelectedObj(o.Clone())
+                self.SetCropMode(false)
+                const off = o.Para().OffsetOf(o.Item())
+                if off >= 0 {
+                    self.Ed().Select(NewPos(o.Para(), off), NewPos(o.Para(), off + o.Item().Length()))
+                }
+                self.BeginObjectDrag(o, 2, -1)
+                self.base.QueueDraw()
+                self.EmitSelectionChanged()
+                if button == 3 {
+                    self.EmitContextMenu(x, y)
+                }
+                return
+            }
+        }
+        self.SetSelectedObj(NoObjBox())
+        self.SetCropMode(false)
+        const p = self.Lay().Pages().At(pg)
+        if n == 2 && self.Mode() == ViewMode.Print && !self.Opts().Draft() {
+            const inHeader = py < p.BodyTop() - 2.0
+            const inFooter = py > p.BodyBottom() + 2.0 && !(p.Notes().Size() > 0)
+            if (inHeader || inFooter) && self.EditRegion() == Region.Body && !self.ReadOnly() {
+                self.EnterHeader(pg, inHeader)
+                return
+            }
+            if !inHeader && !inFooter && self.EditRegion() != Region.Body {
+                self.SetEditRegion(Region.Body)
+                self.EmitRegionChanged()
+                const bp = self.Hit(pg, px, py)
+                if !bp.IsNull() {
+                    self.Ed().SetCaret(bp, false)
+                }
+                self.base.QueueDraw()
+                return
+            }
+        }
+        if self.OutlineToggle(pg, px, py) return
+        const pos = self.Hit(pg, px, py)
+        if pos.IsNull() return
+        if button == 3 {
+            if !self.Ed().HasSelection() || !self.InSelection(pos) {
+                self.Ed().SetCaret(pos, false)
+            }
+            self.EmitContextMenu(x, y)
+            return
+        }
+        if ctrl && button == 1 {
+            const it = pos.Para().InlineAt(pos.Offset())
+            if !it.IsNull() && !it.Props().Link().IsNone() {
+                self.EmitOpenLink(cells.OrEmpty(it.Props().Link()))
+                return
+            }
+        }
+        const ff = pos.Para().InlineAt(pos.Offset()).AsFormField()
+        if !ff.IsNull() && ff.Kind() == FormKind.Checkbox && button == 1 && (!self.ReadOnly() || self.Doc().Protection().Kind() == ProtectKind.Forms) {
+            self.Ed().Checkpoint(i18n.TrIn("singularity-write", "Check Box"), false)
+            ff.SetChecked(!ff.Checked())
+            pos.Para().base.Touch()
+            self.Ed().EmitChanged()
+            return
+        }
+        self.SetPending(NoCharProps())
+        if n == 1 {
+            self.Ed().SetCaret(pos, shift)
+            self.SetDragMode(1)
+        } else {
+            if n == 2 {
+                var s = 0
+                var e = 0
+                self.Ed().WordAt(pos, &s, &e)
+                self.Ed().Select(NewPos(pos.Para(), s), NewPos(pos.Para(), e))
+            } else {
+                self.Ed().Select(NewPos(pos.Para(), 0), NewPos(pos.Para(), pos.Para().Length()))
+            }
+        }
+    }
+
+    fn OutlineToggle(self, pg i32, px f64, py f64) bool {
+        if self.Mode() != ViewMode.Outline return false
+        for d in self.Lay().Pages().At(pg).Decos().Items() {
+            if !strings.StartsWith(d.Text(), "outline-") || d.Text() == "outline-body" continue
+            if px >= d.X() - 2.0 && px <= d.X() + d.W() + 2.0 && py >= d.Y() - 2.0 && py <= d.Y() + d.H() + 2.0 {
+                const pos = self.Hit(pg, d.X() + d.W() + 16.0, d.Y() + d.H() / 2.0)
+                if pos.IsNull() return false
+                if self.Engine().Collapsed().Has(pos.Para()) {
+                    discard self.Engine().Collapsed().Remove(pos.Para())
+                } else {
+                    discard self.Engine().Collapsed().Add(pos.Para())
+                }
+                self.RelayoutNow()
+                return true
+            }
+        }
+        return false
+    }
+
+    fn InSelection(self, p Pos) bool {
+        var a = NoPos()
+        var b = NoPos()
+        self.Ed().Ordered(&a, &b)
+        return StoryCompare(self.Doc(), a, p) <= 0 && StoryCompare(self.Doc(), p, b) <= 0
+    }
+
+    fn EnterHeader(self, pg i32, header bool) void {
+        const p = self.Lay().Pages().At(pg)
+        const s = p.Section()
+        const first = s.TitlePage() && p.FirstOfSection()
+        const even = self.Doc().EvenOddHeaders() && p.Number() % 2 == 0
+        self.Ed().Checkpoint(i18n.TrIn("singularity-write", "Edit Header"), false)
+        var hf = NoHeaderFooter()
+        if header {
+            if first {
+                const found = s.HeaderFirst()
+                s.SetHeaderFirst(WriteDocViewNewHf("Header"))
+                hf = found.Clone() if !found.IsNull() else s.HeaderFirst()
+            } else {
+                if even {
+                    const found = s.HeaderEven()
+                    s.SetHeaderEven(WriteDocViewNewHf("Header"))
+                    hf = found.Clone() if !found.IsNull() else s.HeaderEven()
+                } else {
+                    const found = s.HeaderDefault()
+                    s.SetHeaderDefault(WriteDocViewNewHf("Header"))
+                    hf = found.Clone() if !found.IsNull() else s.HeaderDefault()
+                }
+            }
+        } else {
+            if first {
+                const found = s.FooterFirst()
+                s.SetFooterFirst(WriteDocViewNewHf("Footer"))
+                hf = found.Clone() if !found.IsNull() else s.FooterFirst()
+            } else {
+                if even {
+                    const found = s.FooterEven()
+                    s.SetFooterEven(WriteDocViewNewHf("Footer"))
+                    hf = found.Clone() if !found.IsNull() else s.FooterEven()
+                } else {
+                    const found = s.FooterDefault()
+                    s.SetFooterDefault(WriteDocViewNewHf("Footer"))
+                    hf = found.Clone() if !found.IsNull() else s.FooterDefault()
+                }
+            }
+        }
+        self.SetEditRegion(Region.Header if header else Region.Footer)
+        self.SetEditPage(pg)
+        self.RelayoutNow()
+        const para = hf.Blocks().FirstParagraph()
+        if !para.IsNull() {
+            self.Ed().SetCaret(NewPos(para, para.Length()), false)
+        }
+        self.EmitRegionChanged()
+        self.base.QueueDraw()
+    }
+
+    fn LeaveHeader(self) void {
+        if self.EditRegion() == Region.Body return
+        self.SetEditRegion(Region.Body)
+        var first = self.Doc().Body().FirstParagraph()
+        if !self.Lay().IsNull() && self.EditPage() < self.Lay().Pages().Size() {
+            for lb in self.Lay().Pages().At(self.EditPage()).Lines().Items() {
+                if lb.Region() == Region.Body {
+                    first = lb.Para()
+                    break
+                }
+            }
+        }
+        if !first.IsNull() {
+            self.Ed().SetCaret(NewPos(first, 0), false)
+        }
+        self.EmitRegionChanged()
+        self.base.QueueDraw()
+    }
+
+    fn OnRelease(self, g sit.GestureClick, n i32, x f64, y f64) void {
+
+    }
+
+    fn BeginObjectDrag(self, o ObjBox, kind i32, handle i32) void {
+        self.SetDragMode(kind)
+        self.SetDragHandle(handle)
+        self.SetObjX0(o.X())
+        self.SetObjY0(o.Y())
+        self.SetObjW0(o.W())
+        self.SetObjH0(o.H())
+        const img = o.Item().AsImageRun()
+        if !img.IsNull() {
+            self.SetCrop0L(img.CropL())
+            self.SetCrop0T(img.CropT())
+            self.SetCrop0R(img.CropR())
+            self.SetCrop0B(img.CropB())
+        }
+        self.SetDragStarted(false)
+    }
+
+    fn OnDragUpdate(self, g sit.GestureDrag, dx f64, dy f64) void {
+        if self.Lay().IsNull() return
+        var sx0 = 0.0
+        var sy0 = 0.0
+        const found = g.GetStartPoint()
+        match found {
+            Some(place): {
+                sx0 = place[0]
+                sy0 = place[1]
+            }
+            None: {}
+        }
+        discard (!found.IsNone())
+        var pg = 0
+        var px = 0.0
+        var py = 0.0
+        self.ToPage(sx0 + dx, sy0 + dy, &pg, &px, &py)
+        if self.DragMode() == 1 {
+            const pos = self.Hit(pg, px, py)
+            if !pos.IsNull() {
+                self.Ed().SetCaret(pos, true)
+            }
+            return
+        }
+        if (self.DragMode() == 2 || self.DragMode() == 3) && !self.SelectedObj().IsNull() && !self.ReadOnly() {
+            if !self.DragStarted() {
+                self.Ed().Checkpoint(i18n.TrIn("singularity-write", "Move Object") if self.DragMode() == 2 else i18n.TrIn("singularity-write", "Resize Object"), false)
+                self.SetDragStarted(true)
+            }
+            const ddx = dx / self.Scale()
+            const ddy = dy / self.Scale()
+            const o = self.SelectedObj()
+            if self.DragMode() == 2 {
+                o.SetX(self.ObjX0() + ddx)
+                o.SetY(self.ObjY0() + ddy)
+            } else {
+                var nx = self.ObjX0()
+                var ny = self.ObjY0()
+                var nw = self.ObjW0()
+                var nh = self.ObjH0()
+                const hdl = self.DragHandle()
+                if hdl == 0 || hdl == 6 || hdl == 7 {
+                    nx = self.ObjX0() + ddx
+                    nw = self.ObjW0() - ddx
+                }
+                if hdl == 2 || hdl == 3 || hdl == 4 {
+                    nw = self.ObjW0() + ddx
+                }
+                if hdl == 0 || hdl == 1 || hdl == 2 {
+                    ny = self.ObjY0() + ddy
+                    nh = self.ObjH0() - ddy
+                }
+                if hdl == 4 || hdl == 5 || hdl == 6 {
+                    nh = self.ObjH0() + ddy
+                }
+                const corner = hdl == 0 || hdl == 2 || hdl == 4 || hdl == 6
+                const stateValue = g.GetCurrentEventState()
+                const free = (stateValue & sit.ModifierTypeShiftMask()) != 0
+                if corner && !free && !self.CropMode() && self.ObjW0() > 0.0 && self.ObjH0() > 0.0 && (o.Item().IsImageRun() || o.Item().IsEquationRun()) {
+                    const ratio = self.ObjH0() / self.ObjW0()
+                    nh = nw * ratio
+                    if hdl == 0 || hdl == 2 {
+                        ny = self.ObjY0() + self.ObjH0() - nh
+                    }
+                }
+                o.SetX(nx)
+                o.SetY(ny)
+                o.SetW(numeric.Max(6.0, nw))
+                o.SetH(numeric.Max(6.0, nh))
+            }
+            self.base.QueueDraw()
+        }
+    }
+
+    fn EndObjectDrag(self) void {
+        if !self.DragStarted() || self.SelectedObj().IsNull() return
+        self.SetDragStarted(false)
+        const o = self.SelectedObj()
+        const f = o.Item().AsFloatingInline()
+        if self.DragMode() == 3 {
+            if self.CropMode() && o.Item().IsImageRun() {
+                const img = o.Item().AsImageRun()
+                const fw = self.ObjW0() / numeric.Max(0.001, 1.0 - self.Crop0L() - self.Crop0R())
+                const fh = self.ObjH0() / numeric.Max(0.001, 1.0 - self.Crop0T() - self.Crop0B())
+                img.SetCropL(numeric.Clamp(self.Crop0L() + (o.X() - self.ObjX0()) / fw, 0.0, 0.95))
+                img.SetCropT(numeric.Clamp(self.Crop0T() + (o.Y() - self.ObjY0()) / fh, 0.0, 0.95))
+                img.SetCropR(numeric.Clamp(self.Crop0R() - (o.X() + o.W() - self.ObjX0() - self.ObjW0()) / fw, 0.0, 0.95))
+                img.SetCropB(numeric.Clamp(self.Crop0B() - (o.Y() + o.H() - self.ObjY0() - self.ObjH0()) / fh, 0.0, 0.95))
+                img.base.SetWidth(o.W())
+                img.base.SetHeight(o.H())
+            } else {
+                if !f.IsNull() {
+                    f.SetWidth(o.W())
+                    f.SetHeight(o.H())
+                    if f.Floating() {
+                        f.SetHoff(f.Hoff() + (o.X() - self.ObjX0()))
+                        f.SetVoff(f.Voff() + (o.Y() - self.ObjY0()))
+                        f.SetHalign(HAlignObj.None)
+                    }
+                } else {
+                    if o.Item().IsEquationRun() {
+                        const e = o.Item().AsEquationRun()
+                        const sc = o.H() / numeric.Max(1.0, self.ObjH0())
+                        e.SetWidth(e.Width() * sc)
+                        e.SetAscent(e.Ascent() * sc)
+                        e.SetDescent(e.Descent() * sc)
+                    } else {
+                        if o.Item().IsOpaqueRun() {
+                            o.Item().AsOpaqueRun().SetWidth(o.W())
+                            o.Item().AsOpaqueRun().SetHeight(o.H())
+                        }
+                    }
+                }
+            }
+        } else {
+            if self.DragMode() == 2 {
+                if !f.IsNull() && f.Floating() {
+                    f.SetHoff(f.Hoff() + (o.X() - self.ObjX0()))
+                    f.SetVoff(f.Voff() + (o.Y() - self.ObjY0()))
+                    f.SetHalign(HAlignObj.None)
+                } else {
+                    var pg = 0
+                    var px = 0.0
+                    var py = 0.0
+                    const cx = (o.X() - self.ObjX0()) * self.Scale()
+                    const cy = (o.Y() - self.ObjY0()) * self.Scale()
+                    const op = self.PageOfBox(o)
+                    var wx = 0.0
+                    var wy = 0.0
+                    self.PageToWidget(op, self.ObjX0() + o.W() / 2.0, self.ObjY0() + o.H() / 2.0, &wx, &wy)
+                    self.ToPage(wx + cx, wy + cy, &pg, &px, &py)
+                    const target = self.Hit(pg, px, py)
+                    if !target.IsNull() && !(target.Para().Same(o.Para()) && values.AbsI32(target.Offset() - o.Para().OffsetOf(o.Item())) <= 1) {
+                        discard o.Para().Inlines().Remove(o.Item())
+                        o.Para().Normalize()
+                        o.Para().base.Touch()
+                        var off = target.Offset()
+                        if target.Para().Same(o.Para()) && off > o.Para().Length() {
+                            off = o.Para().Length()
+                        }
+                        target.Para().InsertInline(off, o.Item())
+                        target.Para().base.Touch()
+                    }
+                }
+            }
+        }
+        o.Para().base.Touch()
+        self.Ed().EmitChanged()
+        self.RelayoutNow()
+        const nb = self.FindBox(o.Item())
+        self.SetSelectedObj(nb.Clone())
+    }
+
+    fn OnCommit(self, text String) void {
+        if self.Ed().IsNull() || !self.CanEdit() return
+        var t = strings.Copy(text)
+        if t == "" return
+        const ac = AutoCorrectGetDefault()
+        self.Ed().Checkpoint(i18n.TrIn("singularity-write", "Typing"), true)
+        self.SetSelectedObj(NoObjBox())
+        if ac.SmartQuotes() && (t == "\"" || t == "'") {
+            t = self.SmartQuote(t)
+        }
+        const c0 = cells.CharAt(t, 0)
+        const boundary = c0 == 32 || c0 == 46 || c0 == 44 || c0 == 59 || c0 == 58 || c0 == 33 || c0 == 63 || c0 == 41
+        if boundary && !self.Ed().HasSelection() {
+            if c0 == 32 && ac.AutoLists() && self.TryAutoList() return
+            self.ApplyAutocorrect()
+            if ac.AutoHyperlinks() {
+                self.AutoLink()
+            }
+        }
+        const found = self.Pending()
+        const props = found.Clone() if !found.IsNull() else self.Ed().PropsForInsert()
+        self.Ed().InsertText(t, props)
+        self.EmitTyped(t)
+        self.contentsChanged()
+    }
+
+    fn CanEdit(self) bool {
+        if self.ReadOnly() return false
+        const k = self.Doc().Protection().Kind() if self.Doc().Protection().Enforced() else ProtectKind.None
+        if k == ProtectKind.ReadOnly || k == ProtectKind.Comments || k == ProtectKind.Forms return false
+        return true
+    }
+
+    fn SmartQuote(self, q String) String {
+        const off = self.Ed().Focus().Offset()
+        var opening = true
+        if off > 0 {
+            const t = self.Ed().Focus().Para().Text()
+            const pc = cells.CharAt(t, cells.CharOffset(t, off - 1))
+            if !(cells.IsSpace(pc) || pc == 40 || pc == 91 || pc == 123 || pc == 0x2014 || pc == 0x2013) {
+                opening = false
+            }
+        }
+        const lang = self.DocLang() if self.DocLang() != "" else self.Doc().Lang()
+        if q == "\"" {
+            if strings.StartsWith(lang, "it") || strings.StartsWith(lang, "fr") {
+                return "«" if opening else "»"
+            }
+            if strings.StartsWith(lang, "de") {
+                return "„" if opening else "“"
+            }
+            return "“" if opening else "”"
+        }
+        return "‘" if opening else "’"
+    }
+
+    fn TryAutoList(self) bool {
+        const p = self.Ed().Focus().Para()
+        if self.Ed().Focus().Offset() != p.Length() return false
+        const t = p.PlainText(false)
+        const bullet = t == "*" || t == "-" || t == "•"
+        const number = t == "1." || t == "1)" || t == "a)" || t == "a."
+        if !bullet && !number return false
+        self.Ed().Select(NewPos(p, 0), NewPos(p, p.Length()))
+        self.Ed().DeleteSelection()
+        self.Ed().ToggleList(number)
+        if strings.StartsWith(t, "a") {
+            const pp = self.Doc().Styles().ResolvePara(p)
+            const d = self.Doc().Numbering().DefFor(pp.NumId())
+            if !d.IsNull() {
+                d.Levels().At(0).SetFormat(NumFormat.LowerLetter)
+            }
+        }
+        return true
+    }
+
+    fn ApplyAutocorrect(self) void {
+        const p = self.Ed().Focus().Para()
+        const off = self.Ed().Focus().Offset()
+        const before = Usub(p.Text(), 0, off)
+        var remove = 0
+        var insert Option<String> = .None
+        var result String = ""
+        const outcome = AutoCorrectGetDefault().Correct(before, &remove, &result)
+        insert = .Some(strings.Copy(result))
+        if !outcome return
+        const props = p.PropsAt(off)
+        self.Ed().Select(NewPos(p, off - remove), NewPos(p, off))
+        self.Ed().DeleteSelection()
+        self.Ed().InsertText(cells.OrEmpty(insert), props)
+    }
+
+    fn AutoLink(self) void {
+        const p = self.Ed().Focus().Para()
+        const off = self.Ed().Focus().Offset()
+        const before = Usub(p.Text(), 0, off)
+        const sp = values.LastIndexOfChar(before, 32, 0)
+        const word = cells.Substring(before, sp + 1, -1)
+        if !(strings.StartsWith(word, "http://") || strings.StartsWith(word, "https://") || strings.StartsWith(word, "www.") || strings.Contains(word, "@") && strings.Contains(word, ".") && !strings.StartsWith(word, "@")) return
+        const n = cells.CharCount(word)
+        const url = "https://" + word if strings.StartsWith(word, "www.") else ("mailto:" + word if strings.Contains(word, "@") && !strings.Contains(word, "://") else strings.Copy(word))
+        const saved = self.Ed().Focus().Copy()
+        self.Ed().Select(NewPos(p, off - n), NewPos(p, off))
+        const url2 = strings.Copy(url)
+        self.Ed().FormatChars(NewCharMutator(fn(c CharProps) void capture($url2) {
+            c.SetLink(.Some(strings.Copy(url2)))
+            c.SetStyle(.Some("Hyperlink"))
+        }))
+        self.Ed().SetCaret(saved, false)
+    }
+
+    fn OnKey(self, kv u32, code u32, stateValue u32) bool {
+        if self.Ed().IsNull() return false
+        const ctrl = (stateValue & sit.ModifierTypeControlMask()) != 0
+        const shift = (stateValue & sit.ModifierTypeShiftMask()) != 0
+        const alt = (stateValue & sit.ModifierTypeAltMask()) != 0
+        self.RestartBlink()
+        if kv == sit.KeyEscape() {
+            if !self.SelectedObj().IsNull() {
+                self.SetSelectedObj(NoObjBox())
+                self.SetCropMode(false)
+                self.base.QueueDraw()
+                return true
+            }
+            if self.EditRegion() != Region.Body {
+                self.LeaveHeader()
+                return true
+            }
+            return false
+        }
+        if kv == sit.KeyLeft() || kv == sit.KeyKP_Left() {
+            self.MoveHorizontal(-1, ctrl, shift)
+            return true
+        }
+        if kv == sit.KeyRight() || kv == sit.KeyKP_Right() {
+            self.MoveHorizontal(1, ctrl, shift)
+            return true
+        }
+        if kv == sit.KeyUp() || kv == sit.KeyKP_Up() {
+            if ctrl && alt return false
+            if ctrl {
+                self.MoveParagraphEdge(-1, shift)
+                return true
+            }
+            self.MoveVertical(-1, shift)
+            return true
+        }
+        if kv == sit.KeyDown() || kv == sit.KeyKP_Down() {
+            if ctrl && alt return false
+            if ctrl {
+                self.MoveParagraphEdge(1, shift)
+                return true
+            }
+            self.MoveVertical(1, shift)
+            return true
+        }
+        if kv == sit.KeyHome() || kv == sit.KeyKP_Home() {
+            if ctrl {
+                self.MoveStoryEdge(-1, shift)
+            } else {
+                self.MoveLineEdge(-1, shift)
+            }
+            return true
+        }
+        if kv == sit.KeyEnd() || kv == sit.KeyKP_End() {
+            if ctrl {
+                self.MoveStoryEdge(1, shift)
+            } else {
+                self.MoveLineEdge(1, shift)
+            }
+            return true
+        }
+        if kv == sit.KeyPage_Up() {
+            self.MovePage(-1, shift)
+            return true
+        }
+        if kv == sit.KeyPage_Down() {
+            self.MovePage(1, shift)
+            return true
+        }
+        if !self.CanEdit() return false
+        if kv == sit.KeyBackSpace() {
+            if !self.SelectedObj().IsNull() {
+                self.DeleteSelectedObject()
+                return true
+            }
+            self.Ed().Checkpoint(i18n.TrIn("singularity-write", "Delete"), !self.Ed().HasSelection() && !ctrl)
+            self.Ed().DeleteBackward(ctrl)
+            return true
+        }
+        if kv == sit.KeyDelete() || kv == sit.KeyKP_Delete() {
+            if !self.SelectedObj().IsNull() {
+                self.DeleteSelectedObject()
+                return true
+            }
+            self.Ed().Checkpoint(i18n.TrIn("singularity-write", "Delete"), !self.Ed().HasSelection() && !ctrl)
+            self.Ed().DeleteForward(ctrl)
+            return true
+        }
+        if kv == sit.KeyReturn() || kv == sit.KeyKP_Enter() {
+            if ctrl return false
+            self.Ed().Checkpoint(i18n.TrIn("singularity-write", "New Paragraph"), false)
+            self.Ed().BreakGroup()
+            if shift {
+                self.Ed().InsertInline(NewBreak(BreakKind.Line).base)
+                return true
+            }
+            self.EnterKey()
+            return true
+        }
+        if kv == sit.KeyTab() || kv == sit.KeyISO_Left_Tab() {
+            if ctrl return false
+            return self.TabKey(shift || kv == sit.KeyISO_Left_Tab())
+        }
+        return false
+    }
+
+    fn EnterKey(self) void {
+        const p = self.Ed().Focus().Para()
+        const pp = self.Doc().Styles().ResolvePara(p)
+        if pp.NumId() > 0 && p.IsEmpty() && !self.Ed().HasSelection() {
+            if pp.NumLevel() > 0 {
+                self.Ed().ChangeLevel(-1)
+            } else {
+                p.Props().SetNumId(0)
+                if p.Style() == "ListParagraph" {
+                    p.SetStyle("Normal")
+                }
+                p.base.Touch()
+                self.Ed().EmitChanged()
+            }
+            return
+        }
+        self.ApplyAutocorrect()
+        self.Ed().SplitParagraph()
+    }
+
+    fn TabKey(self, back bool) bool {
+        const cell = self.Ed().CellAt(self.Ed().Focus())
+        if !cell.IsNull() {
+            const t = self.Ed().TableAt(self.Ed().Focus())
+            if t.IsNull() return false
+            var r = 0
+            var c = 0
+            t.LocateCell(cell, &r, &c)
+            if back {
+                if c > 0 {
+                    c -= 1
+                } else {
+                    if r > 0 {
+                        r -= 1
+                        c = t.Rows().At(r).Cells().Size() - 1
+                    }
+                }
+            } else {
+                if c + 1 < t.Rows().At(r).Cells().Size() {
+                    c += 1
+                } else {
+                    if r + 1 < t.Rows().Size() {
+                        r += 1
+                        c = 0
+                    } else {
+                        self.Ed().Checkpoint(i18n.TrIn("singularity-write", "Insert Row"), false)
+                        discard self.Ed().TableOp("row-below")
+                        r += 1
+                        c = 0
+                    }
+                }
+            }
+            const target = t.Rows().At(r).Cells().At(c).Blocks().FirstParagraph()
+            const last = t.Rows().At(r).Cells().At(c).Blocks().LastParagraph()
+            if !target.IsNull() {
+                self.Ed().Select(NewPos(target, 0), NewPos(last, last.Length()))
+            }
+            return true
+        }
+        const pp = self.Doc().Styles().ResolvePara(self.Ed().Focus().Para())
+        if pp.NumId() > 0 && (self.Ed().Focus().Offset() == 0 || self.Ed().HasSelection()) {
+            self.Ed().Checkpoint(i18n.TrIn("singularity-write", "Change List Level"), false)
+            self.Ed().ChangeLevel(-1 if back else 1)
+            return true
+        }
+        if back return false
+        self.Ed().Checkpoint(i18n.TrIn("singularity-write", "Typing"), true)
+        const tab = NewTab()
+        const found = self.Pending()
+        tab.base.SetProps(found.Clone() if !found.IsNull() else self.Ed().PropsForInsert())
+        self.Ed().InsertInline(tab.base)
+        return true
+    }
+
+    fn DeleteSelectedObject(self) void {
+        if self.SelectedObj().IsNull() return
+        self.Ed().Checkpoint(i18n.TrIn("singularity-write", "Delete Object"), false)
+        const o = self.SelectedObj()
+        if self.Doc().TrackChanges() {
+            o.Item().SetRev(self.Ed().NewRev(RevKind.Delete))
+        } else {
+            discard o.Para().Inlines().Remove(o.Item())
+            o.Para().Normalize()
+        }
+        o.Para().base.Touch()
+        self.SetSelectedObj(NoObjBox())
+        self.Ed().EmitChanged()
+    }
+
+    fn StoryParagraphs(self) cells.List<Paragraph> {
+        return StoryParagraphs(StoryRootOf(self.Doc(), self.Ed().Focus().Para()))
+    }
+
+    fn MoveHorizontal(self, dir i32, word bool, extend bool) void {
+        if !extend && self.Ed().HasSelection() {
+            var a = NoPos()
+            var b = NoPos()
+            self.Ed().Ordered(&a, &b)
+            self.Ed().SetCaret(a.Clone() if dir < 0 else b.Clone(), false)
+            return
+        }
+        const p = self.Ed().Focus().Para()
+        var off = self.Ed().Focus().Offset()
+        if dir < 0 {
+            if off > 0 {
+                off = EditorWordStart(p, off) if word else off - 1
+                self.Ed().SetCaret(NewPos(p, off), extend)
+                return
+            }
+            const list = self.StoryParagraphs()
+            const i = list.IndexOf(p)
+            if i > 0 {
+                self.Ed().SetCaret(NewPos(list.At(i - 1), list.At(i - 1).Length()), extend)
+            }
+        } else {
+            if off < p.Length() {
+                off = EditorWordEnd(p, off) if word else off + 1
+                self.Ed().SetCaret(NewPos(p, off), extend)
+                return
+            }
+            const list = self.StoryParagraphs()
+            const i = list.IndexOf(p)
+            if i >= 0 && i + 1 < list.Size() {
+                self.Ed().SetCaret(NewPos(list.At(i + 1), 0), extend)
+            }
+        }
+    }
+
+    fn MoveParagraphEdge(self, dir i32, extend bool) void {
+        const p = self.Ed().Focus().Para()
+        if dir < 0 {
+            if self.Ed().Focus().Offset() > 0 {
+                self.Ed().SetCaret(NewPos(p, 0), extend)
+                return
+            }
+            const list = self.StoryParagraphs()
+            const i = list.IndexOf(p)
+            if i > 0 {
+                self.Ed().SetCaret(NewPos(list.At(i - 1), 0), extend)
+            }
+        } else {
+            const list = self.StoryParagraphs()
+            const i = list.IndexOf(p)
+            if i >= 0 && i + 1 < list.Size() {
+                self.Ed().SetCaret(NewPos(list.At(i + 1), 0), extend)
+            } else {
+                self.Ed().SetCaret(NewPos(p, p.Length()), extend)
+            }
+        }
+    }
+
+    fn MoveStoryEdge(self, dir i32, extend bool) void {
+        const list = self.StoryParagraphs()
+        if list.Size() == 0 return
+        if dir < 0 {
+            self.Ed().SetCaret(NewPos(list.At(0), 0), extend)
+        } else {
+            self.Ed().SetCaret(NewPos(list.At(list.Size() - 1), list.At(list.Size() - 1).Length()), extend)
+        }
+    }
+
+    fn MoveLineEdge(self, dir i32, extend bool) void {
+        const lb = self.LineFor(self.Ed().Focus())
+        if lb.IsNull() return
+        var b = lb.Info().StartByte() if dir < 0 else lb.Info().EndByte()
+        if dir > 0 && !lb.Last() && b > lb.Info().StartByte() {
+            const t = lb.Pl().Text().Text()
+            var prev = b
+            while prev > lb.Info().StartByte() {
+                prev -= 1
+                if (i32.From(values.SmallOfU8(cells.ByteAt(t, prev))) & 0xC0) != 0x80 break
+            }
+            const c = cells.CharAt(t, prev)
+            if c == 32 || c == 0x2028 || c == 0xAD {
+                b = prev
+            }
+        }
+        self.Ed().SetCaret(NewPos(lb.Para(), lb.Pl().Text().ByteToModel(b)), extend)
+    }
+
+    fn MoveVertical(self, dir i32, extend bool) void {
+        const lb = self.LineFor(self.Ed().Focus())
+        if lb.IsNull() return
+        const x = lb.CaretX(lb.Pl().Text().ToByte(self.Ed().Focus().Offset()))
+        if self.GoalX() < 0.0 {
+            self.SetGoalX(x)
+        }
+        const keepGoal = self.GoalX()
+        const lines = self.PageLines(lb.Page())
+        var best = NoLineBox()
+        var bestY = numeric.MaxReal() if dir > 0 else -numeric.MaxReal()
+        for c in lines.Items() {
+            if c.Same(lb) continue
+            const cand = c.Top() >= lb.Top() + lb.Height() - 0.5 if dir > 0 else c.Top() + c.Height() <= lb.Top() + 0.5
+            if !cand continue
+            if !(keepGoal >= c.ClipX0() - 2.0 && keepGoal <= c.ClipX1() + 2.0) continue
+            if (c.Region() == Region.Frame) != (lb.Region() == Region.Frame) continue
+            if c.Top() < bestY if dir > 0 else c.Top() > bestY {
+                bestY = c.Top()
+                best = c.Clone()
+            }
+        }
+        if best.IsNull() {
+            const list = values.ValueOr<cells.List<LineBox>>(self.Lay().ParaLines().Get(lb.Para()), cells.NullList<LineBox>())
+            const story = self.StoryParagraphs()
+            const pi = story.IndexOf(lb.Para())
+            var np = NoParagraph()
+            if !list.IsNull() {
+                const li = list.IndexOf(lb)
+                if dir > 0 && li + 1 < list.Size() {
+                    best = list.At(li + 1)
+                } else {
+                    if dir < 0 && li > 0 {
+                        best = list.At(li - 1)
+                    }
+                }
+            }
+            if best.IsNull() {
+                if dir > 0 && pi + 1 < story.Size() {
+                    np = story.At(pi + 1)
+                } else {
+                    if dir < 0 && pi > 0 {
+                        np = story.At(pi - 1)
+                    }
+                }
+                if !np.IsNull() {
+                    const nl = values.ValueOr<cells.List<LineBox>>(self.Lay().ParaLines().Get(np), cells.NullList<LineBox>())
+                    if !nl.IsNull() && nl.Size() > 0 {
+                        best = nl.At(0) if dir > 0 else nl.At(nl.Size() - 1)
+                    }
+                }
+            }
+        }
+        if best.IsNull() {
+            if dir > 0 {
+                self.MoveLineEdge(1, extend)
+            } else {
+                self.MoveLineEdge(-1, extend)
+            }
+            return
+        }
+        const b = best.Hit(keepGoal)
+        self.Ed().SetCaret(NewPos(best.Para(), best.Pl().Text().ByteToModel(b)), extend)
+        self.SetGoalX(keepGoal)
+    }
+
+    fn MovePage(self, dir i32, extend bool) void {
+        var pg = 0
+        var x = 0.0
+        var y = 0.0
+        var h = 0.0
+        if !self.CaretRect(self.Ed().Focus(), &pg, &x, &y, &h) return
+        var wx = 0.0
+        var wy = 0.0
+        self.PageToWidget(pg, x, y, &wx, &wy)
+        const delta = f64.From(self.base.GetHeight()) * 0.9 * f64.From(dir)
+        if !self.Vadj().IsNone() {
+            values.Must(self.Vadj()).SetValue(numeric.Clamp(values.Must(self.Vadj()).GetValue() + delta, 0.0, numeric.Max(0.0, values.Must(self.Vadj()).GetUpper() - values.Must(self.Vadj()).GetPageSize())))
+        }
+        var npg = 0
+        var px = 0.0
+        var py = 0.0
+        self.ToPage(wx, wy + (0.0 if !self.Vadj().IsNone() else delta), &npg, &px, &py)
+        const pos = self.Hit(npg, px, py)
+        if !pos.IsNull() {
+            self.Ed().SetCaret(pos, extend)
+        }
+    }
+
+    fn CaretWidgetRect(self) sit.Rectangle {
+        const r = sit.Rectangle { X = 0 Y = 0 Width = 0 Height = 0 }
+        var pg = 0
+        var x = 0.0
+        var y = 0.0
+        var h = 0.0
+        if self.Ed().IsNull() || !self.CaretRect(self.Ed().Focus(), &pg, &x, &y, &h) return r
+        var wx = 0.0
+        var wy = 0.0
+        self.PageToWidget(pg, x, y, &wx, &wy)
+        r.X = values.IntOfF64(wx)
+        r.Y = values.IntOfF64(wy)
+        r.Width = 1
+        r.Height = values.IntOfF64(h * self.Scale())
+        return r
+    }
+
+    fn FlatText(self) String {
+        const sb = cells.NewWriter()
+        for p in StoryParagraphs(self.Doc().Body()).Items() {
+            sb.Append(p.PlainText(false))
+            sb.AppendChar(10)
+        }
+        return sb.Text()
+    }
+
+    fn GlobalOffset(self, p Pos) u32 {
+        var off u32 = 0
+        for q in StoryParagraphs(self.Doc().Body()).Items() {
+            if q.Same(p.Para()) return values.AddU32(off, values.UintOfI32(p.Offset()))
+            off = values.AddU32(off, values.AddU32(values.UintOfI32(cells.CharCount(q.PlainText(false))), 1))
+        }
+        return 0
+    }
+
+    fn GetContents(self, start u32, end u32) values.Octets {
+        const t = self.FlatText()
+        const n = cells.CharCount(t)
+        const s = values.IntOfU32(values.MinUint(start, values.UintOfI32(n)))
+        const e = n if end == 4294967295 else values.IntOfU32(values.MinUint(end, values.UintOfI32(n)))
+        return values.OctetsOfText(Usub(t, s, e))
+    }
+
+    fn GetContentsAt(self, offset u32, granularity sit.AccessibleTextGranularity, &start u32, &end u32) values.Octets {
+        const t = self.FlatText()
+        const n = cells.CharCount(t)
+        const o = values.IntOfU32(values.MinUint(offset, values.UintOfI32(n)))
+        var s = o
+        var e = o
+        if granularity == sit.AccessibleTextGranularity.Character {
+            e = numeric.MinInt(n, o + 1)
+        }
+        if granularity == sit.AccessibleTextGranularity.Word {
+            while s > 0 && !cells.IsSpace(cells.CharAt(t, cells.CharOffset(t, s - 1))) {
+                s -= 1
+            }
+            while e < n && !cells.IsSpace(cells.CharAt(t, cells.CharOffset(t, e))) {
+                e += 1
+            }
+        }
+        if granularity != sit.AccessibleTextGranularity.Character && granularity != sit.AccessibleTextGranularity.Word {
+            while s > 0 && cells.CharAt(t, cells.CharOffset(t, s - 1)) != 10 {
+                s -= 1
+            }
+            while e < n && cells.CharAt(t, cells.CharOffset(t, e)) != 10 {
+                e += 1
+            }
+        }
+        start = values.UintOfI32(s)
+        end = values.UintOfI32(e)
+        return values.OctetsOfText(Usub(t, s, e))
+    }
+
+    fn contentsChanged(self) void {
+        const sheet = self.Clone()
+        sit.UpdateAccessibleContents(self.base, .Insert, 0, 0, fn(start i32, end i32) String capture(sheet) { sheet.textBetween(start, end) })
+    }
+
+    fn textBetween(self, start i32, end i32) String { self.GetContents(values.UintOfI32(start), values.UintOfI32(end) if end >= 0 else 4294967295).Text() }
+
+    fn GetCaretPosition(self) u32 {
+        if self.Ed().IsNull() return 0
+        return self.GlobalOffset(self.Ed().Focus())
+    }
+
+    fn GetSelection(self, &ranges cells.List<TextRange>) bool {
+        ranges = textRanges()
+        if self.Ed().IsNull() || !self.Ed().HasSelection() return false
+        var a = NoPos()
+        var b = NoPos()
+        self.Ed().Ordered(&a, &b)
+                const ga = self.GlobalOffset(a)
+        const r = TextRange { Start = u64.From(ga) Length = u64.From(values.SubU32(self.GlobalOffset(b), ga)) }
+        const items = textRanges()
+        items.Add(r)
+        ranges = items.Clone()
+        return true
+    }
+
+
+
+    fn PosAt(self, offset u32) Pos {
+        var off u32 = 0
+        var last = NoParagraph()
+        for q in StoryParagraphs(self.Doc().Body()).Items() {
+            const len = values.UintOfI32(cells.CharCount(q.PlainText(false)))
+            if offset <= values.AddU32(off, len) return NewPos(q, values.IntOfU32(values.SubU32(offset, off)))
+            off = values.AddU32(off, values.AddU32(len, 1))
+            last = q.Clone()
+        }
+        return NewPos(last, last.Length()) if !last.IsNull() else NoPos()
+    }
+
+    fn GetExtents(self, start u32, end u32, &extents sit.WidgetBounds) bool {
+        const a = self.PosAt(start)
+        const b = self.PosAt(end)
+        if a.IsNull() || b.IsNull() return false
+        var pa = 0
+        var pb = 0
+        var xa = 0.0
+        var ya = 0.0
+        var ha = 0.0
+        var xb = 0.0
+        var yb = 0.0
+        var hb = 0.0
+        if !self.CaretRect(a, &pa, &xa, &ya, &ha) return false
+        if !self.CaretRect(b, &pb, &xb, &yb, &hb) return false
+        var wxa = 0.0
+        var wya = 0.0
+        var wxb = 0.0
+        var wyb = 0.0
+        self.PageToWidget(pa, xa, ya, &wxa, &wya)
+        self.PageToWidget(pb, xb, yb, &wxb, &wyb)
+        const bottom = wyb + hb * self.Scale()
+        if pa == pb && ya == yb {
+            extents = sit.WidgetBounds { X = values.Single(numeric.Min(wxa, wxb)) Y = values.Single(wya) Width = values.Single(numeric.Abs(wxb - wxa)) Height = values.Single(bottom - wya) }
+        } else {
+            extents = sit.WidgetBounds { X = 0.0 Y = values.Single(wya) Width = f64.From(self.base.GetWidth()) Height = values.Single(bottom - wya) }
+        }
+        return true
+    }
+
+    fn GetOffset(self, point sit.WidgetPoint, &offset u32) bool {
+        offset = 0
+        var page = 0
+        var px = 0.0
+        var py = 0.0
+        self.ToPage(point.X, point.Y, &page, &px, &py)
+        const pos = self.Hit(page, px, py)
+        if pos.IsNull() return false
+        offset = self.GlobalOffset(pos)
+        return true
+    }
+
+    fn SetCaretPosition(self, offset u32) bool {
+        const pos = self.PosAt(offset)
+        if self.Ed().IsNull() || pos.IsNull() return false
+        self.Ed().SetCaret(pos, false)
+        return true
+    }
+
+    fn SetSelection(self, i u64, rangeValue TextRange) bool {
+        if i != 0 || self.Ed().IsNull() return false
+        const a = self.PosAt(values.UintOfU64(rangeValue.Start))
+        const b = self.PosAt(values.UintOfU64(values.AddU64(rangeValue.Start, rangeValue.Length)))
+        if a.IsNull() || b.IsNull() return false
+        self.Ed().Select(a, b)
+        return true
+    }
+}
+
+fn NoWriteDocView() WriteDocView { WriteDocView { base = sit.NoWidget() cell = cells.NullCell<writeDocViewData>() } }
+
+fn writeDocViewFields() writeDocViewData {
+
+    writeDocViewData {
+        doc = NoDocument()
+        ed = NoEditor()
+        engine = NoLayoutEngine()
+        lay = NoDocLayout()
+        opts = NewViewOptions()
+        renderer = NoRenderer()
+        zoom = 1.0
+        mode = ViewMode.Print
+        fitWidth = false
+        fitPage = false
+        readOnly = false
+        spellEnabled = true
+        grammarEnabled = true
+        filename = ""
+        pending = NoCharProps()
+        editRegion = Region.Body
+        editPage = 0
+        selectedObj = NoObjBox()
+        cropMode = false
+        remote = cells.Handles<RemoteCaret>()
+        remoteEditBy = ""
+        docLang = ""
+        showComments = true
+        hadj = .None
+        vadj = .None
+        hpol = sit.ScrollablePolicy.Minimum
+        vpol = sit.ScrollablePolicy.Minimum
+        pageX = cells.Reals()
+        pageY = cells.Reals()
+        canvasW = 0.0
+        canvasH = 0.0
+        relayoutId = 0
+        caretOn = true
+        blinkId = 0
+        goalX = -1.0
+        im = .None
+        preedit = ""
+        spell = cells.NewMap<Paragraph, SpellCache>(fn(value Paragraph) Paragraph { value.Clone() }, fn(left Paragraph, right Paragraph) bool { left.Same(right) }, fn(value Paragraph) u64 { value.Id() }, fn(value SpellCache) SpellCache { value.Clone() })
+        grammar = NewGrammarChecker()
+        pressCount = 0
+        dragX0 = 0.0
+        dragY0 = 0.0
+        dragMode = 0
+        dragHandle = -1
+        objX0 = 0.0
+        objY0 = 0.0
+        objW0 = 0.0
+        objH0 = 0.0
+        crop0L = 0.0
+        crop0T = 0.0
+        crop0R = 0.0
+        crop0B = 0.0
+        commentPositions = cells.TextMap<f64>(fn(value f64) f64 { value })
+        activeComment = .None
+        scrollAfterLayout = false
+        layoutGen = 0
+        spellGen = 0
+        pageCacheKey = ""
+        pageFrame = 0
+        pageCache = cells.IntMap<PageTexture>(fn(value PageTexture) PageTexture { value.Clone() })
+        spellQueue = cells.Handles<Paragraph>()
+        spellIdle = 0
+        ignored = cells.TextSet()
+        dragStarted = false
+        changedEvent = cells.NewSignal<bool>()
+        selectionChangedEvent = cells.NewSignal<bool>()
+        layoutChangedEvent = cells.NewSignal<bool>()
+        contextMenuEvent = cells.NewSignal<writeDocViewContextMenu>()
+        editEquationEvent = cells.NewSignal<EquationRun>()
+        editObjectEvent = cells.NewSignal<Inline>()
+        openLinkEvent = cells.NewSignal<String>()
+        commentActivatedEvent = cells.NewSignal<String>()
+        zoomChangedEvent = cells.NewSignal<bool>()
+        regionChangedEvent = cells.NewSignal<bool>()
+        typedEvent = cells.NewSignal<String>()
+    }
+}
+
+fn freshWriteDocView() WriteDocView {
+    const custom = sit.NewCustomWidget("widget")
+    custom.SetScrollable()
+    const made = WriteDocView { base = custom.AsWidget() cell = cells.NewCell(writeDocViewFields()) }
+    custom.SetAccessibleText($spokenText(made))
+    const drawn = made.Clone()
+    custom.OnDraw(fn(snap sit.Snapshot, _width i32, _height i32) void capture($drawn) { drawn.Snapshot(snap) })
+    const measured = made.Clone()
+    custom.OnMeasure(fn(orientation sit.Orientation, forSize i32) sit.CustomMeasure capture($measured) {
+        var min = 0
+        var nat = 0
+        var minBase = 0
+        var natBase = 0
+        measured.Measure(orientation, forSize, &min, &nat, &minBase, &natBase)
+        sit.CustomMeasure { Minimum = min Natural = nat MinimumBaseline = minBase NaturalBaseline = natBase }
+    })
+    const placed = made.Clone()
+    custom.OnAllocate(fn(width i32, height i32, baseline i32) void capture($placed) { placed.SizeAllocate(width, height, baseline) })
+    const across = made.Clone()
+    discard custom.OnNotify("hadjustment", fn() void capture($across, custom) {
+        const adjustment = custom.GetAdjustment(.Horizontal) else { return }
+        across.SetHadjustment(adjustment)
+    })
+    const along = made.Clone()
+    discard custom.OnNotify("vadjustment", fn() void capture($along, custom) {
+        const adjustment = custom.GetAdjustment(.Vertical) else { return }
+        along.SetVadjustment(adjustment)
+    })
+    const ending = made.Clone()
+    discard custom.OnDestroy(fn() void capture($ending) { ending.Dispose() })
+    made
+}
+
+fn NewWriteDocView() WriteDocView {
+    const made = freshWriteDocView()
+    made.base.SetAccessibleRole(sit.AccessibleRole.TextBox)
+    made.base.SetFocusable(true)
+    made.base.SetCanFocus(true)
+    made.base.SetHexpand(true)
+    made.base.SetVexpand(true)
+    made.base.SetOverflow(sit.Overflow.Hidden)
+    made.base.AddCssClass("write-docview")
+    made.base.SetCursorFromName("text")
+    const im = sit.NewInputMethodContext(made.base)
+    made.SetIm(im)
+    const writer = made.Clone()
+    im.OnCommit(fn(value String) void capture($writer) { writer.OnCommit(value) })
+    const composer = made.Clone()
+    im.OnPreeditChanged(fn() void capture($composer) {
+        composer.SetPreedit(composer.Im().GetPreedit().Text)
+        composer.base.QueueDraw()
+    })
+    const key = sit.NewEventControllerKey()
+    key.SetImContext(.Some(im))
+    const owner = made.Clone()
+    discard key.OnKeyPressed(fn(value1 u32, value2 u32, value3 u32) bool capture($owner) { owner.OnKey(value1, value2, value3) })
+    made.base.AddController(key)
+    const focus = sit.NewEventControllerFocus()
+    const owner2 = made.Clone()
+    discard focus.OnEnter(fn() void capture($owner2) {
+        owner2.Im().FocusIn()
+        owner2.RestartBlink()
+    })
+    const owner3 = made.Clone()
+    discard focus.OnLeave(fn() void capture($owner3) {
+        owner3.Im().FocusOut()
+        owner3.base.QueueDraw()
+    })
+    made.base.AddController(focus)
+    const click = sit.NewGestureClick()
+    click.SetButton(0)
+    const sender = click
+    const owner4 = made.Clone()
+    discard click.OnPressed(fn(part0 i32, part1 f64, part2 f64) void capture($owner4, sender) {
+        owner4.OnPress(sender, part0, part1, part2)
+    })
+    const sender2 = click
+    const owner5 = made.Clone()
+    discard click.OnReleased(fn(part0 i32, part1 f64, part2 f64) void capture($owner5, sender2) {
+        owner5.OnRelease(sender2, part0, part1, part2)
+    })
+    made.base.AddController(click)
+    const drag = sit.NewGestureDrag()
+    const sender3 = drag
+    const owner6 = made.Clone()
+    discard drag.OnDragUpdate(fn(part0 f64, part1 f64) void capture($owner6, sender3) {
+        owner6.OnDragUpdate(sender3, part0, part1)
+    })
+    const owner7 = made.Clone()
+    discard drag.OnDragEnd(fn(dx f64, dy f64) void capture($owner7) {
+        if owner7.DragMode() == 2 || owner7.DragMode() == 3 {
+            owner7.EndObjectDrag()
+        }
+        owner7.SetDragMode(0)
+    })
+    made.base.AddController(drag)
+    const scroll = sit.NewEventControllerScroll(sit.EventControllerScrollFlagsVertical())
+    const owner8 = made.Clone()
+    discard scroll.OnScroll(fn(dx f64, dy f64) bool capture(scroll, $owner8) {
+        const stateValue = scroll.GetCurrentEventState()
+        if (stateValue & sit.ModifierTypeControlMask()) != 0 {
+            owner8.ChooseZoom(owner8.Zoom() * (1.1 if dy < 0.0 else 1.0 / 1.1))
+            return true
+        }
+        return false
+    })
+    made.base.AddController(scroll)
+    const motion = sit.NewEventControllerMotion()
+    const owner9 = made.Clone()
+    discard motion.OnMotion(fn(value1 f64, value2 f64) void capture($owner9) { discard owner9.OnMotion(value1, value2) })
+    made.base.AddController(motion)
+    made
+}
+
+fn WriteDocViewPx() f64 { 96.0 / 72.0 }
+
+fn WriteDocViewGap() f64 { 18.0 }
+
+fn WriteDocViewCommentW() f64 { 230.0 }
+
+fn WriteDocViewMaxPageTexture() i32 { 4096 }
+
+fn WriteDocViewMaxPageCacheBytes() i64 { i64.From(160 * 1024 * 1024) }
+
+fn WriteDocViewRounded(cr sit.Canvas, x f64, y f64, w f64, h f64, r f64) void {
+    cr.NewSubPath()
+    cr.Arc(x + w - r, y + r, r, -numeric.Pi() / 2.0, 0.0)
+    cr.Arc(x + w - r, y + h - r, r, 0.0, numeric.Pi() / 2.0)
+    cr.Arc(x + r, y + h - r, r, numeric.Pi() / 2.0, numeric.Pi())
+    cr.Arc(x + r, y + r, r, numeric.Pi(), 1.5 * numeric.Pi())
+    cr.ClosePath()
+}
+
+fn WriteDocViewHandles(o ObjBox, &hx cells.List<f64>, &hy cells.List<f64>) void {
+    hx = cells.RealsOf([o.X(), o.X() + o.W() / 2.0, o.X() + o.W(), o.X() + o.W(), o.X() + o.W(), o.X() + o.W() / 2.0, o.X(), o.X()])
+    hy = cells.RealsOf([o.Y(), o.Y(), o.Y(), o.Y() + o.H() / 2.0, o.Y() + o.H(), o.Y() + o.H(), o.Y() + o.H(), o.Y() + o.H() / 2.0])
+}
+
+fn WriteDocViewNewHf(style String) HeaderFooter {
+    const h = NewHeaderFooter()
+    h.Blocks().Add(NewParagraph(style).base)
+    return h
+}
+
+/// A run of characters that is selected, for assistive programs.
+struct TextRange {
+    Start u64
+    Length u64
+}
+
+fn textRanges() cells.List<TextRange> {
+    cells.NewList<TextRange>(fn(value TextRange) TextRange { TextRange { Start = value.Start Length = value.Length } }, fn(left TextRange, right TextRange) bool { left.Start == right.Start && left.Length == right.Length })
+}
+
+/// What assistive programs read of a page view and change in it.
+fn spokenText(sheet WriteDocView) sit.CustomText {
+    const reader = sheet.Clone()
+    const unit = sheet.Clone()
+    const caret = sheet.Clone()
+    const chosen = sheet.Clone()
+    const area = sheet.Clone()
+    const under = sheet.Clone()
+    const mover = sheet.Clone()
+    const chooser = sheet.Clone()
+    sit.CustomText {
+        Contents = fn(start i32, end i32) String capture($reader) { reader.textBetween(start, end) }
+        ContentsAt = fn(offset i32, granularity sit.AccessibleTextGranularity) sit.AccessibleSpan capture($unit) {
+            var start u32 = 0
+            var end u32 = 0
+            const text = unit.GetContentsAt(values.UintOfI32(offset), granularity, &start, &end).Text()
+            sit.AccessibleSpan { Text = text Start = values.IntOfU32(start) End = values.IntOfU32(end) }
+        }
+        Caret = fn() i32 capture($caret) { values.IntOfU32(caret.GetCaretPosition()) }
+        Selection = fn() Option<[2]i32> capture($chosen) {
+            var ranges = textRanges()
+            if !chosen.GetSelection(&ranges) return .None
+            const range = ranges.At(0)
+            const start = values.IntOfU64(range.Start)
+            .Some([start, start + values.IntOfU64(range.Length)])
+        }
+        Extents = fn(start i32, end i32) Option<sit.WidgetBounds> capture($area) {
+            var bounds = sit.WidgetBounds { X = 0.0 Y = 0.0 Width = 0.0 Height = 0.0 }
+            if !area.GetExtents(values.UintOfI32(start), values.UintOfI32(end), &bounds) return .None
+            .Some(bounds)
+        }
+        OffsetAt = fn(x f64, y f64) Option<i32> capture($under) {
+            var offset u32 = 0
+            if !under.GetOffset(sit.WidgetPoint { X = x Y = y }, &offset) return .None
+            .Some(values.IntOfU32(offset))
+        }
+        SetCaret = fn(offset i32) bool capture($mover) { mover.SetCaretPosition(values.UintOfI32(offset)) }
+        SetSelection = fn(start i32, end i32) bool capture($chooser) {
+            const range = TextRange { Start = values.UlongOfI32(start) Length = values.UlongOfI32(end - start) }
+            chooser.SetSelection(0, range)
+        }
+    }
+}

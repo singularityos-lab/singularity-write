@@ -1,0 +1,1692 @@
+package write
+
+import sinty
+import sinty.appcore
+import sinty.cells
+import sinty.fibers
+import sinty.i18n
+import sinty.media
+import sinty.numeric
+import sinty.streams
+import sinty.values
+import sit
+import sit.gio
+import std.format
+import std.text as strings
+
+struct writeActionsData {
+    made bool
+}
+
+struct WriteActions implements cells.Handle<WriteActions> {
+    cell cells.Cell<writeActionsData>
+
+    fn Clone(self) WriteActions { WriteActions { cell = self.cell.Clone() } }
+
+    fn Same(self, other WriteActions) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoWriteActions() WriteActions { WriteActions { cell = cells.NullCell<writeActionsData>() } }
+
+fn writeActionsFields() writeActionsData {
+
+    writeActionsData {
+        made = true
+    }
+}
+
+fn freshWriteActions() WriteActions {
+
+    WriteActions { cell = cells.NewCell(writeActionsFields()) }
+}
+
+fn NewWriteActions() WriteActions {
+    const made = freshWriteActions()
+    made
+}
+
+fn WriteActionsNames() cells.List<String> {
+    return cells.TextsOf(["bold", "italic", "underline", "double-underline", "strike", "dstrike", "superscript", "subscript", "smallcaps", "allcaps", "grow-font", "shrink-font", "clear-formatting", "font-dialog", "paragraph-dialog", "align", "line-spacing", "space-before", "space-after", "indent-more", "indent-less", "bullets", "numbering", "multilevel", "restart-numbering", "style", "styles-pane", "new-style", "modify-style", "manage-styles", "style-set", "change-case", "text-color", "highlight", "text-color-menu", "highlight-menu", "font", "size", "page-break", "column-break", "section-break", "table-dialog", "picture", "shape", "textbox", "wordart", "equation", "equation-inline", "symbol", "footnote", "endnote", "new-comment", "delete-comment", "resolve-comment", "next-comment", "prev-comment", "comments-pane", "bookmark", "link", "remove-link", "cross-reference", "caption", "field", "date-time", "page-number", "toc", "tof", "index", "index-entry", "citation", "sources", "bibliography", "bib-style", "header", "footer", "watermark", "dropcap", "checkbox-field", "text-field", "dropdown-field", "page-setup", "columns", "borders", "page-color", "page-borders", "orientation", "hyphenation", "line-numbers", "spelling", "thesaurus", "word-count", "language", "track-changes", "accept", "reject", "accept-all", "reject-all", "next-change", "prev-change", "review-pane", "markup", "compare", "combine", "protect", "accessibility", "read-aloud", "merge-recipients", "merge-field", "merge-preview", "merge-next", "merge-prev", "merge-finish", "envelopes", "labels", "table-op", "table-sort", "table-formula", "table-properties", "table-style", "text-to-table", "table-to-text", "macro-record", "macro-run", "macros", "autocorrect", "update-fields", "update-toc", "navigation", "ruler", "marks", "view", "zoom", "zoom-in", "zoom-out", "undo", "redo", "cut", "copy", "paste", "paste-text", "paste-special", "select-all", "find", "find-replace", "goto", "format-painter", "properties", "versions", "insert-file", "comment-reply", "chart", "update-charts", "reveal-formatting", "equation-gallery", "translate", "dictate", "live-share", "live-stop", "run-script", "script-new", "live-host", "live-join", "live-folder-start", "live-folder-join"])
+}
+
+fn WriteActionsWithParam(n String) bool {
+    if n == "align" || n == "line-spacing" || n == "style" || n == "style-set" || n == "change-case" || n == "text-color" || n == "highlight" || n == "font" || n == "section-break" || n == "shape" || n == "page-number" || n == "markup" || n == "merge-finish" || n == "table-op" || n == "table-style" || n == "view" || n == "zoom" || n == "orientation" || n == "bib-style" || n == "run-script" || n == "live-join" || n == "live-folder-start" || n == "live-folder-join" {
+        return true
+    }
+    return false
+}
+
+fn WriteActionsIsDouble(n String) bool {
+    return n == "size"
+}
+
+fn WriteActionsFmt(r WriteRichEditor, label String, fnValue CharMutator) void {
+    const ed = r.Ed()
+    if !r.Editable() return
+    if ed.HasSelection() {
+        ed.Checkpoint(label, false)
+        const fnValue2 = fnValue.Clone()
+        ed.FormatChars(NewCharMutator(fn(c CharProps) void capture($fnValue2) {
+            fnValue2.Call(c)
+        }))
+        return
+    }
+    var s = 0
+    var e = 0
+    ed.WordAt(ed.Focus(), &s, &e)
+    if s < ed.Focus().Offset() && ed.Focus().Offset() < e {
+        const saved = ed.Focus().Copy()
+        ed.Checkpoint(label, false)
+        ed.Select(NewPos(saved.Para(), s), NewPos(saved.Para(), e))
+        const fnValue2 = fnValue.Clone()
+        ed.FormatChars(NewCharMutator(fn(c CharProps) void capture($fnValue2) {
+            fnValue2.Call(c)
+        }))
+        ed.SetCaret(saved, false)
+        return
+    }
+    const found = r.View().Pending()
+    const pending = (found.Clone() if !found.IsNull() else ed.PropsForInsert()).Copy()
+    fnValue.Call(pending)
+    r.View().SetPending(pending.Clone())
+    r.Fbar().Sync(r.Doc(), ed, pending)
+}
+
+fn WriteActionsCurrent(r WriteRichEditor) CharProps {
+    const ed = r.Ed()
+    var raw = NoCharProps()
+    if !r.View().Pending().IsNull() {
+        raw = r.View().Pending()
+    } else {
+        if ed.HasSelection() {
+            var a = NoPos()
+            var b = NoPos()
+            ed.Ordered(&a, &b)
+            raw = a.Para().PropsAt(a.Offset() + 1)
+        } else {
+            raw = ed.Focus().Para().PropsAt(ed.Focus().Offset())
+        }
+    }
+    return r.Doc().Styles().ResolveChar(ed.Focus().Para(), raw)
+}
+
+fn WriteActionsPara(r WriteRichEditor, label String, fnValue ParaMutator) void {
+    if !r.Editable() return
+    r.Ed().Checkpoint(label, false)
+    const fnValue2 = fnValue.Clone()
+    r.Ed().FormatParagraphs(NewParaMutator(fn(p Paragraph) void capture($fnValue2) {
+        fnValue2.Call(p)
+    }))
+}
+
+fn WriteActionsInsertBlockField(r WriteRichEditor, fb FieldBlock) void {
+    const ed = r.Ed()
+    ed.Checkpoint(i18n.TrIn("singularity-write", "Insert Field"), false)
+    const p = ed.Focus().Para()
+    const list = p.base.Parent()
+    if list.IsNull() return
+    const idx = list.Items().IndexOf(p.base)
+    if p.IsEmpty() {
+        list.Insert(idx, fb.base)
+    } else {
+        if ed.Focus().Offset() > 0 {
+            ed.SplitParagraph()
+            list.Insert(list.Items().IndexOf(ed.Focus().Para().base), fb.base)
+        } else {
+            list.Insert(idx, fb.base)
+        }
+    }
+    r.UpdateFields()
+    const at = list.Items().IndexOf(fb.base)
+    var after = list.Get(at + 1).AsParagraph() if at + 1 < list.Size() else NoParagraph()
+    if after.IsNull() {
+        after = NewParagraph("Normal")
+        list.Insert(at + 1, after.base)
+        ed.EmitChanged()
+    }
+    ed.SetCaret(NewPos(after, 0), false)
+}
+
+fn WriteActionsSectionBreak(r WriteRichEditor, kind String) void {
+    const ed = r.Ed()
+    if !r.Editable() return
+    ed.Checkpoint(i18n.TrIn("singularity-write", "Insert Section Break"), false)
+    if ed.Focus().Offset() > 0 || !ed.Focus().Para().IsEmpty() {
+        ed.SplitParagraph()
+    }
+    const cur = ed.Focus().Para()
+    const list = cur.base.Parent()
+    if list.IsNull() || !list.Same(r.Doc().Body()) {
+        r.EmitToast(i18n.TrIn("singularity-write", "Section breaks can only be inserted in the main text."))
+        return
+    }
+    const idx = list.Items().IndexOf(cur.base)
+    var prev = list.Get(idx - 1).AsParagraph() if idx > 0 else NoParagraph()
+    if prev.IsNull() {
+        prev = NewParagraph("Normal")
+        list.Insert(idx, prev.base)
+    }
+    const old = r.Doc().SectionFor(cur.base)
+    const ended = old.Copy()
+    prev.SetSection(ended.Clone())
+    var st = SectionStart.NextPage
+    if kind == "continuous" {
+        st = SectionStart.Continuous
+    }
+    if kind == "even" {
+        st = SectionStart.EvenPage
+    }
+    if kind == "odd" {
+        st = SectionStart.OddPage
+    }
+    old.SetStart(st)
+    old.SetPageStart(-1)
+    prev.base.Touch()
+    ed.EmitChanged()
+}
+
+fn WriteActionsRun(r WriteRichEditor, name String, p appcore.Variant) void {
+    const ed = r.Ed()
+    const doc = r.Doc()
+    const viewValue = r.View()
+    const sp = p.GetString() if !p.IsNull() && p.IsOfType("s") else ""
+    if name == "bold" {
+        const on = !WriteActionsCurrent(r).Bold().On()
+        WriteActionsFmt(r, i18n.TrIn("singularity-write", "Bold"), NewCharMutator(fn(c CharProps) void capture(on) {
+            c.SetBold(TriOf(on))
+        }))
+    }
+    if name == "italic" {
+        const on = !WriteActionsCurrent(r).Italic().On()
+        WriteActionsFmt(r, i18n.TrIn("singularity-write", "Italic"), NewCharMutator(fn(c CharProps) void capture(on) {
+            c.SetItalic(TriOf(on))
+        }))
+    }
+    if name == "underline" {
+        const cu = WriteActionsCurrent(r).Underline()
+        const on = cu == Underline.None || cu == Underline.Inherit
+        WriteActionsFmt(r, i18n.TrIn("singularity-write", "Underline"), NewCharMutator(fn(c CharProps) void capture(on) {
+            c.SetUnderline(Underline.Single if on else Underline.None)
+        }))
+    }
+    if name == "double-underline" {
+        const on = WriteActionsCurrent(r).Underline() != Underline.Double
+        WriteActionsFmt(r, i18n.TrIn("singularity-write", "Double Underline"), NewCharMutator(fn(c CharProps) void capture(on) {
+            c.SetUnderline(Underline.Double if on else Underline.None)
+        }))
+    }
+    if name == "strike" {
+        const on = !WriteActionsCurrent(r).Strike().On()
+        WriteActionsFmt(r, i18n.TrIn("singularity-write", "Strikethrough"), NewCharMutator(fn(c CharProps) void capture(on) {
+            c.SetStrike(TriOf(on))
+        }))
+    }
+    if name == "dstrike" {
+        const on = !WriteActionsCurrent(r).Dstrike().On()
+        WriteActionsFmt(r, i18n.TrIn("singularity-write", "Double Strikethrough"), NewCharMutator(fn(c CharProps) void capture(on) {
+            c.SetDstrike(TriOf(on))
+        }))
+    }
+    if name == "superscript" {
+        const on = WriteActionsCurrent(r).Valign() != VAlign.Super
+        WriteActionsFmt(r, i18n.TrIn("singularity-write", "Superscript"), NewCharMutator(fn(c CharProps) void capture(on) {
+            c.SetValign(VAlign.Super if on else VAlign.Baseline)
+        }))
+    }
+    if name == "subscript" {
+        const on = WriteActionsCurrent(r).Valign() != VAlign.Sub
+        WriteActionsFmt(r, i18n.TrIn("singularity-write", "Subscript"), NewCharMutator(fn(c CharProps) void capture(on) {
+            c.SetValign(VAlign.Sub if on else VAlign.Baseline)
+        }))
+    }
+    if name == "smallcaps" {
+        const on = WriteActionsCurrent(r).Caps() != Caps.Small
+        WriteActionsFmt(r, i18n.TrIn("singularity-write", "Small Caps"), NewCharMutator(fn(c CharProps) void capture(on) {
+            c.SetCaps(Caps.Small if on else Caps.None)
+        }))
+    }
+    if name == "allcaps" {
+        const on = WriteActionsCurrent(r).Caps() != Caps.All
+        WriteActionsFmt(r, i18n.TrIn("singularity-write", "All Caps"), NewCharMutator(fn(c CharProps) void capture(on) {
+            c.SetCaps(Caps.All if on else Caps.None)
+        }))
+    }
+    if name == "grow-font" || name == "shrink-font" {
+        const cur = WriteActionsCurrent(r).Size() if WriteActionsCurrent(r).Size() > 0.0 else 11.0
+        const steps = cells.RealsOf([8.0, 9.0, 10.0, 10.5, 11.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 24.0, 26.0, 28.0, 36.0, 48.0, 72.0])
+        const nv = values.NewRealVar(cur)
+        if name == "grow-font" {
+            nv.Set(cur + 1.0)
+            for s in steps.Items() {
+                if s > cur {
+                    nv.Set(s)
+                    break
+                }
+            }
+        } else {
+            nv.Set(numeric.Max(1.0, cur - 1.0))
+            for i in range(steps.Size() - 1, 0 - 1, -1) {
+                if steps.At(i) < cur {
+                    nv.Set(steps.At(i))
+                    break
+                }
+            }
+        }
+        const nv2 = nv.Clone()
+        WriteActionsFmt(r, i18n.TrIn("singularity-write", "Font Size"), NewCharMutator(fn(c CharProps) void capture($nv2) {
+            c.SetSize(nv2.Get())
+        }))
+    }
+    if name == "size" {
+        const sz = p.GetDouble() if !p.IsNull() && p.IsOfType("d") else 11.0
+        WriteActionsFmt(r, i18n.TrIn("singularity-write", "Font Size"), NewCharMutator(fn(c CharProps) void capture(sz) {
+            c.SetSize(sz)
+        }))
+    }
+    if name == "font" {
+        const sp2 = strings.Copy(sp)
+        WriteActionsFmt(r, i18n.TrIn("singularity-write", "Font"), NewCharMutator(fn(c CharProps) void capture($sp2) {
+            c.SetFont(.Some(strings.Copy(sp2)))
+        }))
+    }
+    if name == "text-color" {
+        const colValue = .None if sp == "" || sp == "auto" else .Some(strings.Copy(sp))
+        const colValue2 = cells.CopyOption(colValue)
+        WriteActionsFmt(r, i18n.TrIn("singularity-write", "Font Color"), NewCharMutator(fn(c CharProps) void capture($colValue2) {
+            c.SetColor(cells.CopyOption(colValue2))
+        }))
+        r.Fbar().ColorFace().ApplyColor(colValue)
+    }
+    if name == "highlight" {
+        const hl = .None if sp == "" || sp == "none" else .Some(strings.Copy(sp))
+        const hl2 = cells.CopyOption(hl)
+        WriteActionsFmt(r, i18n.TrIn("singularity-write", "Highlight"), NewCharMutator(fn(c CharProps) void capture($hl2) {
+            c.SetHighlight(cells.CopyOption(hl2))
+        }))
+        r.Fbar().HighlightFace().ApplyColor(hl)
+    }
+    if name == "text-color-menu" {
+        WriteDialogsColorMenu(r, false)
+    }
+    if name == "highlight-menu" {
+        WriteDialogsColorMenu(r, true)
+    }
+    if name == "clear-formatting" {
+        while true {
+            if !r.Editable() break
+            ed.Checkpoint(i18n.TrIn("singularity-write", "Clear Formatting"), false)
+            if ed.HasSelection() {
+                ed.FormatChars(NewCharMutator(fn(c CharProps) void {
+                    const link = c.Link()
+                    const fresh = NewCharProps()
+                    fresh.SetLink(cells.CopyOption(link))
+                    fresh.SetStyle(.Some("Hyperlink") if !link.IsNone() else .None)
+                    c.SetFont(.None)
+                    c.SetSize(0.0)
+                    c.SetBold(Tri.Inherit)
+                    c.SetItalic(Tri.Inherit)
+                    c.SetStrike(Tri.Inherit)
+                    c.SetDstrike(Tri.Inherit)
+                    c.SetUnderline(Underline.Inherit)
+                    c.SetCaps(Caps.Inherit)
+                    c.SetValign(VAlign.Inherit)
+                    c.SetColor(.None)
+                    c.SetHighlight(.None)
+                    c.SetShading(.None)
+                    c.SetSpacing(values.Gap())
+                    c.SetPosition(values.Gap())
+                    c.SetStyle(fresh.Style())
+                }))
+            }
+            ed.FormatParagraphs(NewParaMutator(fn(q Paragraph) void {
+                q.SetStyle("Normal")
+                const nid = q.Props().NumId()
+                const lvl = q.Props().NumLevel()
+                q.SetProps(NewParaProps())
+                q.Props().SetNumId(nid)
+                q.Props().SetNumLevel(lvl)
+            }))
+            viewValue.SetPending(NoCharProps())
+            break
+        }
+    }
+    if name == "font-dialog" {
+        WriteDialogsFont(r)
+    }
+    if name == "paragraph-dialog" {
+        WriteDialogsParagraph(r)
+    }
+    if name == "align" {
+        while true {
+            const a = Align.Center if sp == "center" else (Align.Right if sp == "right" else (Align.Justify if sp == "justify" else Align.Left))
+            const cellImg = viewValue.SelectedObj()
+            if !cellImg.IsNull() && cellImg.Item().IsFloatingInline() && cellImg.Item().AsFloatingInline().Floating() {
+                ed.Checkpoint(i18n.TrIn("singularity-write", "Align Object"), false)
+                const fo = cellImg.Item().AsFloatingInline()
+                fo.SetHalign(HAlignObj.Center if a == Align.Center else (HAlignObj.Right if a == Align.Right else HAlignObj.Left))
+                cellImg.Para().base.Touch()
+                ed.EmitChanged()
+                break
+            }
+            WriteActionsPara(r, i18n.TrIn("singularity-write", "Alignment"), NewParaMutator(fn(q Paragraph) void capture(a) {
+                q.Props().SetAlign(a)
+            }))
+            break
+        }
+    }
+    if name == "line-spacing" {
+        const ls = values.ParseReal(sp)
+        WriteActionsPara(r, i18n.TrIn("singularity-write", "Line Spacing"), NewParaMutator(fn(q Paragraph) void capture(ls) {
+            q.Props().SetLine(ls)
+            q.Props().SetLineRule(LineRule.Auto)
+        }))
+    }
+    if name == "space-before" {
+        const doc2 = doc.Clone()
+        WriteActionsPara(r, i18n.TrIn("singularity-write", "Spacing"), NewParaMutator(fn(q Paragraph) void capture($doc2) {
+            const pp = doc2.Styles().ResolvePara(q)
+            q.Props().SetSpaceBefore(12.0 if numeric.IsNaN(pp.SpaceBefore()) || pp.SpaceBefore() < 1.0 else 0.0)
+        }))
+    }
+    if name == "space-after" {
+        const doc2 = doc.Clone()
+        WriteActionsPara(r, i18n.TrIn("singularity-write", "Spacing"), NewParaMutator(fn(q Paragraph) void capture($doc2) {
+            const pp = doc2.Styles().ResolvePara(q)
+            q.Props().SetSpaceAfter(8.0 if numeric.IsNaN(pp.SpaceAfter()) || pp.SpaceAfter() < 1.0 else 0.0)
+        }))
+    }
+    if name == "indent-more" {
+        while true {
+            if !r.Editable() break
+            ed.Checkpoint(i18n.TrIn("singularity-write", "Indent"), false)
+            ed.ChangeLevel(1)
+            break
+        }
+    }
+    if name == "indent-less" {
+        while true {
+            if !r.Editable() break
+            ed.Checkpoint(i18n.TrIn("singularity-write", "Indent"), false)
+            ed.ChangeLevel(-1)
+            break
+        }
+    }
+    if name == "bullets" {
+        while true {
+            if !r.Editable() break
+            ed.Checkpoint(i18n.TrIn("singularity-write", "Bullets"), false)
+            ed.ToggleList(false)
+            break
+        }
+    }
+    if name == "numbering" {
+        while true {
+            if !r.Editable() break
+            ed.Checkpoint(i18n.TrIn("singularity-write", "Numbering"), false)
+            ed.ToggleList(true)
+            break
+        }
+    }
+    if name == "multilevel" {
+        WriteDialogsListGallery(r)
+    }
+    if name == "restart-numbering" {
+        ed.Checkpoint(i18n.TrIn("singularity-write", "Restart Numbering"), false)
+        ed.RestartNumbering()
+    }
+    if name == "style" {
+        while true {
+            if !r.Editable() break
+            ed.Checkpoint(i18n.TrIn("singularity-write", "Style"), false)
+            ed.SetStyle(sp)
+            break
+        }
+    }
+    if name == "styles-pane" {
+        r.ShowRight("styles")
+    }
+    if name == "new-style" {
+        WriteDialogsStyleEditor(r, NoStyle())
+    }
+    if name == "modify-style" {
+        WriteDialogsStyleEditor(r, doc.Styles().Get(.Some(ed.Focus().Para().Style())))
+    }
+    if name == "manage-styles" {
+        r.ShowRight("styles")
+    }
+    if name == "style-set" {
+        ed.Checkpoint(i18n.TrIn("singularity-write", "Style Set"), false)
+        StyleSetsApply(doc, sp)
+        r.TouchAll()
+        r.Fbar().SetStyles(doc)
+    }
+    if name == "change-case" {
+        while true {
+            if !r.Editable() || !ed.HasSelection() break
+            ed.Checkpoint(i18n.TrIn("singularity-write", "Change Case"), false)
+            var a = NoPos()
+            var b = NoPos()
+            ed.Ordered(&a, &b)
+            for q in StoryBetween(doc, a, b).Items() {
+                const s0 = a.Offset() if q.Same(a.Para()) else 0
+                const e0 = b.Offset() if q.Same(b.Para()) else q.Length()
+                const start = values.NewFlagVar(true)
+                const sp2 = strings.Copy(sp)
+                const start2 = start.Clone()
+                q.ForRange(s0, e0, NewInlineFunc(fn(it Inline) void capture($sp2, $start2) {
+                    const tr = it.AsTextRun()
+                    if tr.IsNull() return
+                    var result bool = start2.Get()
+                    const outcome = WriteActionsChangeCase(tr.Text(), sp2, &result)
+                    start2.Set(result)
+                    tr.SetText(strings.Copy(outcome))
+                }))
+                q.base.Touch()
+            }
+            ed.Select(a, b)
+            ed.EmitChanged()
+            break
+        }
+    }
+    if name == "page-break" {
+        while true {
+            if !r.Editable() break
+            ed.Checkpoint(i18n.TrIn("singularity-write", "Page Break"), false)
+            ed.InsertInline(NewBreak(BreakKind.Page).base)
+            break
+        }
+    }
+    if name == "column-break" {
+        while true {
+            if !r.Editable() break
+            ed.Checkpoint(i18n.TrIn("singularity-write", "Column Break"), false)
+            ed.InsertInline(NewBreak(BreakKind.Column).base)
+            break
+        }
+    }
+    if name == "section-break" {
+        WriteActionsSectionBreak(r, sp)
+    }
+    if name == "table-dialog" {
+        WriteDialogsInsertTable(r)
+    }
+    if name == "picture" {
+        WriteDialogsPickPicture(r)
+    }
+    if name == "shape" {
+        var k = ShapeKind.Rect
+        if sp == "round" {
+            k = ShapeKind.RoundRect
+        }
+        if sp == "ellipse" {
+            k = ShapeKind.Ellipse
+        }
+        if sp == "line" {
+            k = ShapeKind.Line
+        }
+        if sp == "arrow" {
+            k = ShapeKind.Arrow
+        }
+        if sp == "triangle" {
+            k = ShapeKind.Triangle
+        }
+        r.InsertShape(k)
+    }
+    if name == "textbox" {
+        r.InsertShape(ShapeKind.TextBox)
+    }
+    if name == "equation-gallery" {
+        WriteDialogsEquationGallery(r)
+    }
+    if name == "wordart" {
+        WriteDialogsWordart(r)
+    }
+    if name == "chart" {
+        WriteDialogsChart(r, NoChartRun())
+    }
+    if name == "update-charts" {
+        const r2 = r.Clone()
+        fibers.Start(fn() void capture($r2) {
+            r2.UpdateLinkedCharts()
+        })
+    }
+    if name == "equation" {
+        const r2 = r.Clone()
+        fibers.Start(fn() void capture($r2) {
+            r2.InsertEquation(true)
+        })
+    }
+    if name == "equation-inline" {
+        const r2 = r.Clone()
+        fibers.Start(fn() void capture($r2) {
+            r2.InsertEquation(false)
+        })
+    }
+    if name == "symbol" {
+        WriteDialogsSymbol(r)
+    }
+    if name == "footnote" {
+        r.InsertNote(NoteKind.Footnote)
+    }
+    if name == "endnote" {
+        r.InsertNote(NoteKind.Endnote)
+    }
+    if name == "new-comment" {
+        r.InsertComment(true)
+    }
+    if name == "delete-comment" {
+        if !viewValue.ActiveComment().IsNone() {
+            r.DeleteComment(cells.OrEmpty(viewValue.ActiveComment()))
+        }
+    }
+    if name == "resolve-comment" {
+        if !viewValue.ActiveComment().IsNone() {
+            const c = doc.FindComment(cells.OrEmpty(viewValue.ActiveComment()))
+            if !c.IsNull() {
+                ed.Checkpoint(i18n.TrIn("singularity-write", "Resolve Comment"), false)
+                c.SetDone(!c.Done())
+                ed.EmitChanged()
+                r.CommentsPane().Refresh()
+            }
+        }
+    }
+    if name == "comment-reply" {
+        if !viewValue.ActiveComment().IsNone() {
+            r.CommentsPane().Reply(cells.OrEmpty(viewValue.ActiveComment()))
+        }
+    }
+    if name == "next-comment" || name == "prev-comment" {
+        while true {
+            const ids = r.CommentOrder()
+            if ids.Size() == 0 {
+                r.EmitToast(i18n.TrIn("singularity-write", "There are no comments."))
+                break
+            }
+            var ci = ids.IndexOf(cells.OrEmpty(viewValue.ActiveComment())) if !viewValue.ActiveComment().IsNone() else -1
+            ci = (ci + 1) % ids.Size() if name == "next-comment" else (ids.Size() - 1 if ci <= 0 else ci - 1)
+            r.GotoComment(ids.At(ci))
+            r.ShowRight("comments")
+            r.CommentsPane().FocusComment(ids.At(ci), false)
+            break
+        }
+    }
+    if name == "comments-pane" {
+        viewValue.SetShowComments(true)
+        r.ShowRight("comments")
+        viewValue.RelayoutNow()
+    }
+    if name == "bookmark" {
+        WriteDialogsBookmark(r)
+    }
+    if name == "link" {
+        WriteDialogsHyperlink(r)
+    }
+    if name == "remove-link" {
+        while true {
+            if !r.Editable() break
+            var a = NoPos()
+            var b = NoPos()
+            if !ed.HasSelection() {
+                const it = ed.Focus().Para().InlineAt(ed.Focus().Offset())
+                if !it.IsNull() && !it.Props().Link().IsNone() {
+                    const off = ed.Focus().Para().OffsetOf(it)
+                    ed.Select(NewPos(ed.Focus().Para(), off), NewPos(ed.Focus().Para(), off + it.Length()))
+                }
+            }
+            ed.Checkpoint(i18n.TrIn("singularity-write", "Remove Link"), false)
+            ed.FormatChars(NewCharMutator(fn(c CharProps) void {
+                c.SetLink(.None)
+                if cells.IsText(c.Style(), "Hyperlink") {
+                    c.SetStyle(.None)
+                }
+            }))
+            ed.Ordered(&a, &b)
+            ed.SetCaret(b, false)
+            break
+        }
+    }
+    if name == "cross-reference" {
+        WriteDialogsCrossReference(r)
+    }
+    if name == "caption" {
+        WriteDialogsCaption(r)
+    }
+    if name == "field" {
+        WriteDialogsField(r)
+    }
+    if name == "date-time" {
+        WriteDialogsDateTime(r)
+    }
+    if name == "page-number" {
+        WriteDialogsPageNumbers(r, sp)
+    }
+    if name == "toc" {
+        WriteActionsInsertBlockField(r, FieldUpdaterMakeToc(3))
+    }
+    if name == "tof" {
+        WriteActionsInsertBlockField(r, NewFieldBlock("TOC \\h \\z \\c \"Figure\""))
+    }
+    if name == "index" {
+        WriteActionsInsertBlockField(r, NewFieldBlock("INDEX \\e \"\t\" \\h \"A\" \\c \"2\""))
+    }
+    if name == "bibliography" {
+        WriteActionsInsertBlockField(r, NewFieldBlock("BIBLIOGRAPHY"))
+    }
+    if name == "index-entry" {
+        WriteDialogsIndexEntry(r)
+    }
+    if name == "citation" {
+        WriteDialogsCitation(r)
+    }
+    if name == "sources" {
+        WriteDialogsSources(r)
+    }
+    if name == "bib-style" {
+        ed.Checkpoint(i18n.TrIn("singularity-write", "Bibliography Style"), false)
+        doc.SetBibStyle(strings.Copy(sp))
+        r.UpdateFields()
+    }
+    if name == "header" || name == "footer" {
+        const pg = viewValue.LineFor(ed.Focus()).Page() if !viewValue.LineFor(ed.Focus()).IsNull() else viewValue.VisiblePage()
+        if viewValue.Mode() != ViewMode.Print {
+            r.SetViewMode("print")
+        }
+        viewValue.EnterHeader(pg, name == "header")
+    }
+    if name == "watermark" {
+        WriteDialogsWatermark(r)
+    }
+    if name == "dropcap" {
+        WriteDialogsDropcap(r)
+    }
+    if name == "checkbox-field" || name == "text-field" || name == "dropdown-field" {
+        const ff = NewFormField(FormKind.Checkbox if name == "checkbox-field" else (FormKind.Text if name == "text-field" else FormKind.Dropdown))
+        if ff.Kind() == FormKind.Dropdown {
+            ff.SetOptions(cells.TextsOf([i18n.TrIn("singularity-write", "Choose an item.")]))
+        }
+        if ff.Kind() == FormKind.Text {
+            ff.SetPlaceholder(i18n.TrIn("singularity-write", "Click to enter text."))
+        }
+        ed.Checkpoint(i18n.TrIn("singularity-write", "Insert Form Field"), false)
+        ed.InsertInline(ff.base)
+    }
+    if name == "page-setup" {
+        WriteDialogsPageSetup(r)
+    }
+    if name == "columns" {
+        WriteDialogsColumns(r)
+    }
+    if name == "borders" {
+        WriteDialogsBorders(r)
+    }
+    if name == "page-color" {
+        WriteDialogsPageColor(r)
+    }
+    if name == "page-borders" {
+        WriteDialogsPageBorders(r)
+    }
+    if name == "orientation" {
+        ed.Checkpoint(i18n.TrIn("singularity-write", "Orientation"), false)
+        doc.SectionFor(ed.Focus().Para().base).SetOrientation(sp == "landscape")
+        r.TouchAll()
+    }
+    if name == "hyphenation" {
+        ed.Checkpoint(i18n.TrIn("singularity-write", "Hyphenation"), false)
+        doc.SetHyphenate(!doc.Hyphenate())
+        viewValue.Opts().SetHyphenate(doc.Hyphenate())
+        if doc.Hyphenate() && !HyphenatorGetDefault().Available(doc.Lang()) {
+            r.EmitToast(i18n.TrIn("singularity-write", "No hyphenation patterns are installed for this language."))
+        }
+        viewValue.Engine().Invalidate()
+        r.TouchAll()
+    }
+    if name == "line-numbers" {
+        ed.Checkpoint(i18n.TrIn("singularity-write", "Line Numbers"), false)
+        const ln = doc.SectionFor(ed.Focus().Para().base)
+        ln.SetLineNumbers(!ln.LineNumbers())
+        r.TouchAll()
+    }
+    if name == "spelling" {
+        r.CheckPane().StartSpelling()
+        r.ShowRight("check")
+    }
+    if name == "thesaurus" {
+        var s0 = 0
+        var e0 = 0
+        ed.WordAt(ed.Focus(), &s0, &e0)
+        WriteDialogsThesaurus(r, ed.SelectedText() if ed.HasSelection() else Usub(ed.Focus().Para().Text(), s0, e0))
+    }
+    if name == "word-count" {
+        WriteDialogsWordCount(r)
+    }
+    if name == "language" {
+        WriteDialogsLanguage(r)
+    }
+    if name == "track-changes" {
+        while true {
+            if doc.Protection().Enforced() && doc.Protection().Kind() == ProtectKind.Tracked {
+                r.EmitToast(i18n.TrIn("singularity-write", "The document is protected: changes are always tracked."))
+                break
+            }
+            doc.SetTrackChanges(!doc.TrackChanges())
+            r.SetModified(true)
+            r.EmitTitleChanged()
+            r.UpdateStatus()
+            r.EmitStateChanged()
+            break
+        }
+    }
+    if name == "accept" {
+        r.ResolveCurrent(true)
+    }
+    if name == "reject" {
+        r.ResolveCurrent(false)
+    }
+    if name == "accept-all" || name == "reject-all" {
+        ed.Checkpoint(i18n.TrIn("singularity-write", "Accept All Changes") if name == "accept-all" else i18n.TrIn("singularity-write", "Reject All Changes"), false)
+        const n = ReviewResolveAll(doc, name == "accept-all", .None)
+        r.TouchAll()
+        r.EmitToast(i18n.Fill1(i18n.TrNIn("singularity-write", "%d change resolved", "%d changes resolved", n), format.I32(n)))
+        r.ReviewPane().Refresh()
+    }
+    if name == "next-change" {
+        r.GotoRevision(1)
+    }
+    if name == "prev-change" {
+        r.GotoRevision(-1)
+    }
+    if name == "review-pane" {
+        r.ShowRight("review")
+    }
+    if name == "markup" {
+        if sp == "simple" {
+            viewValue.Opts().SetMarkup(ViewMarkup.Simple)
+        }
+        if sp == "none" {
+            viewValue.Opts().SetMarkup(ViewMarkup.Final)
+        }
+        if sp == "original" {
+            viewValue.Opts().SetMarkup(ViewMarkup.Original)
+        }
+        if sp != "simple" && sp != "none" && sp != "original" {
+            viewValue.Opts().SetMarkup(ViewMarkup.All)
+        }
+        viewValue.Engine().Invalidate()
+        viewValue.RelayoutNow()
+        r.EmitStateChanged()
+    }
+    if name == "compare" {
+        WriteDialogsCompare(r, false)
+    }
+    if name == "combine" {
+        WriteDialogsCompare(r, true)
+    }
+    if name == "protect" {
+        WriteDialogsProtect(r)
+    }
+    if name == "accessibility" {
+        r.CheckPane().StartAccessibility()
+        r.ShowRight("check")
+    }
+    if name == "live-share" {
+        WriteDialogsLiveShare(r)
+    }
+    if name == "run-script" {
+        discard r.RunScript(sp)
+    }
+    if name == "script-new" {
+        WriteDialogsScriptEditor(r, .None)
+    }
+    if name == "live-host" {
+        var failure Option<values.Fault> = .None
+        while true {
+            const done = r.StartLiveHost() else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            r.View().base.GetClipboard().SetText(r.Live().Link())
+            r.EmitToast(i18n.TrIn("singularity-write", "Live session started. The link is on the clipboard."))
+            break
+        }
+        match failure {
+            Some(e): {
+                r.EmitToast(e.Message)
+            }
+            None: {}
+        }
+    }
+    if name == "live-join" {
+        const r2 = r.Clone()
+        const sp2 = strings.Copy(sp)
+        fibers.Start(fn() void capture($r2, $sp2) {
+            const outcome = r2.JoinLive(sp2)
+            var failure Option<values.Fault> = .None
+            while true {
+                const done = outcome else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                discard done
+                r2.EmitToast(i18n.TrIn("singularity-write", "Joined the live document."))
+                break
+            }
+            match failure {
+                Some(e): {
+                    r2.EmitToast(e.Message)
+                }
+                None: {}
+            }
+        })
+    }
+    if name == "live-folder-start" || name == "live-folder-join" {
+        var failure Option<values.Fault> = .None
+        while true {
+            const done = r.StartLiveFolder(values.JoinPath([strings.Copy(sp), ".write-live"]), name == "live-folder-start") else fault {
+                failure = .Some(fault)
+                break
+            }
+            discard done
+            break
+        }
+        match failure {
+            Some(e): {
+                r.EmitToast(e.Message)
+            }
+            None: {}
+        }
+    }
+    if name == "live-stop" {
+        r.StopLive()
+    }
+    if name == "translate" {
+        WriteDialogsTranslate(r)
+    }
+    if name == "dictate" {
+        DictationToggle(r)
+    }
+    if name == "read-aloud" {
+        ReadAloudToggle(r)
+    }
+    if name == "merge-recipients" {
+        WriteDialogsMergeRecipients(r)
+    }
+    if name == "merge-field" {
+        WriteDialogsMergeField(r)
+    }
+    if name == "merge-preview" {
+        while true {
+            if r.MergeDs().IsNull() || r.MergeDs().Records().Size() == 0 {
+                r.EmitToast(i18n.TrIn("singularity-write", "Select recipients first."))
+                break
+            }
+            r.SetMergePreview(!r.MergePreview())
+            viewValue.Engine().SetMergeRecord(r.MergeDs().Records().At(r.MergeIndex()) if r.MergePreview() else cells.NullMap<String, String>())
+            r.TouchAll()
+            r.UpdateStatus()
+            break
+        }
+    }
+    if name == "merge-next" || name == "merge-prev" {
+        while true {
+            if r.MergeDs().IsNull() || r.MergeDs().Records().Size() == 0 break
+            r.SetMergeIndex((r.MergeIndex() + (1 if name == "merge-next" else -1) + r.MergeDs().Records().Size()) % r.MergeDs().Records().Size())
+            if r.MergePreview() {
+                viewValue.Engine().SetMergeRecord(r.MergeDs().Records().At(r.MergeIndex()))
+            }
+            r.TouchAll()
+            r.UpdateStatus()
+            break
+        }
+    }
+    if name == "merge-finish" {
+        const r2 = r.Clone()
+        const sp2 = strings.Copy(sp)
+        fibers.Start(fn() void capture($r2, $sp2) {
+            WriteFilesFinishMerge(r2, sp2)
+        })
+    }
+    if name == "envelopes" {
+        WriteDialogsEnvelopes(r)
+    }
+    if name == "labels" {
+        WriteDialogsLabels(r)
+    }
+    if name == "table-op" {
+        while true {
+            if !r.Editable() break
+            ed.Checkpoint(i18n.TrIn("singularity-write", "Table"), false)
+            if !ed.TableOp(sp) {
+                r.EmitToast(i18n.TrIn("singularity-write", "Place the cursor in a table first."))
+            }
+            break
+        }
+    }
+    if name == "table-sort" {
+        WriteDialogsSortTable(r)
+    }
+    if name == "table-formula" {
+        WriteDialogsTableFormula(r)
+    }
+    if name == "table-properties" {
+        WriteDialogsTableProperties(r)
+    }
+    if name == "table-style" {
+        while true {
+            const t = ed.TableAt(ed.Focus())
+            if t.IsNull() break
+            ed.Checkpoint(i18n.TrIn("singularity-write", "Table Style"), false)
+            t.SetStyle(.Some(strings.Copy(sp)))
+            if sp != "PlainTable" {
+                t.SetBorderTop(NoBorder())
+                t.SetBorderBottom(NoBorder())
+                t.SetBorderLeft(NoBorder())
+                t.SetBorderRight(NoBorder())
+                t.SetBorderH(NoBorder())
+                t.SetBorderV(NoBorder())
+            }
+            r.TouchAll()
+            break
+        }
+    }
+    if name == "text-to-table" {
+        WriteDialogsTextToTable(r)
+    }
+    if name == "table-to-text" {
+        while true {
+            const tt = ed.TableAt(ed.Focus())
+            if tt.IsNull() || tt.base.Parent().IsNull() break
+            ed.Checkpoint(i18n.TrIn("singularity-write", "Convert Table to Text"), false)
+            const list = tt.base.Parent()
+            var ti = list.Items().IndexOf(tt.base)
+            list.RemoveAt(ti)
+            for row in tt.Rows().Items() {
+                const np = NewParagraph("Normal")
+                var i = 0
+                while i < row.Cells().Size() {
+                    if i > 0 {
+                        np.Inlines().Add(NewTab().base.Clone())
+                    }
+                    const cp = row.Cells().At(i).Blocks().FirstParagraph()
+                    if !cp.IsNull() {
+                        for it in cp.Inlines().Items() {
+                            np.Inlines().Add(it.Copy())
+                        }
+                    }
+                    i += 1
+                }
+                np.Normalize()
+                const before = ti
+                ti += 1
+                list.Insert(before, np.base)
+            }
+            ed.SetCaret(NewPos(list.Get(ti - 1).AsParagraph(), 0), false)
+            ed.EmitChanged()
+            break
+        }
+    }
+    if name == "macro-record" {
+        if !r.Recording() {
+            r.MacroSteps().Clear()
+            r.SetRecording(true)
+            r.EmitToast(i18n.TrIn("singularity-write", "Recording a macro. Use Stop Recording when you are done."))
+        } else {
+            r.SetRecording(false)
+            WriteDialogsSaveMacro(r)
+        }
+        r.UpdateStatus()
+        r.EmitStateChanged()
+    }
+    if name == "macro-run" || name == "macros" {
+        WriteDialogsMacros(r)
+    }
+    if name == "autocorrect" {
+        WriteDialogsAutocorrect(r)
+    }
+    if name == "update-fields" || name == "update-toc" {
+        ed.Checkpoint(i18n.TrIn("singularity-write", "Update Fields"), false)
+        r.UpdateFields()
+    }
+    if name == "navigation" {
+        r.ShowLeft(!r.SidebarShown())
+    }
+    if name == "ruler" {
+        r.RulerRev().SetRevealChild(!r.RulerRev().GetRevealChild())
+        if !r.Settings().IsNull() {
+            discard r.Settings().SetBoolean("show-ruler", r.RulerRev().GetRevealChild())
+        }
+        r.EmitStateChanged()
+    }
+    if name == "marks" {
+        viewValue.Opts().SetFormattingMarks(!viewValue.Opts().FormattingMarks())
+        viewValue.base.QueueDraw()
+        r.EmitStateChanged()
+    }
+    if name == "view" {
+        r.SetViewMode(sp)
+    }
+    if name == "zoom" {
+        r.SetZoomNamed(sp)
+    }
+    if name == "zoom-in" {
+        viewValue.ChooseZoom(viewValue.Zoom() * 1.1)
+    }
+    if name == "zoom-out" {
+        viewValue.ChooseZoom(viewValue.Zoom() / 1.1)
+    }
+    if name == "undo" {
+        discard ed.DoUndo()
+    }
+    if name == "redo" {
+        discard ed.DoRedo()
+    }
+    if name == "cut" {
+        r.CopyToClipboard(true)
+    }
+    if name == "copy" {
+        r.CopyToClipboard(false)
+    }
+    if name == "paste" {
+        const r2 = r.Clone()
+        fibers.Start(fn() void capture($r2) {
+            r2.Paste("keep")
+        })
+    }
+    if name == "paste-text" {
+        const r2 = r.Clone()
+        fibers.Start(fn() void capture($r2) {
+            r2.Paste("text")
+        })
+    }
+    if name == "paste-special" {
+        WriteDialogsPasteSpecial(r)
+    }
+    if name == "select-all" {
+        const all = StoryParagraphs(StoryRootOf(doc, ed.Focus().Para()))
+        if all.Size() > 0 {
+            ed.Select(NewPos(all.At(0), 0), NewPos(all.At(all.Size() - 1), all.At(all.Size() - 1).Length()))
+        }
+    }
+    if name == "find" {
+        r.Nav().FocusSearch()
+    }
+    if name == "find-replace" {
+        WriteDialogsFindReplace(r)
+    }
+    if name == "goto" {
+        WriteDialogsGoTo(r)
+    }
+    if name == "format-painter" {
+        if r.PainterProps().IsNull() {
+            r.SetPainterProps(ed.Focus().Para().PropsAt(ed.Focus().Offset()))
+            r.PainterProps().SetLink(.None)
+            r.SetPainterPara(ed.Focus().Para().Props().Copy())
+            r.SetPainterStyle(ed.Focus().Para().Style())
+            r.Fbar().ApplyPainter(true)
+        } else {
+            r.SetPainterProps(NoCharProps())
+            r.Fbar().ApplyPainter(false)
+        }
+    }
+    if name == "properties" {
+        WriteDialogsDocProperties(r)
+    }
+    if name == "versions" {
+        WriteDialogsVersions(r)
+    }
+    if name == "insert-file" {
+        WriteDialogsInsertFile(r)
+    }
+    if name == "reveal-formatting" {
+        WriteDialogsRevealFormatting(r)
+    }
+}
+
+fn WriteActionsChangeCase(t String, mode String, &start bool) String {
+    const sb = cells.NewWriter()
+    var c u32 = 0
+    var i = 0
+    while cells.NextChar(t, &i, &c) {
+        if mode == "upper" {
+            sb.AppendChar(values.UpperChar(c))
+        }
+        if mode == "lower" {
+            sb.AppendChar(values.LowerChar(c))
+        }
+        if mode == "toggle" {
+            sb.AppendChar(values.LowerChar(c) if values.IsUpper(c) else values.UpperChar(c))
+        }
+        if mode == "title" {
+            sb.AppendChar(values.UpperChar(c) if start else values.LowerChar(c))
+        }
+        if mode != "upper" && mode != "lower" && mode != "toggle" && mode != "title" {
+            sb.AppendChar(values.UpperChar(c) if start && cells.IsLetter(c) else (values.LowerChar(c) if cells.IsLetter(c) else c))
+        }
+        if mode == "title" {
+            start = cells.IsSpace(c)
+        } else {
+            if mode != "upper" && mode != "lower" && mode != "toggle" {
+                if c == 46 || c == 33 || c == 63 {
+                    start = true
+                } else {
+                    if cells.IsLetter(c) {
+                        start = false
+                    }
+                }
+            }
+        }
+    }
+    return sb.Text()
+}
+
+struct styleSetsData {
+    made bool
+}
+
+struct StyleSets implements cells.Handle<StyleSets> {
+    cell cells.Cell<styleSetsData>
+
+    fn Clone(self) StyleSets { StyleSets { cell = self.cell.Clone() } }
+
+    fn Same(self, other StyleSets) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoStyleSets() StyleSets { StyleSets { cell = cells.NullCell<styleSetsData>() } }
+
+fn styleSetsFields() styleSetsData {
+
+    styleSetsData {
+        made = true
+    }
+}
+
+fn freshStyleSets() StyleSets {
+
+    StyleSets { cell = cells.NewCell(styleSetsFields()) }
+}
+
+fn NewStyleSets() StyleSets {
+    const made = freshStyleSets()
+    made
+}
+
+fn StyleSetsNames() cells.List<String> {
+    return cells.TextsOf(["default", "classic", "modern", "elegant", "minimal", "technical"])
+}
+
+fn StyleSetsLabel(id String) String {
+    if id == "classic" return i18n.TrIn("singularity-write", "Classic")
+    if id == "modern" return i18n.TrIn("singularity-write", "Modern")
+    if id == "elegant" return i18n.TrIn("singularity-write", "Elegant")
+    if id == "minimal" return i18n.TrIn("singularity-write", "Minimal")
+    if id == "technical" return i18n.TrIn("singularity-write", "Technical")
+    return i18n.TrIn("singularity-write", "Default")
+}
+
+fn StyleSetsApply(doc Document, id String) void {
+    var body = "Liberation Serif"
+    var head = "Liberation Sans"
+    var color = "#2f5496"
+    var size = 11.0
+    if id == "classic" {
+        body = "Liberation Serif"
+        head = "Liberation Serif"
+        color = "#000000"
+        size = 12.0
+    }
+    if id == "modern" {
+        body = "Liberation Sans"
+        head = "Liberation Sans"
+        color = "#0b7a75"
+        size = 10.5
+    }
+    if id == "elegant" {
+        body = "DejaVu Serif"
+        head = "DejaVu Serif"
+        color = "#7a3e65"
+        size = 11.0
+    }
+    if id == "minimal" {
+        body = "Liberation Sans"
+        head = "Liberation Sans"
+        color = "#404040"
+        size = 10.5
+    }
+    if id == "technical" {
+        body = "DejaVu Sans"
+        head = "DejaVu Sans Mono"
+        color = "#1f5f99"
+        size = 10.0
+    }
+    doc.Styles().DefaultChar().SetFont(.Some(strings.Copy(body)))
+    doc.Styles().DefaultChar().SetSize(size)
+    for i in range(1, 9 + 1, 1) {
+        const h = doc.Styles().Get(.Some("Heading" + format.I32(i)))
+        if h.IsNull() continue
+        h.Chr().SetFont(.Some(strings.Copy(head)))
+        h.Chr().SetColor(.Some(strings.Copy(color)))
+    }
+    const t = doc.Styles().Get(.Some("Title"))
+    if !t.IsNull() {
+        t.Chr().SetFont(.Some(strings.Copy(head)))
+        t.Chr().SetColor(.None if id == "default" else .Some(strings.Copy(color)))
+    }
+    doc.Styles().Touch()
+}
+
+struct desktopServicesData {
+    made bool
+}
+
+struct DesktopServices implements cells.Handle<DesktopServices> {
+    cell cells.Cell<desktopServicesData>
+
+    fn Clone(self) DesktopServices { DesktopServices { cell = self.cell.Clone() } }
+
+    fn Same(self, other DesktopServices) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoDesktopServices() DesktopServices { DesktopServices { cell = cells.NullCell<desktopServicesData>() } }
+
+fn desktopServicesFields() desktopServicesData {
+
+    desktopServicesData {
+        made = true
+    }
+}
+
+fn freshDesktopServices() DesktopServices {
+
+    DesktopServices { cell = cells.NewCell(desktopServicesFields()) }
+}
+
+fn NewDesktopServices() DesktopServices {
+    const made = freshDesktopServices()
+    made
+}
+
+fn DesktopServicesPresent(busName String) bool {
+    const bus = sinty.SessionBus() else { return false }
+    const owned = bus.CallSync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner", sinty.VariantTuple1(sinty.VariantText(busName)), 2000) else { return false }
+    if owned.At(0).Bool() return true
+    const names = bus.CallSync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ListActivatableNames", sinty.VariantTuple0(), 2000) else { return false }
+    const all = names.At(0)
+    for at in range(0, all.Len(), 1) {
+        if all.At(at).Text() == busName return true
+    }
+    false
+}
+
+fn DesktopServicesLanguage(r WriteRichEditor) String {
+    const l = r.Doc().Lang() if r.Doc().Lang() != "" else HyphenatorDefaultLang()
+    var u = cells.IndexOfChar(l, 95, 0)
+    if u < 0 {
+        u = cells.IndexOfChar(l, 45, 0)
+    }
+    return cells.Substring(l, 0, u) if u > 0 else strings.Copy(l)
+}
+
+struct dictationData {
+    made bool
+}
+
+struct Dictation implements cells.Handle<Dictation> {
+    cell cells.Cell<dictationData>
+
+    fn Clone(self) Dictation { Dictation { cell = self.cell.Clone() } }
+
+    fn Same(self, other Dictation) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoDictation() Dictation { Dictation { cell = cells.NullCell<dictationData>() } }
+
+fn dictationFields() dictationData {
+
+    dictationData {
+        made = true
+    }
+}
+
+fn freshDictation() Dictation {
+
+    Dictation { cell = cells.NewCell(dictationFields()) }
+}
+
+fn NewDictation() Dictation {
+    const made = freshDictation()
+    made
+}
+
+fn DictationBusName() String { "dev.sinty.Dictation" }
+
+@threadlocal
+var dictationPipelineKept Option<media.Element> = .None
+
+fn DictationPipeline() Option<media.Element> {
+    dictationPipelineKept.With(fn(value Option<media.Element>) Option<media.Element> {
+        const kept = value else { return .None }
+        .Some(kept.Share())
+    })
+}
+
+fn SetDictationPipeline($fresh Option<media.Element>) void {
+    var pending = fresh
+    dictationPipelineKept.Edit(fn(&value Option<media.Element>) void capture(&pending) { value = replace pending with .None })
+}
+
+@threadlocal
+var dictationChunkKept String = ""
+
+fn DictationChunk() String { dictationChunkKept.With(fn(value String) String { strings.Copy(value) }) }
+
+fn SetDictationChunk(fresh String) void {
+    dictationChunkKept.Edit(fn(&value String) void capture(fresh) { value = strings.Copy(fresh) })
+}
+
+@threadlocal
+var dictationRotateIdKept u32 = 0
+
+fn DictationRotateId() u32 { dictationRotateIdKept.With(fn(value u32) u32 { value }) }
+
+fn SetDictationRotateId(fresh u32) void {
+    dictationRotateIdKept.Edit(fn(&value u32) void capture(fresh) { value = fresh })
+}
+
+@threadlocal
+var dictationEditorKept WriteRichEditor = NoWriteRichEditor()
+
+fn DictationEditor() WriteRichEditor { dictationEditorKept.With(fn(value WriteRichEditor) WriteRichEditor { value.Clone() }) }
+
+fn SetDictationEditor(fresh WriteRichEditor) void {
+    dictationEditorKept.Edit(fn(&value WriteRichEditor) void capture(fresh) { value = fresh.Clone() })
+}
+
+@threadlocal
+var dictationPendingKept i32 = 0
+
+fn DictationPending() i32 { dictationPendingKept.With(fn(value i32) i32 { value }) }
+
+fn SetDictationPending(fresh i32) void {
+    dictationPendingKept.Edit(fn(&value i32) void capture(fresh) { value = fresh })
+}
+
+fn DictationActive() bool {
+    return !DictationPipeline().IsNone()
+}
+
+fn DictationSource() Option<String> {
+    const v = values.EnvironmentText("SINGULARITY_WRITE_AUDIO_SOURCE")
+    if !v.IsNone() && cells.Strip(cells.OrEmpty(v)) != "" return .Some(cells.Strip(cells.OrEmpty(v)))
+    for s in cells.TextsOf(["autoaudiosrc", "pipewiresrc", "pulsesrc"]).Items() {
+        if media.HasElement(s) return .Some(strings.Copy(s))
+    }
+    return .None
+}
+
+fn DictationStartChunk() bool {
+    const src = DictationSource() else { return false }
+    if !media.HasElement("wavenc") return false
+    const chunk = values.JoinPath([values.TemporaryDirectory(), "write-dictation-" + values.NewUuid() + ".wav"])
+    SetDictationChunk(chunk)
+    const pipeline = media.ParsePipeline(src + " ! queue ! audioconvert ! audioresample ! audio/x-raw,format=S16LE,rate=16000,channels=1 ! wavenc ! filesink name=sink") else { return false }
+    match pipeline.Find("sink") {
+        Some(sink): { discard sink.SetText("location", chunk) }
+        None: {}
+    }
+    if !pipeline.SetState(.Playing) {
+        discard pipeline.SetState(.Null)
+        return false
+    }
+    SetDictationPipeline(.Some($pipeline))
+    true
+}
+
+fn DictationFinishChunk() String {
+    const pipeline = DictationPipeline() else { return "" }
+    discard pipeline.SendEnd()
+    match pipeline.Bus() {
+        Some(bus): { waitDictationEnd(bus) }
+        None: {}
+    }
+    discard pipeline.SetState(.Null)
+    SetDictationPipeline(.None)
+    DictationChunk()
+}
+
+/// Waits up to two seconds for the recording to be written.
+fn waitDictationEnd(bus media.Bus) void {
+    const until = values.MonotonicMicros() + 2000000
+    while true {
+        const left = until - values.MonotonicMicros()
+        if left <= 0 return
+        const message = bus.PopOutcome(left * 1000) else { return }
+        if message.Name() != "async-done" return
+    }
+}
+
+fn DictationTranscribe(path String, lang String) void {
+    SetDictationPending(DictationPending() + 1)
+    var left Option<values.Fault> = .None
+    while true {
+        var failure Option<values.Fault> = .None
+        while true {
+            const reply = callSessionBus(DictationBusName(), "/dev/sinty/Dictation", "dev.sinty.Dictation", "TranscribeFile", sinty.VariantTuple2(sinty.VariantText(path), sinty.VariantText(lang)), 600000) else fault {
+                failure = .Some(fault)
+                break
+            }
+            const text Option<String> = .Some(cells.Strip(reply.At(0).Text()))
+            const r = DictationEditor()
+            if !cells.IsText(text, "") && !r.IsNull() {
+                r.Ed().Checkpoint(i18n.TrIn("singularity-write", "Dictation"), true)
+                const found = r.View().Pending()
+                const props = found.Clone() if !found.IsNull() else r.Ed().PropsForInsert()
+                const off = r.Ed().Focus().Offset()
+                const before = r.Ed().Focus().Para().PlainText(false)
+                const space = off > 0 && !strings.EndsWith(cells.Substring(before, 0, cells.CharOffset(before, off)), " ")
+                r.Ed().InsertText((" " if space else "") + cells.OrEmpty(text), props)
+            }
+            break
+        }
+        match failure {
+            Some(e): {
+                if !DictationEditor().IsNull() {
+                    DictationEditor().EmitToast(i18n.Fill1(i18n.TrIn("singularity-write", "Dictation failed: %s"), e.Message))
+                }
+            }
+            None: {}
+        }
+        break
+    }
+    discard values.RemoveFile(path)
+    SetDictationPending(DictationPending() - 1)
+}
+
+fn DictationToggle(r WriteRichEditor) void {
+    if !DictationPipeline().IsNone() {
+        if DictationRotateId() != 0 {
+            discard sit.RemoveSource(DictationRotateId())
+            SetDictationRotateId(0)
+        }
+        const path = DictationFinishChunk()
+        if path != "" {
+            const path2 = strings.Copy(path)
+            const r2 = r.Clone()
+            fibers.Start(fn() void capture($path2, $r2) {
+                DictationTranscribe(path2, DesktopServicesLanguage(r2))
+            })
+        }
+        r.EmitToast(i18n.TrIn("singularity-write", "Dictation stopped."))
+        r.UpdateStatus()
+        return
+    }
+    if !DesktopServicesPresent(DictationBusName()) {
+        r.EmitToast(i18n.TrIn("singularity-write", "Desktop dictation unavailable."))
+        return
+    }
+    SetDictationEditor(r.Clone())
+    if !DictationStartChunk() {
+        r.EmitToast(i18n.TrIn("singularity-write", "Couldn't open the microphone."))
+        return
+    }
+    const lang = DesktopServicesLanguage(r)
+    const lang3 = strings.Copy(lang)
+    SetDictationRotateId(sit.AddTimeoutSeconds(0, 6, fn() bool capture($lang3) {
+        const path = DictationFinishChunk()
+        if path != "" {
+            const path2 = strings.Copy(path)
+            const lang2 = strings.Copy(lang3)
+            fibers.Start(fn() void capture($path2, $lang2) {
+                DictationTranscribe(path2, lang2)
+            })
+        }
+        if !DictationStartChunk() {
+            SetDictationRotateId(0)
+            return false
+        }
+        return true
+    }))
+    r.EmitToast(i18n.TrIn("singularity-write", "Dictation started. Speak now; choose Dictate again to stop."))
+    r.UpdateStatus()
+}
+
+struct readAloudData {
+    made bool
+}
+
+struct ReadAloud implements cells.Handle<ReadAloud> {
+    cell cells.Cell<readAloudData>
+
+    fn Clone(self) ReadAloud { ReadAloud { cell = self.cell.Clone() } }
+
+    fn Same(self, other ReadAloud) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoReadAloud() ReadAloud { ReadAloud { cell = cells.NullCell<readAloudData>() } }
+
+fn readAloudFields() readAloudData {
+
+    readAloudData {
+        made = true
+    }
+}
+
+fn freshReadAloud() ReadAloud {
+
+    ReadAloud { cell = cells.NewCell(readAloudFields()) }
+}
+
+fn NewReadAloud() ReadAloud {
+    const made = freshReadAloud()
+    made
+}
+
+@threadlocal
+var readAloudProcKept streams.Subprocess = streams.NoSubprocess()
+
+fn ReadAloudProc() streams.Subprocess { readAloudProcKept.With(fn(value streams.Subprocess) streams.Subprocess { value.Clone() }) }
+
+fn SetReadAloudProc(fresh streams.Subprocess) void {
+    readAloudProcKept.Edit(fn(&value streams.Subprocess) void capture(fresh) { value = fresh.Clone() })
+}
+
+fn ReadAloudProgram() Option<String> {
+    const env = values.EnvironmentText("SINGULARITY_TTS")
+    if !env.IsNone() && !cells.IsText(env, "") return env
+    for p in cells.TextsOf(["spd-say", "espeak-ng", "espeak", "festival"]).Items() {
+        const path = gio.FindProgramInPath(p)
+        if path != "" return .Some(path)
+    }
+    return .None
+}
+
+fn ReadAloudToggle(r WriteRichEditor) void {
+    if !ReadAloudProc().IsNull() {
+        ReadAloudProc().ForceExit()
+        SetReadAloudProc(streams.NoSubprocess())
+        return
+    }
+    const prog = ReadAloudProgram()
+    if prog.IsNone() {
+        r.EmitToast(i18n.TrIn("singularity-write", "No speech synthesizer is installed (for example speech-dispatcher or espeak-ng)."))
+        return
+    }
+    var text Option<String> = .None
+    if r.Ed().HasSelection() {
+        text = .Some(r.Ed().SelectedText())
+    } else {
+        const sb = cells.NewWriter()
+        var on = false
+        for p in StoryParagraphs(r.Doc().Body()).Items() {
+            if p.Same(r.Ed().Focus().Para()) {
+                on = true
+            }
+            if on {
+                sb.Append(p.PlainText(false))
+                sb.Append("\n")
+            }
+        }
+        text = .Some(sb.Text())
+    }
+    if cells.Strip(cells.OrEmpty(text)) == "" return
+    const name = values.BaseName(cells.OrEmpty(prog))
+    var argv = cells.NullList<String>()
+    if name == "spd-say" {
+        argv = cells.TextsOf([cells.OrEmpty(prog), "-w", "-e"])
+    } else {
+        if name == "festival" {
+            argv = cells.TextsOf([cells.OrEmpty(prog), "--tts"])
+        } else {
+            argv = cells.TextsOf([cells.OrEmpty(prog), "--stdin"])
+        }
+    }
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = streams.NewSubprocess(argv, (1 | 8) | 32) else fault {
+            failure = .Some(fault)
+            break
+        }
+        SetReadAloudProc(got.Clone())
+        const input = ReadAloudProc().StdinPipe()
+        var count i64 = 0
+        const got2 = input.WriteAll(values.OctetsOfText(cells.OrEmpty(text)), &count, streams.NoCancellable()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const got3 = input.Close(streams.NoCancellable()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        fibers.Start(fn() void {
+            discard ReadAloudProc().Wait(streams.NoCancellable())
+            SetReadAloudProc(streams.NoSubprocess())
+        })
+        break
+    }
+    match failure {
+        Some(e): {
+            r.EmitToast(e.Message)
+            SetReadAloudProc(streams.NoSubprocess())
+        }
+        None: {}
+    }
+}

@@ -1,0 +1,497 @@
+package write
+
+import sinty
+import sinty.cells
+import sinty.drawing
+import sinty.numeric
+import sinty.values
+import sit
+import std.format
+import std.text as strings
+
+struct writeRulerIndentsChanged {
+    left f64
+    first f64
+    right f64
+}
+
+struct writeRulerMarginsChanged {
+    left f64
+    right f64
+}
+
+struct writeRulerTabMoved {
+    index i32
+    pos f64
+}
+
+struct colorSwatchFaceData {
+    color Option<String>
+    bar Option<sit.DrawingArea>
+    fallback String
+}
+
+struct ColorSwatchFace implements cells.Handle<ColorSwatchFace> {
+    native Option<sit.Box>
+    cell cells.Cell<colorSwatchFaceData>
+
+    fn Clone(self) ColorSwatchFace { ColorSwatchFace { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other ColorSwatchFace) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sit.Box { values.Must(self.native) }
+
+    fn Color(self) Option<String> { cells.Read(self.cell, fn(data colorSwatchFaceData) Option<String> { cells.CopyOption(data.color) }) }
+
+    fn SetColor(self, value Option<String>) void { self.cell.Edit(fn(&data colorSwatchFaceData) void capture(value) { data.color = cells.CopyOption(value) }) }
+
+    fn Bar(self) sit.DrawingArea { cells.Read(self.cell, fn(data colorSwatchFaceData) sit.DrawingArea { values.Must(data.bar) }) }
+
+    fn SetBar(self, value sit.DrawingArea) void { self.cell.Edit(fn(&data colorSwatchFaceData) void capture(value) { data.bar = .Some(value) }) }
+
+    fn Fallback(self) String { cells.Read(self.cell, fn(data colorSwatchFaceData) String { strings.Copy(data.fallback) }) }
+
+    fn SetFallback(self, value String) void { self.cell.Edit(fn(&data colorSwatchFaceData) void capture(value) { data.fallback = strings.Copy(value) }) }
+
+    fn ApplyColor(self, c Option<String>) void {
+        self.SetColor(cells.CopyOption(c))
+        self.Bar().QueueDraw()
+    }
+}
+
+fn NoColorSwatchFace() ColorSwatchFace { ColorSwatchFace { native = .None cell = cells.NullCell<colorSwatchFaceData>() } }
+
+fn colorSwatchFaceFields() colorSwatchFaceData {
+
+    colorSwatchFaceData {
+        color = .None
+        bar = .None
+        fallback = ""
+    }
+}
+
+fn freshColorSwatchFace() ColorSwatchFace {
+    const base = sit.NewBox(sit.Orientation.Horizontal, 0)
+    ColorSwatchFace { native = .Some(base) cell = cells.NewCell(colorSwatchFaceFields()) }
+}
+
+fn NewColorSwatchFace(icon String, fallback String) ColorSwatchFace {
+    const made = freshColorSwatchFace()
+    made.base().SetOrientation(sit.Orientation.Vertical)
+    made.base().SetSpacing(1)
+    made.SetFallback(strings.Copy(fallback))
+    made.base().SetValign(sit.Align.Center)
+    made.base().Append(sit.NewImageFromIconName(icon))
+    made.SetBar(sit.NewDrawingArea())
+    made.Bar().SetSizeRequest(16, 3)
+    const owner = made.Clone()
+    made.Bar().SetDrawFunc(fn(area sit.DrawingArea, cr sit.Canvas, w i32, h i32) void capture($owner) {
+        var r = 0.0
+        var g = 0.0
+        var b = 0.0
+        PaletteRgbd(.Some(cells.Or(owner.Color(), owner.Fallback())), &r, &g, &b)
+        if owner.Color().IsNone() && owner.Fallback() == "none" {
+            cr.SetSourceRgba(0.5, 0.5, 0.5, 0.35)
+        } else {
+            cr.SetSourceRgb(r, g, b)
+        }
+        cr.Rectangle(0.0, 0.0, f64.From(w), f64.From(h))
+        cr.Fill()
+    })
+    made.base().Append(made.Bar())
+    made
+}
+
+struct writeRulerData {
+    viewValue WriteDocView
+    metric bool
+    dragging i32
+    pressX f64
+    indentsChangedEvent cells.Signal<writeRulerIndentsChanged>
+    marginsChangedEvent cells.Signal<writeRulerMarginsChanged>
+    tabAddedEvent cells.Signal<f64>
+    tabRemovedEvent cells.Signal<i32>
+    tabMovedEvent cells.Signal<writeRulerTabMoved>
+}
+
+struct WriteRuler implements cells.Handle<WriteRuler> {
+    native Option<sit.DrawingArea>
+    cell cells.Cell<writeRulerData>
+
+    fn Clone(self) WriteRuler { WriteRuler { native = self.native cell = self.cell.Clone() } }
+
+    fn Same(self, other WriteRuler) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn base(self) sit.DrawingArea { values.Must(self.native) }
+
+    fn View(self) WriteDocView { cells.Read(self.cell, fn(data writeRulerData) WriteDocView { data.viewValue.Clone() }) }
+
+    fn SetView(self, value WriteDocView) void { self.cell.Edit(fn(&data writeRulerData) void capture(value) { data.viewValue = value.Clone() }) }
+
+    fn Metric(self) bool { cells.Read(self.cell, fn(data writeRulerData) bool { data.metric }) }
+
+    fn SetMetric(self, value bool) void { self.cell.Edit(fn(&data writeRulerData) void capture(value) { data.metric = value }) }
+
+    fn Dragging(self) i32 { cells.Read(self.cell, fn(data writeRulerData) i32 { data.dragging }) }
+
+    fn SetDragging(self, value i32) void { self.cell.Edit(fn(&data writeRulerData) void capture(value) { data.dragging = value }) }
+
+    fn PressX(self) f64 { cells.Read(self.cell, fn(data writeRulerData) f64 { data.pressX }) }
+
+    fn SetPressX(self, value f64) void { self.cell.Edit(fn(&data writeRulerData) void capture(value) { data.pressX = value }) }
+
+    fn OnIndentsChanged(self, $handler fn(f64, f64, f64) void) u64 { cells.Read(self.cell, fn(data writeRulerData) cells.Signal<writeRulerIndentsChanged> { data.indentsChangedEvent.Clone() }).Connect(fn(value writeRulerIndentsChanged) void capture($handler) { handler(value.left, value.first, value.right) }) }
+
+    fn EmitIndentsChanged(self, left f64, first f64, right f64) void { cells.Read(self.cell, fn(data writeRulerData) cells.Signal<writeRulerIndentsChanged> { data.indentsChangedEvent.Clone() }).Emit(writeRulerIndentsChanged { left = left first = first right = right }) }
+
+    fn ForgetIndentsChanged(self, id u64) void { cells.Read(self.cell, fn(data writeRulerData) cells.Signal<writeRulerIndentsChanged> { data.indentsChangedEvent.Clone() }).Disconnect(id) }
+
+    fn OnMarginsChanged(self, $handler fn(f64, f64) void) u64 { cells.Read(self.cell, fn(data writeRulerData) cells.Signal<writeRulerMarginsChanged> { data.marginsChangedEvent.Clone() }).Connect(fn(value writeRulerMarginsChanged) void capture($handler) { handler(value.left, value.right) }) }
+
+    fn EmitMarginsChanged(self, left f64, right f64) void { cells.Read(self.cell, fn(data writeRulerData) cells.Signal<writeRulerMarginsChanged> { data.marginsChangedEvent.Clone() }).Emit(writeRulerMarginsChanged { left = left right = right }) }
+
+    fn ForgetMarginsChanged(self, id u64) void { cells.Read(self.cell, fn(data writeRulerData) cells.Signal<writeRulerMarginsChanged> { data.marginsChangedEvent.Clone() }).Disconnect(id) }
+
+    fn OnTabAdded(self, $handler fn(f64) void) u64 { cells.Read(self.cell, fn(data writeRulerData) cells.Signal<f64> { data.tabAddedEvent.Clone() }).Connect($handler) }
+
+    fn EmitTabAdded(self, pos f64) void { cells.Read(self.cell, fn(data writeRulerData) cells.Signal<f64> { data.tabAddedEvent.Clone() }).Emit(pos) }
+
+    fn ForgetTabAdded(self, id u64) void { cells.Read(self.cell, fn(data writeRulerData) cells.Signal<f64> { data.tabAddedEvent.Clone() }).Disconnect(id) }
+
+    fn OnTabRemoved(self, $handler fn(i32) void) u64 { cells.Read(self.cell, fn(data writeRulerData) cells.Signal<i32> { data.tabRemovedEvent.Clone() }).Connect($handler) }
+
+    fn EmitTabRemoved(self, index i32) void { cells.Read(self.cell, fn(data writeRulerData) cells.Signal<i32> { data.tabRemovedEvent.Clone() }).Emit(index) }
+
+    fn ForgetTabRemoved(self, id u64) void { cells.Read(self.cell, fn(data writeRulerData) cells.Signal<i32> { data.tabRemovedEvent.Clone() }).Disconnect(id) }
+
+    fn OnTabMoved(self, $handler fn(i32, f64) void) u64 { cells.Read(self.cell, fn(data writeRulerData) cells.Signal<writeRulerTabMoved> { data.tabMovedEvent.Clone() }).Connect(fn(value writeRulerTabMoved) void capture($handler) { handler(value.index, value.pos) }) }
+
+    fn EmitTabMoved(self, index i32, pos f64) void { cells.Read(self.cell, fn(data writeRulerData) cells.Signal<writeRulerTabMoved> { data.tabMovedEvent.Clone() }).Emit(writeRulerTabMoved { index = index pos = pos }) }
+
+    fn ForgetTabMoved(self, id u64) void { cells.Read(self.cell, fn(data writeRulerData) cells.Signal<writeRulerTabMoved> { data.tabMovedEvent.Clone() }).Disconnect(id) }
+
+    fn DisconnectHandler(self, id u64) void {
+        cells.Read(self.cell, fn(data writeRulerData) cells.Signal<writeRulerIndentsChanged> { data.indentsChangedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data writeRulerData) cells.Signal<writeRulerMarginsChanged> { data.marginsChangedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data writeRulerData) cells.Signal<f64> { data.tabAddedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data writeRulerData) cells.Signal<i32> { data.tabRemovedEvent.Clone() }).Disconnect(id)
+        cells.Read(self.cell, fn(data writeRulerData) cells.Signal<writeRulerTabMoved> { data.tabMovedEvent.Clone() }).Disconnect(id)
+    }
+
+    fn Geometry(self, &x0 f64, &scale f64, &page PageBox, &line LineBox) bool {
+        x0 = 0.0
+        scale = 1.0
+        page = NoPageBox()
+        line = NoLineBox()
+        if self.View().IsNull() || self.View().Lay().IsNull() || self.View().Ed().IsNull() return false
+        line = self.View().LineFor(self.View().Ed().Focus())
+        const pg = line.Page() if !line.IsNull() else self.View().VisiblePage()
+        if pg < 0 || pg >= self.View().Lay().Pages().Size() return false
+        page = self.View().Lay().Pages().At(pg)
+        var wx = 0.0
+        var wy = 0.0
+        self.View().PageToWidget(pg, 0.0, 0.0, &wx, &wy)
+        const dst = self.View().base.ComputePoint(self.base, wx, 0.0) else { return false }
+        x0 = dst[0]
+        scale = self.View().Scale()
+        return true
+    }
+
+    fn Markers(self, &left f64, &first f64, &right f64, &colX f64, &colW f64) void {
+        left = 0.0
+        first = 0.0
+        right = 0.0
+        colX = 72.0
+        colW = 468.0
+        var x0 = 0.0
+        var s = 0.0
+        var page = NoPageBox()
+        var line = NoLineBox()
+        if !self.Geometry(&x0, &s, &page, &line) return
+        colX = line.ClipX0() if !line.IsNull() else page.BodyLeft()
+        colW = line.ClipX1() - line.ClipX0() if !line.IsNull() else page.BodyRight() - page.BodyLeft()
+        const pp = self.View().Doc().Styles().ResolvePara(self.View().Ed().Focus().Para())
+        left = 0.0 if numeric.IsNaN(pp.IndLeft()) else pp.IndLeft()
+        first = 0.0 if numeric.IsNaN(pp.IndFirst()) else pp.IndFirst()
+        right = 0.0 if numeric.IsNaN(pp.IndRight()) else pp.IndRight()
+        if !line.IsNull() && !line.Pl().Label().IsNone() {
+            left = line.Pl().IndLeft()
+            first = line.Pl().LabelX() - line.Pl().IndLeft()
+        }
+    }
+
+    fn Draw(self, area sit.DrawingArea, cr sit.Canvas, w i32, h i32) void {
+        const fg = self.base().GetColor()
+        var x0 = 0.0
+        var s = 0.0
+        var page = NoPageBox()
+        var line = NoLineBox()
+        if !self.Geometry(&x0, &s, &page, &line) return
+        var left = 0.0
+        var first = 0.0
+        var right = 0.0
+        var cx = 0.0
+        var cw = 0.0
+        self.Markers(&left, &first, &right, &cx, &cw)
+        const top = 3.0
+        const bh = f64.From(h - 6)
+        cr.SetSourceRgba(fg.Red, fg.Green, fg.Blue, 0.10)
+        cr.Rectangle(x0, top, page.Width() * s, bh)
+        cr.Fill()
+        cr.SetSourceRgba(fg.Red, fg.Green, fg.Blue, 0.04)
+        cr.Rectangle(x0 + cx * s, top, cw * s, bh)
+        cr.Fill()
+        cr.SetSourceRgba(fg.Red, fg.Green, fg.Blue, 0.12)
+        cr.SetLineWidth(1.0)
+        cr.Rectangle(numeric.Round(x0) + 0.5, top + 0.5, numeric.Round(page.Width() * s) - 1.0, bh - 1.0)
+        cr.Stroke()
+        const unit = 28.3464567 if self.Metric() else 72.0
+        const minor = unit / 4.0 if self.Metric() else unit / 8.0
+        const l = drawing.NewTextLayout(cr)
+        const fd = drawing.NewFontSpec()
+        fd.SetFamily("Inter")
+        fd.SetAbsoluteSize(f64.From(9 * 1024))
+        l.SetFont(fd)
+        const mid = top + bh / 2.0
+        var v = 0.0
+        while v <= page.Width() {
+            const x = numeric.Round(x0 + v * s) + 0.5
+            const idx = values.IntOfF64(numeric.Round(v / minor))
+            const major = idx % (4 if self.Metric() else 8) == 0
+            const half = idx % (2 if self.Metric() else 4) == 0
+            if major {
+                const n = values.IntOfF64(numeric.Round((v - cx) / unit))
+                if n != 0 {
+                    l.SetText(format.I32(values.AbsI32(n)))
+                    var lw = 0
+                    var lh = 0
+                    const size = l.PixelSize()
+                    lw = size.Width
+                    lh = size.Height
+                    cr.SetSourceRgba(fg.Red, fg.Green, fg.Blue, 0.65)
+                    cr.MoveTo(x - f64.From(lw) / 2.0, mid - f64.From(lh) / 2.0)
+                    l.Show(cr)
+                }
+            } else {
+                const len = 6.0 if half else 3.0
+                cr.SetSourceRgba(fg.Red, fg.Green, fg.Blue, 0.45 if half else 0.3)
+                cr.MoveTo(x, mid - len / 2.0)
+                cr.LineTo(x, mid + len / 2.0)
+                cr.Stroke()
+            }
+            v += minor
+        }
+        const lx = x0 + (cx + left) * s
+        const fx = x0 + (cx + left + first) * s
+        const rx = x0 + (cx + cw - right) * s
+        const ac = self.Accent()
+        cr.SetSourceRgba(ac.Red, ac.Green, ac.Blue, 1.0)
+        cr.MoveTo(fx - 5.0, 1.0)
+        cr.LineTo(fx + 5.0, 1.0)
+        cr.LineTo(fx, 8.0)
+        cr.ClosePath()
+        cr.Fill()
+        cr.MoveTo(lx - 5.0, f64.From(h - 1))
+        cr.LineTo(lx + 5.0, f64.From(h - 1))
+        cr.LineTo(lx, f64.From(h - 8))
+        cr.ClosePath()
+        cr.Fill()
+        cr.MoveTo(rx - 5.0, f64.From(h - 1))
+        cr.LineTo(rx + 5.0, f64.From(h - 1))
+        cr.LineTo(rx, f64.From(h - 8))
+        cr.ClosePath()
+        cr.Fill()
+        const pp = self.View().Doc().Styles().ResolvePara(self.View().Ed().Focus().Para())
+        if !pp.Tabs().IsNull() {
+            cr.SetSourceRgba(fg.Red, fg.Green, fg.Blue, 0.85)
+            cr.SetLineWidth(1.5)
+            for t in pp.Tabs().Items() {
+                const tx = x0 + (cx + t.Pos()) * s
+                cr.MoveTo(tx, f64.From(h - 9))
+                cr.LineTo(tx, f64.From(h - 3))
+                if t.Align() == TabAlign.Right {
+                    cr.LineTo(tx - 5.0, f64.From(h - 3))
+                } else {
+                    if t.Align() == TabAlign.Center {
+                        cr.MoveTo(tx - 4.0, f64.From(h - 3))
+                        cr.LineTo(tx + 4.0, f64.From(h - 3))
+                    } else {
+                        cr.LineTo(tx + 5.0, f64.From(h - 3))
+                    }
+                }
+                cr.Stroke()
+            }
+        }
+    }
+
+    fn Accent(self) sit.Rgba {
+        const c = sit.Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+        const parsed = sit.ParseRgba(sinty.CurrentAccentHex())
+        match parsed {
+            Some(color): { c = color }
+            None: {}
+        }
+        if !parsed.IsSome() {
+            const parsed2 = sit.ParseRgba("#3584e4")
+            match parsed2 {
+                Some(color2): { c = color2 }
+                None: {}
+            }
+            discard parsed2.IsSome()
+        }
+        return c
+    }
+
+    fn OnBegin(self, x f64, y f64) void {
+        self.SetPressX(x)
+        self.SetDragging(-1)
+        var x0 = 0.0
+        var s = 0.0
+        var page = NoPageBox()
+        var line = NoLineBox()
+        if !self.Geometry(&x0, &s, &page, &line) return
+        var left = 0.0
+        var first = 0.0
+        var right = 0.0
+        var cx = 0.0
+        var cw = 0.0
+        self.Markers(&left, &first, &right, &cx, &cw)
+        const lx = x0 + (cx + left) * s
+        const fx = x0 + (cx + left + first) * s
+        const rx = x0 + (cx + cw - right) * s
+        if numeric.Abs(x - fx) < 7.0 && y < 11.0 {
+            self.SetDragging(0)
+        } else {
+            if numeric.Abs(x - lx) < 7.0 {
+                self.SetDragging(1)
+            } else {
+                if numeric.Abs(x - rx) < 7.0 {
+                    self.SetDragging(2)
+                } else {
+                    if numeric.Abs(x - (x0 + cx * s)) < 5.0 {
+                        self.SetDragging(3)
+                    } else {
+                        if numeric.Abs(x - (x0 + (cx + cw) * s)) < 5.0 {
+                            self.SetDragging(4)
+                        } else {
+                            const pp = self.View().Doc().Styles().ResolvePara(self.View().Ed().Focus().Para())
+                            if !pp.Tabs().IsNull() {
+                                for i in range(0, pp.Tabs().Size(), 1) {
+                                    if numeric.Abs(x - (x0 + (cx + pp.Tabs().At(i).Pos()) * s)) < 5.0 {
+                                        self.SetDragging(10 + i)
+                                    }
+                                }
+                            }
+                            if self.Dragging() < 0 && x > x0 + cx * s && x < x0 + (cx + cw) * s && y > f64.From(self.base().GetHeight() / 2) {
+                                self.SetDragging(100)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn OnUpdate(self, dx f64, dy f64) void {
+        self.base().QueueDraw()
+    }
+
+    fn OnEnd(self, dx f64, dy f64) void {
+        if self.Dragging() < 0 return
+        var x0 = 0.0
+        var s = 0.0
+        var page = NoPageBox()
+        var line = NoLineBox()
+        if !self.Geometry(&x0, &s, &page, &line) return
+        var left = 0.0
+        var first = 0.0
+        var right = 0.0
+        var cx = 0.0
+        var cw = 0.0
+        self.Markers(&left, &first, &right, &cx, &cw)
+        var pt = (self.PressX() + dx - x0) / s - cx
+        const snap = 28.3464567 / 8.0 if self.Metric() else 72.0 / 16.0
+        pt = numeric.Round(pt / snap) * snap
+        const subject = self.Dragging()
+        if subject == 0 {
+            self.EmitIndentsChanged(left, pt - left, right)
+        }
+        if subject == 1 {
+            self.EmitIndentsChanged(numeric.Max(0.0, pt), left + first - numeric.Max(0.0, pt), right)
+        }
+        if subject == 2 {
+            self.EmitIndentsChanged(left, first, numeric.Max(0.0, cw - pt))
+        }
+        if subject == 3 {
+            self.EmitMarginsChanged(numeric.Max(0.0, (self.PressX() + dx - x0) / s), -1.0)
+        }
+        if subject == 4 {
+            self.EmitMarginsChanged(-1.0, numeric.Max(0.0, page.Width() - (self.PressX() + dx - x0) / s))
+        }
+        if subject == 100 {
+            if numeric.Abs(dx) < 3.0 {
+                self.EmitTabAdded(pt)
+            }
+        }
+        if subject != 0 && subject != 1 && subject != 2 && subject != 3 && subject != 4 && subject != 100 {
+            if self.Dragging() >= 10 {
+                if numeric.Abs(dy) > 18.0 {
+                    self.EmitTabRemoved(self.Dragging() - 10)
+                } else {
+                    self.EmitTabMoved(self.Dragging() - 10, pt)
+                }
+            }
+        }
+        self.SetDragging(-1)
+        self.base().QueueDraw()
+    }
+}
+
+fn NoWriteRuler() WriteRuler { WriteRuler { native = .None cell = cells.NullCell<writeRulerData>() } }
+
+fn writeRulerFields() writeRulerData {
+
+    writeRulerData {
+        viewValue = NoWriteDocView()
+        metric = true
+        dragging = -1
+        pressX = 0.0
+        indentsChangedEvent = cells.NewSignal<writeRulerIndentsChanged>()
+        marginsChangedEvent = cells.NewSignal<writeRulerMarginsChanged>()
+        tabAddedEvent = cells.NewSignal<f64>()
+        tabRemovedEvent = cells.NewSignal<i32>()
+        tabMovedEvent = cells.NewSignal<writeRulerTabMoved>()
+    }
+}
+
+fn freshWriteRuler() WriteRuler {
+    const base = sit.NewDrawingArea()
+    WriteRuler { native = .Some(base) cell = cells.NewCell(writeRulerFields()) }
+}
+
+fn NewWriteRuler() WriteRuler {
+    const made = freshWriteRuler()
+    made.base().AddCssClass("sx-rulers")
+    made.base().AddCssClass("write-ruler")
+    made.base().SetContentHeight(24)
+    made.base().SetHexpand(true)
+    const owner = made.Clone()
+    made.base().SetDrawFunc(fn(value1 sit.DrawingArea, value2 sit.Canvas, value3 i32, value4 i32) void capture($owner) { discard owner.Draw(value1, value2, value3, value4) })
+    const click = sit.NewGestureDrag()
+    const owner2 = made.Clone()
+    discard click.OnDragBegin(fn(value1 f64, value2 f64) void capture($owner2) { discard owner2.OnBegin(value1, value2) })
+    const owner3 = made.Clone()
+    discard click.OnDragUpdate(fn(value1 f64, value2 f64) void capture($owner3) { discard owner3.OnUpdate(value1, value2) })
+    const owner4 = made.Clone()
+    discard click.OnDragEnd(fn(value1 f64, value2 f64) void capture($owner4) { discard owner4.OnEnd(value1, value2) })
+    made.base().AddController(click)
+    made
+}

@@ -1,0 +1,155 @@
+package write
+
+import sinty
+import sinty.cells
+import sinty.fibers
+import sinty.i18n
+import sinty.platform
+import sinty.services
+import sinty.values
+import sit
+import std.text as strings
+import texts
+
+struct cloudFileFuncData {
+    run fn(platform.File) void
+}
+
+struct CloudFileFunc implements cells.Handle<CloudFileFunc> {
+    cell cells.Cell<cloudFileFuncData>
+
+    fn Clone(self) CloudFileFunc { CloudFileFunc { cell = self.cell.Clone() } }
+
+    fn Same(self, other CloudFileFunc) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Call(self, file platform.File) void { self.cell.With(fn(data cloudFileFuncData) void capture(file) { runCloudFileFunc(data.run, file) }) }
+}
+
+fn NoCloudFileFunc() CloudFileFunc { CloudFileFunc { cell = cells.NullCell<cloudFileFuncData>() } }
+
+fn NewCloudFileFunc($run fn(platform.File) void) CloudFileFunc { CloudFileFunc { cell = cells.NewCell<cloudFileFuncData>(cloudFileFuncData { run = run }) } }
+
+fn runCloudFileFunc(call fn(platform.File) void, file platform.File) void { call(file) }
+
+struct cloudActionsData {
+    made bool
+}
+
+struct CloudActions implements cells.Handle<CloudActions> {
+    cell cells.Cell<cloudActionsData>
+
+    fn Clone(self) CloudActions { CloudActions { cell = self.cell.Clone() } }
+
+    fn Same(self, other CloudActions) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoCloudActions() CloudActions { CloudActions { cell = cells.NullCell<cloudActionsData>() } }
+
+fn cloudActionsFields() cloudActionsData {
+
+    cloudActionsData {
+        made = true
+    }
+}
+
+fn freshCloudActions() CloudActions {
+
+    CloudActions { cell = cells.NewCell(cloudActionsFields()) }
+}
+
+fn NewCloudActions() CloudActions {
+    const made = freshCloudActions()
+    made
+}
+
+fn CloudActionsMimeTypes() texts.List {
+    var kinds = texts.NewList()
+    for kind in ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.oasis.opendocument.text", "application/rtf", "application/msword", "text/html", "text/markdown", "text/x-markdown", "text/plain"] { kinds.Append(strings.Copy(kind)) }
+    kinds
+}
+
+fn CloudActionsOpen(window sit.Window, openFile CloudFileFunc) void {
+    const wanted = openFile.Clone()
+    services.OpenCloudFile(window, CloudActionsMimeTypes(), fn(file Option<services.CloudFile>) void capture($wanted) {
+        match file {
+            Some(found): { wanted.Call(platform.FileForPath(found.Local)) }
+            None: {}
+        }
+    })
+}
+
+fn CloudActionsSave(window sinty.AppWindow, name String, write CloudFileFunc, adopt CloudFileFunc) void {
+    var dir Option<String> = .None
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = platform.MakeTemporaryFolder("singularity-write-XXXXXX") else fault {
+            failure = .Some(fault)
+            break
+        }
+        dir = .Some(strings.Copy(got))
+        break
+    }
+    match failure {
+        Some(e): {
+            window.AddLiveToast(sinty.NewLiveToast(e.Message))
+            return
+        }
+        None: {}
+    }
+    const source = platform.FileForPath(values.JoinPath([cells.OrEmpty(dir), strings.Copy(name)]))
+    write.Call(source)
+    var cloud Option<String> = .None
+    if source.QueryExists() {
+        const parent = window.Window
+        const sent = cells.OrEmpty(source.GetPath())
+        const wanted = strings.Copy(name)
+        cloud = fibers.Await<Option<String>>(fn(answer fibers.Answer<Option<String>>) void capture(parent, sent, wanted) {
+            const reply = answer.Clone()
+            services.SaveCloudFile(parent, sent, wanted, fn(file Option<services.CloudFile>) void capture($reply) {
+                match file {
+                    Some(found): { reply.Give(.Some(strings.Copy(found.Local))) }
+                    None: { reply.Give(.None) }
+                }
+            })
+        })
+    }
+    discard values.RemoveFile(cells.OrEmpty(source.GetPath()))
+    discard values.RemoveFile(cells.OrEmpty(dir))
+    if cloud.IsNone() return
+    const local = platform.FileForPath(cells.OrEmpty(cloud))
+    adopt.Call(local)
+    window.AddLiveToast(sinty.NewLiveToast(i18n.Fill1(i18n.TrIn("singularity-write", "Saved to %s"), CloudActionsAccountName(local))))
+}
+
+fn CloudActionsSyncBack(window sinty.AppWindow, file platform.File) void {
+    const synced = file.Clone()
+    services.SyncCloudFileBack(cells.OrEmpty(file.GetPath()), fn(done bool, problem Option<services.CloudError>) void capture(window, $synced) {
+        match problem {
+            Some(fault): { window.AddLiveToast(sinty.NewLiveToast(i18n.Fill2(i18n.TrIn("singularity-write", "Not saved to %s: %s"), CloudActionsAccountName(synced), fault.Message))) }
+            None: {
+                if done { window.AddLiveToast(sinty.NewLiveToast(i18n.Fill1(i18n.TrIn("singularity-write", "Saved to %s"), CloudActionsAccountName(synced)))) }
+            }
+        }
+    })
+}
+
+fn CloudActionsAccountName(file platform.File) String {
+    match services.CloudFileFor(cells.OrEmpty(file.GetPath())) {
+        Some(cloud): {
+            match sinty.AccountsManagerDefault().GetAccount(cloud.AccountId) {
+                Some(account): { return account.DisplayName() }
+                None: {}
+            }
+        }
+        None: {}
+    }
+    i18n.TrIn("singularity-write", "Online Account")
+}

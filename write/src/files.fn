@@ -1,0 +1,396 @@
+package write
+
+import sinty.cells
+import sinty.i18n
+import sinty.platform
+import sinty.printing
+import sinty.values
+import sit
+import sit.gio
+import std.format
+import std.text as strings
+
+struct recoveredData {
+    path String
+    origin String
+    ext String
+    whenValue String
+}
+
+struct Recovered implements cells.Handle<Recovered> {
+    cell cells.Cell<recoveredData>
+
+    fn Clone(self) Recovered { Recovered { cell = self.cell.Clone() } }
+
+    fn Same(self, other Recovered) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+
+    fn Path(self) String { cells.Read(self.cell, fn(data recoveredData) String { strings.Copy(data.path) }) }
+
+    fn SetPath(self, value String) void { self.cell.Edit(fn(&data recoveredData) void capture(value) { data.path = strings.Copy(value) }) }
+
+    fn Origin(self) String { cells.Read(self.cell, fn(data recoveredData) String { strings.Copy(data.origin) }) }
+
+    fn SetOrigin(self, value String) void { self.cell.Edit(fn(&data recoveredData) void capture(value) { data.origin = strings.Copy(value) }) }
+
+    fn Ext(self) String { cells.Read(self.cell, fn(data recoveredData) String { strings.Copy(data.ext) }) }
+
+    fn SetExt(self, value String) void { self.cell.Edit(fn(&data recoveredData) void capture(value) { data.ext = strings.Copy(value) }) }
+
+    fn When(self) String { cells.Read(self.cell, fn(data recoveredData) String { strings.Copy(data.whenValue) }) }
+
+    fn SetWhen(self, value String) void { self.cell.Edit(fn(&data recoveredData) void capture(value) { data.whenValue = strings.Copy(value) }) }
+}
+
+fn NoRecovered() Recovered { Recovered { cell = cells.NullCell<recoveredData>() } }
+
+fn recoveredFields() recoveredData {
+
+    recoveredData {
+        path = ""
+        origin = ""
+        ext = ""
+        whenValue = ""
+    }
+}
+
+fn freshRecovered() Recovered {
+
+    Recovered { cell = cells.NewCell(recoveredFields()) }
+}
+
+fn NewRecovered() Recovered {
+    const made = freshRecovered()
+    made
+}
+
+struct writeFilesData {
+    made bool
+}
+
+struct WriteFiles implements cells.Handle<WriteFiles> {
+    cell cells.Cell<writeFilesData>
+
+    fn Clone(self) WriteFiles { WriteFiles { cell = self.cell.Clone() } }
+
+    fn Same(self, other WriteFiles) bool { self.cell.Same(other.cell) }
+
+    fn IsNull(self) bool { self.cell.IsNull() }
+
+    fn Id(self) u64 { self.cell.Id() }
+}
+
+fn NoWriteFiles() WriteFiles { WriteFiles { cell = cells.NullCell<writeFilesData>() } }
+
+fn writeFilesFields() writeFilesData {
+
+    writeFilesData {
+        made = true
+    }
+}
+
+fn freshWriteFiles() WriteFiles {
+
+    WriteFiles { cell = cells.NewCell(writeFilesFields()) }
+}
+
+fn NewWriteFiles() WriteFiles {
+    const made = freshWriteFiles()
+    made
+}
+
+fn WriteFilesVersionsDir(f platform.File) String {
+    const key = platform.ComputeForText(platform.ChecksumType.Sha1, f.GetUri())
+    return values.JoinPath([values.UserDataDirectory(), "singularity-write", "versions", strings.Copy(key)])
+}
+
+fn WriteFilesRecoveryDir() String {
+    return values.JoinPath([gio.XdgUserStateDir(), "singularity-write", "recovery"])
+}
+
+fn WriteFilesLoad(f platform.File, &fmt FileFormat) Result<Document, values.Fault> {
+    var data = values.NoOctets()
+    const path = f.GetPath()
+    if path.IsNone() {
+        return .Err(values.NewFault("GLib.IOError.NOT_SUPPORTED", i18n.TrIn("singularity-write", "Only local files can be opened.")))
+    }
+    const got = values.ReadFile(cells.OrEmpty(path)) else fault { return .Err(fault) }
+    data = got.Clone()
+    fmt = FormatsSniff(data, cells.OrEmpty(f.GetBasename()))
+    if fmt == FileFormat.OtherOffice {
+        return .Err(values.NewFault("Write.FormatError.UNSUPPORTED", i18n.TrIn("singularity-write", "This is a spreadsheet or presentation, not a text document. Open it with Spreadsheet or Slides.")))
+    }
+    if fmt == FileFormat.Pdf {
+        return .Err(values.NewFault("Write.FormatError.UNSUPPORTED", i18n.TrIn("singularity-write", "PDF files open in the document viewer.")))
+    }
+    if fmt == FileFormat.Unknown {
+        return .Err(values.NewFault("Write.FormatError.UNSUPPORTED", i18n.TrIn("singularity-write", "Write does not recognise the format of this file.")))
+    }
+    const got2 = FormatsLoad(data, fmt) else fault { return .Err(fault) }
+    const d = got2.Clone()
+    if d.Meta().Title() == "" && (fmt == FileFormat.Text || fmt == FileFormat.Html) {
+        d.Meta().SetTitle("")
+    }
+    return .Ok(d)
+}
+
+fn WriteFilesSave(r WriteRichEditor, f platform.File, fmt FileFormat, keep bool) Result<bool, values.Fault> {
+    const doc = r.Doc()
+    const now = platform.DateTimeNowUtc().Format("%Y-%m-%dT%H:%M:%SZ")
+    if doc.Meta().Created() == "" {
+        doc.Meta().SetCreated(strings.Copy(now))
+    }
+    doc.Meta().SetModified(strings.Copy(now))
+    doc.Meta().SetLastModifiedBy(r.Ed().Author())
+    if doc.Meta().Author() == "" {
+        doc.Meta().SetAuthor(r.Ed().Author())
+    }
+    doc.Meta().SetRevision(doc.Meta().Revision() + 1)
+    var bytes = values.NoOctets()
+    if fmt == FileFormat.Pdf {
+        const ex = NewPdfExport(doc)
+        ex.SetFilename(cells.OrEmpty(f.GetBasename()))
+        const done = ex.WriteFile(cells.OrEmpty(f.GetPath())) else fault { return .Err(fault) }
+        discard done
+        return .Ok(true)
+    }
+    const got = FormatsSave(doc, fmt) else fault { return .Err(fault) }
+    bytes = got.Clone()
+    if keep && values.FileExists(cells.OrEmpty(f.GetPath())) && fmt.Rich() {
+        WriteFilesKeepVersion(f)
+    }
+    const done = WriteAtomically(cells.OrEmpty(f.GetPath()), bytes) else fault { return .Err(fault) }
+    discard done
+    .Ok(true)
+}
+
+fn WriteFilesKeepVersion(f platform.File) void {
+    var failure Option<values.Fault> = .None
+    while true {
+        const dir = WriteFilesVersionsDir(f)
+        discard values.MakeDirectories(dir)
+        const ext = cells.Substring(cells.OrEmpty(f.GetBasename()), values.LastIndexOfChar(cells.OrEmpty(f.GetBasename()), 46, 0) + 1, -1)
+        const stamp = platform.DateTimeNowLocal().Format("%Y%m%d-%H%M%S")
+        const dest = platform.FileForPath(values.JoinPath([strings.Copy(dir), stamp + "." + ext]))
+        const got = platform.CopyFile(f, dest, 1) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const done = values.WriteFile(values.JoinPath([strings.Copy(dir), "source.txt"]), values.OctetsOfText(f.GetUri())) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const names = cells.Texts()
+        const got2 = values.OpenFolder(dir) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const d = got2.Clone()
+        var n Option<String> = .None
+        while true {
+            n = d.ReadName()
+            if !(!n.IsNone()) break
+            if !cells.IsText(n, "source.txt") {
+                names.Add(cells.OrEmpty(n))
+            }
+        }
+        names.Sort(strings.Compare)
+        while names.Size() > 60 {
+            discard values.RemoveFile(values.JoinPath([strings.Copy(dir), names.At(0)]))
+            discard names.RemoveAt(0)
+        }
+        break
+    }
+}
+
+fn WriteFilesListVersions(f platform.File) cells.List<String> {
+    const list = cells.Texts()
+    const dir = WriteFilesVersionsDir(f)
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = values.OpenFolder(dir) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const d = got.Clone()
+        var n Option<String> = .None
+        while true {
+            n = d.ReadName()
+            if !(!n.IsNone()) break
+            if !cells.IsText(n, "source.txt") {
+                list.Add(values.JoinPath([strings.Copy(dir), cells.OrEmpty(n)]))
+            }
+        }
+        break
+    }
+    list.Sort(fn(a String, b String) i32 {
+        strings.Compare(strings.Copy(b), strings.Copy(a))
+    })
+    return list
+}
+
+fn WriteFilesWriteRecovery(r WriteRichEditor) void {
+    if !r.Modified() return
+    var failure Option<values.Fault> = .None
+    while true {
+        const dir = WriteFilesRecoveryDir()
+        discard values.MakeDirectories(dir)
+        const got = DocxWriterSave(r.Doc(), false) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const bytes = got.Clone()
+        const done = WriteAtomically(values.JoinPath([strings.Copy(dir), r.RecoveryId() + ".docx"]), bytes) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done
+        const origin = r.File().GetUri() if !r.File().IsNull() else ""
+        const done2 = values.WriteFile(values.JoinPath([strings.Copy(dir), r.RecoveryId() + ".txt"]), values.OctetsOfText(origin + "\n" + r.Format().Extension() + "\n" + platform.DateTimeNowLocal().Format("%Y-%m-%d %H:%M"))) else fault {
+            failure = .Some(fault)
+            break
+        }
+        discard done2
+        break
+    }
+}
+
+fn WriteFilesClearRecovery(r WriteRichEditor) void {
+    const dir = WriteFilesRecoveryDir()
+    discard values.RemoveFile(values.JoinPath([strings.Copy(dir), r.RecoveryId() + ".docx"]))
+    discard values.RemoveFile(values.JoinPath([strings.Copy(dir), r.RecoveryId() + ".txt"]))
+}
+
+fn WriteFilesRecovered(skipId Option<String>) cells.List<Recovered> {
+    const list = cells.Handles<Recovered>()
+    var failure Option<values.Fault> = .None
+    while true {
+        const got = values.OpenFolder(WriteFilesRecoveryDir()) else fault {
+            failure = .Some(fault)
+            break
+        }
+        const d = got.Clone()
+        var n Option<String> = .None
+        while true {
+            n = d.ReadName()
+            if !(!n.IsNone()) break
+            if !strings.EndsWith(cells.OrEmpty(n), ".docx") continue
+            const id = cells.Substring(cells.OrEmpty(n), 0, cells.Length(cells.OrEmpty(n)) - 5)
+            if !skipId.IsNone() && cells.IsText(skipId, id) continue
+            const r = NewRecovered()
+            r.SetPath(values.JoinPath([WriteFilesRecoveryDir(), cells.OrEmpty(n)]))
+            var meta Option<String> = .Some("")
+            const got2 = values.ReadFile(values.JoinPath([WriteFilesRecoveryDir(), id + ".txt"])) else fault {
+                failure = .Some(fault)
+                break
+            }
+            meta = .Some(got2.Text())
+            const parts = cells.Split(cells.OrEmpty(meta), "\n", 0)
+            r.SetOrigin(parts.At(0) if parts.Size() > 0 else "")
+            r.SetExt(parts.At(1) if parts.Size() > 1 else "docx")
+            r.SetWhen(parts.At(2) if parts.Size() > 2 else "")
+            list.Add(r.Clone())
+        }
+        if !failure.IsNone() break
+        break
+    }
+    return list
+}
+
+fn WriteFilesDiscardRecovered(r Recovered) void {
+    discard values.RemoveFile(r.Path())
+    discard values.RemoveFile(cells.Substring(r.Path(), 0, cells.Length(r.Path()) - 5) + ".txt")
+}
+
+fn WriteFilesFinishMerge(r WriteRichEditor, mode String) void {
+    if r.MergeDs().IsNull() || r.MergeDs().Records().Size() == 0 {
+        r.EmitToast(i18n.TrIn("singularity-write", "Select recipients first."))
+        return
+    }
+    if mode == "pdf" {
+        const fd = sit.NewFileDialog()
+        fd.SetTitle(i18n.TrIn("singularity-write", "Choose a Folder for the PDF Files"))
+        var failure Option<values.Fault> = .None
+        while true {
+            const folder = fd.SelectFolder(.Some(r.Window()), .None)
+            if folder.IsNull() return
+            var n = 0
+            var i = 0
+            while i < r.MergeDs().Records().Size() {
+                const one = MailMergeInstantiate(r.Doc(), r.MergeDs().Records().At(i))
+                var name = r.MergeDs().Records().At(i).Get(r.MergeDs().Columns().At(0)) if r.MergeDs().Columns().Size() > 0 else .Some("")
+                name = .Some(cells.Strip(values.Replaced(cells.OrEmpty(name), "/", "-")))
+                if cells.IsText(name, "") {
+                    name = .Some("record")
+                }
+                const ex = NewPdfExport(one)
+                const done = ex.WriteFile(values.JoinPath([cells.OrEmpty(folder.GetPath()), values.PadZero(format.I32(i + 1), 3) + " " + cells.OrEmpty(name) + ".pdf"])) else fault {
+                    failure = .Some(fault)
+                    break
+                }
+                discard done
+                n += 1
+                i += 1
+            }
+            if !failure.IsNone() break
+            r.EmitToast(i18n.Fill1(i18n.TrNIn("singularity-write", "%d PDF file written", "%d PDF files written", n), format.I32(n)))
+            break
+        }
+        match failure {
+            Some(e): {
+                if !e.Matches("Sit.DialogError.DISMISSED") {
+                    r.EmitToast(e.Message)
+                }
+            }
+            None: {}
+        }
+        return
+    }
+    const merged = MailMergeMergeAll(r.Doc(), r.MergeDs(), 0, -1)
+    if mode == "print" {
+        const src = NewWritePageSource(merged, i18n.TrIn("singularity-write", "Merged Letters"))
+        discard printing.RunSource(r.Window(), src.base(), printing.NewJobOptions())
+        return
+    }
+    r.SetFile(platform.NoFile())
+    r.SetFormat(FileFormat.Docx)
+    r.SetDocument(merged)
+    r.SetModified(true)
+    r.EmitTitleChanged()
+}
+
+fn WriteFilesFormatFilterName(f FileFormat) String {
+    return f.Label() + " (." + f.Extension() + ")"
+}
+
+fn WriteFilesFilterFor(f FileFormat) sit.FileFilter {
+    const ff = sit.NewFileFilter()
+    ff.SetName(WriteFilesFormatFilterName(f))
+    ff.AddSuffix(f.Extension())
+    if f == FileFormat.Html {
+        ff.AddSuffix("htm")
+    }
+    if f == FileFormat.Markdown {
+        ff.AddSuffix("markdown")
+    }
+    if f == FileFormat.Doc {
+        ff.AddSuffix("dot")
+    }
+    if f == FileFormat.Docm {
+        ff.AddSuffix("dotm")
+    }
+    return ff
+}
+
+fn WriteFilesAllDocuments() sit.FileFilter {
+    const ff = sit.NewFileFilter()
+    ff.SetName(i18n.TrIn("singularity-write", "All Documents"))
+    for s in cells.TextsOf(["docx", "dotx", "docm", "dotm", "odt", "ott", "rtf", "doc", "dot", "html", "htm", "md", "markdown", "txt", "epub"]).Items() {
+        ff.AddSuffix(s)
+    }
+    return ff
+}
