@@ -7,9 +7,9 @@ native_library c
 native_name singularity_write_widget
 target linux
 source src
-dependency sit 1.0.0 path ../../libsinty-own/sit/foundation/sit
-dependency sit.gio 1.0.0 path ../../libsinty-own/sit/foundation/gio
-dependency sinty 0.1.62 path ../../libsinty-own/repo/sinty
-dependency sinty.cells 0.1.0 path ../../libsinty-own/repo/cells
-dependency sinty.values 0.1.0 path ../../libsinty-own/repo/values
+dependency sit ^1.0.0 registry foundation
+dependency sit.gio ^1.0.0 registry foundation
+dependency sinty ^0.2.0 registry foundation
+dependency sinty.cells ^0.1.0 registry foundation
+dependency sinty.values ^0.1.0 registry foundation
 dependency sinty.collections ^0.1.1 registry foundation

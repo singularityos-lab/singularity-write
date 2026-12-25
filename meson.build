@@ -150,6 +150,7 @@ if get_option('legacy_vala')
   test('proofing', proofing_test, env: ['GSETTINGS_BACKEND=memory'])
 elif foundation_binary == ''
   foundationc = find_program('foundationc')
+  run_command('foundation', 'package', 'prepare', meson.current_source_dir() / 'singularity-write', check: true)
   custom_target('singularity-write',
     output: 'singularity-write',
     command: [foundationc, 'build', meson.current_source_dir() / 'singularity-write',
@@ -168,6 +169,7 @@ else
 endif
 
 if not get_option('legacy_vala') and foundation_widget == ''
+  run_command('foundation', 'package', 'prepare', meson.current_source_dir() / 'widget', check: true)
   widget_bundle = custom_target('widget-bundle',
     output: 'widget-bundle',
     command: [find_program('foundationc'), 'build-library', meson.current_source_dir() / 'widget',
