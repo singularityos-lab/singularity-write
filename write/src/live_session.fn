@@ -478,7 +478,7 @@ struct WriteLiveSession implements cells.Handle<WriteLiveSession> {
     fn StartFolder(self, dir String, stateValue LivePacket) Result<bool, values.Fault> {
         self.SetMode(Mode.Folder)
         self.SetFolder(strings.Copy(dir))
-        discard values.MakeDirectories(self.Folder())
+        discard values.MakePrivateDirectories(self.Folder())
         self.SetLink(self.Folder())
         if !stateValue.IsNull() {
             self.WriteFile("state-" + WriteLiveSessionStamp() + "-" + self.MyId() + ".json", stateValue.ToJson())

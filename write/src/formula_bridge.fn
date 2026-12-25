@@ -62,7 +62,7 @@ fn FormulaBridgeAvailable() bool {
 
 fn FormulaBridgeNewTarget() String {
     const dir = values.JoinPath([values.UserDataDirectory(), "singularity-write", "equations"])
-    discard values.MakeDirectories(dir)
+    discard values.MakePrivateDirectories(dir)
     const stamp = platform.DateTimeNowLocal().Format("%Y%m%d-%H%M%S")
     var path = values.JoinPath([strings.Copy(dir), "equation-" + stamp + ".png"])
     var n = 2

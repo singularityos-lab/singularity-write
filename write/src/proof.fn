@@ -935,7 +935,8 @@ struct AutoCorrect implements cells.Handle<AutoCorrect> {
         const word = cells.Substring(textBefore, start, end - start)
         if word == "" return false
         if self.ReplaceText() {
-            var rep Option<String> = .Some(cells.Or(self.Entries().Get(word), cells.OrEmpty(self.Entries().Get(values.Down(word)))))
+            var rep = self.Entries().Get(word)
+            if rep.IsNone() { rep = self.Entries().Get(values.Down(word)) }
             if !rep.IsNone() {
                 if self.Entries().Get(word).IsNone() && values.IsUpper(cells.CharAt(word, 0)) {
                     rep = .Some(cells.CharText(values.UpperChar(cells.CharAt(cells.OrEmpty(rep), 0))) + cells.Substring(cells.OrEmpty(rep), cells.CharOffset(cells.OrEmpty(rep), 1), -1))

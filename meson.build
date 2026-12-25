@@ -214,6 +214,11 @@ install_data('data/dev.sinty.write.gschema.xml',
 install_data('data/dev.sinty.write.json',
   install_dir: get_option('datadir') / 'singularity' / 'app-settings'
 )
+if not get_option('legacy_vala')
+  install_subdir('data/icons/scalable',
+    install_dir: get_option('datadir') / 'singularity-write' / 'icons' / 'hicolor'
+  )
+endif
 install_data('data/icons/dev.sinty.write.svg',
   install_dir: get_option('datadir') / 'icons' / 'hicolor' / 'scalable' / 'apps'
 )
@@ -244,3 +249,7 @@ endif
 
 install_data('data/capabilities/dev.sinty.Collab.Document1.ini',
   install_dir: get_option('datadir') / 'singularity' / 'capabilities')
+
+install_subdir('guide/C',
+  install_dir: get_option('datadir') / 'singularity' / 'help'
+)

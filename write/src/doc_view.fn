@@ -328,6 +328,7 @@ struct writeDocViewData {
     pageCacheKey String
     pageFrame u64
     pageCache cells.Map<i32, PageTexture>
+    retiredPages cells.List<PageTexture>
     spellQueue cells.List<Paragraph>
     spellIdle u32
     ignored cells.Set<String>
@@ -596,6 +597,8 @@ struct WriteDocView implements cells.Handle<WriteDocView> {
     fn PageCache(self) cells.Map<i32, PageTexture> { cells.Read(self.cell, fn(data writeDocViewData) cells.Map<i32, PageTexture> { data.pageCache.Clone() }) }
 
     fn SetPageCache(self, value cells.Map<i32, PageTexture>) void { self.cell.Edit(fn(&data writeDocViewData) void capture(value) { data.pageCache = value.Clone() }) }
+
+    fn RetiredPages(self) cells.List<PageTexture> { cells.Read(self.cell, fn(data writeDocViewData) cells.List<PageTexture> { data.retiredPages.Clone() }) }
 
     fn SpellQueue(self) cells.List<Paragraph> { cells.Read(self.cell, fn(data writeDocViewData) cells.List<Paragraph> { data.spellQueue.Clone() }) }
 
@@ -1159,6 +1162,8 @@ struct WriteDocView implements cells.Handle<WriteDocView> {
             discard sit.RemoveSource(self.RelayoutId())
             self.SetRelayoutId(0)
         }
+        self.RetireAllPages()
+        self.ReleaseRetiredPages()
     }
 
     fn SetAccent(self, cr sit.Canvas, alpha f64) void {
@@ -1180,6 +1185,7 @@ struct WriteDocView implements cells.Handle<WriteDocView> {
     }
 
     fn Snapshot(self, snap sit.Snapshot) void {
+        self.ReleaseRetiredPages()
         const w = self.base.GetWidth()
         const h = self.base.GetHeight()
         var bounds = sit.WidgetBounds { X = 0.0 Y = 0.0 Width = 0.0 Height = 0.0 }
@@ -1195,7 +1201,7 @@ struct WriteDocView implements cells.Handle<WriteDocView> {
         const device = sinty.DeviceScale(self.base)
         const key = format.U64(self.Lay().Id()) + "|" + format.U32(self.LayoutGen()) + "|" + values.General(s, 6) + "|" + values.General(device, 6) + "|" + format.Bool(self.Renderer().DimBody()) + "|" + format.Bool(self.Renderer().DimHeaders()) + "|" + format.Bool(self.Renderer().Tagged()) + "|" + self.Opts().Key() + "|" + format.U32(self.SpellGen()) + "|" + format.I32(self.Mode().Value()) + "|" + format.I32(self.EditRegion().Value()) + "|" + format.Bool(self.ShowComments()) + "|" + format.Bool(self.SpellEnabled()) + "|" + format.Bool(self.GrammarEnabled()) + "|" + format.Bool(self.ReadOnly())
         if key != self.PageCacheKey() {
-            self.PageCache().Clear()
+            self.RetireAllPages()
             self.SetPageCacheKey(strings.Copy(key))
         }
         self.SetPageFrame(values.AddU64(self.PageFrame(), 1))
@@ -1653,7 +1659,7 @@ struct WriteDocView implements cells.Handle<WriteDocView> {
         if px <= 0 || py <= 0 || px > WriteDocViewMaxPageTexture() || py > WriteDocViewMaxPageTexture() return .None
         var hit = values.ValueOr<PageTexture>(self.PageCache().Get(index), NoPageTexture())
         if !hit.IsNull() && numeric.Abs(hit.Shift() - shift) > 0.01 {
-            discard self.PageCache().Unset(index)
+            self.RetirePage(index)
             hit = NoPageTexture()
         }
         if !hit.IsNull() {
@@ -1682,6 +1688,28 @@ struct WriteDocView implements cells.Handle<WriteDocView> {
         return .Some(entry.Texture())
     }
 
+    /// Takes a page out of the cache; its texture stays until the next frame replaces the one that shows it.
+    fn RetirePage(self, index i32) void {
+        const entry = values.ValueOr<PageTexture>(self.PageCache().Get(index), NoPageTexture())
+        if entry.IsNull() return
+        self.RetiredPages().Add(entry.Clone())
+        discard self.PageCache().Unset(index)
+    }
+
+    fn RetireAllPages(self) void {
+        for entry in self.PageCache().Values().Items() {
+            self.RetiredPages().Add(entry.Clone())
+        }
+        self.PageCache().Clear()
+    }
+
+    fn ReleaseRetiredPages(self) void {
+        for entry in self.RetiredPages().Items() {
+            sit.ReleasePaintable(entry.Texture())
+        }
+        self.RetiredPages().Clear()
+    }
+
     fn TrimPageCache(self) void {
         var total i64 = 0
         for e in self.PageCache().Values().Items() {
@@ -1699,7 +1727,7 @@ struct WriteDocView implements cells.Handle<WriteDocView> {
                 }
             }
             total -= values.ValueOr<PageTexture>(self.PageCache().Get(oldest), NoPageTexture()).Bytes()
-            discard self.PageCache().Unset(oldest)
+            self.RetirePage(oldest)
         }
     }
 
@@ -3017,6 +3045,7 @@ fn writeDocViewFields() writeDocViewData {
         pageCacheKey = ""
         pageFrame = 0
         pageCache = cells.IntMap<PageTexture>(fn(value PageTexture) PageTexture { value.Clone() })
+        retiredPages = cells.Handles<PageTexture>()
         spellQueue = cells.Handles<Paragraph>()
         spellIdle = 0
         ignored = cells.TextSet()

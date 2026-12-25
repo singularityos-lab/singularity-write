@@ -242,13 +242,21 @@ struct WriteTemplateThumbnailer implements cells.Handle<WriteTemplateThumbnailer
         const job = self.Current()
         const owner = self.Clone()
         page.Snapshot(true, false, fn(shot Option<sit.Texture>) void capture($owner, $job) {
-            if !job.Same(owner.Current()) return
+            if !job.Same(owner.Current()) {
+                match shot {
+                    Some(late): { sit.ReleasePaintable(late) }
+                    None: {}
+                }
+                return
+            }
             const taken = shot else {
                 values.Warn("Template thumbnail failed: no picture of the page")
                 owner.Finish(.None)
                 return
             }
-            match owner.Store(job.Key(), taken) {
+            const stored = owner.Store(job.Key(), taken)
+            sit.ReleasePaintable(taken)
+            match stored {
                 Ok(made): { owner.Finish(made) }
                 Err(e): {
                     values.Warn("Template thumbnail failed: " + e.Message)
@@ -362,10 +370,9 @@ fn WriteTemplateThumbnailerPrune() void {
             break
         }
         const en = got.Clone()
-        var infos = cells.NullList<platform.FileInfo>()
         while true {
-            infos = en.NextFiles(64)
-            if !(!infos.IsNull()) break
+            const infos = en.NextFiles(64)
+            if infos.Size() == 0 break
             for info in infos.Items() {
                 const mtime = info.GetModificationDateTime()
                 if !mtime.IsNull() && mtime.ToUnix() < cutoff && strings.EndsWith(info.GetName(), ".png") {
@@ -450,11 +457,9 @@ fn NewWriteTemplateThumb(width i32, height i32) WriteTemplateThumb {
         const size = width if orientation == sit.Orientation.Horizontal else height
         sit.CustomMeasure { Minimum = size Natural = size MinimumBaseline = -1 NaturalBaseline = -1 }
     })
-    const painted = made.cell.Weak()
+    const painted = made.cell.Clone()
     custom.OnDraw(fn(snapshot sit.Snapshot, across i32, down i32) void capture($painted) {
-        const data = painted.Get()
-        if data.IsNull() return
-        match cells.Read(data, fn(kept writeTemplateThumbData) Option<sit.Paintable> { kept.paintable }) {
+        match cells.Read(painted, fn(kept writeTemplateThumbData) Option<sit.Paintable> { kept.paintable }) {
             Some(shown): { snapshot.AppendPaintable(shown, f64.From(across), f64.From(down)) }
             None: {}
         }

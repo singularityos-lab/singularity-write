@@ -4403,7 +4403,7 @@ fn MacroLibraryLoad() cells.List<String> {
 fn MacroLibraryStore(list cells.List<String>) void {
     var failure Option<values.Fault> = .None
     while true {
-        discard values.MakeDirectories(values.DirectoryName(MacroLibraryPath()))
+        discard values.MakePrivateDirectories(values.DirectoryName(MacroLibraryPath()))
         const done = values.WriteFile(MacroLibraryPath(), values.OctetsOfText(cells.Join(("\n" + cells.CharText(30) + "\n"), list.Copy()))) else fault {
             failure = .Some(fault)
             break

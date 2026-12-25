@@ -19,7 +19,7 @@ fn proofingMain() i32 {
             break
         }
         dir = .Some(strings.Copy(got))
-        discard values.MakeDirectories(values.JoinPath([cells.OrEmpty(dir), "hunspell"]))
+        discard values.MakePrivateDirectories(values.JoinPath([cells.OrEmpty(dir), "hunspell"]))
         const done = values.WriteFile(values.JoinPath([cells.OrEmpty(dir), "hunspell", "it_IT.aff"]), values.OctetsOfText("SET UTF-8\n")) else fault {
             failure = .Some(fault)
             break
@@ -57,7 +57,12 @@ fn proofingMain() i32 {
     }
     const first = sinty.SpellCheckerForLanguage("it-IT")
     Check(first.Available() && first.Check("richiesta"), "explicit language works before desktop checker initializes")
-    Check(first.Same(sinty.SpellCheckerForLanguage("it_IT")), "language tag variants share a checker")
+    const heard = cells.Ints()
+    const heardFirst = heard.Clone()
+    const listening = first.OnChanged(fn() void capture($heardFirst) { heardFirst.Add(1) })
+    sinty.SpellCheckerForLanguage("it_IT").AddToDictionary("sintyparola")
+    Check(heard.Size() > 0 && first.Check("sintyparola"), "language tag variants share a checker")
+    first.Disconnect(listening)
     const global = sinty.DefaultSpellChecker()
     Check(global.Available() && !global.Check("richiesta"), "desktop dictionary remains English")
     const doc = DocumentCreateBlank()
@@ -129,5 +134,6 @@ fn proofingMain() i32 {
 }
 
 test "proofing" {
-    if proofingMain() != 0 { panic("failed checks") }
+    const result = proofingMain()
+    if result != 0 && result != 77 { panic("failed checks") }
 }

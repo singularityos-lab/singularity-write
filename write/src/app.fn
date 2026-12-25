@@ -182,6 +182,8 @@ struct WriteApp implements cells.Handle<WriteApp> {
 
     fn SetMdUpdateTimer(self, value u32) void { self.cell.Edit(fn(&data writeAppData) void capture(value) { data.mdUpdateTimer = value }) }
 
+    fn HasMdSourceView(self) bool { cells.Read(self.cell, fn(data writeAppData) bool { data.mdSourceView.IsSome() }) }
+
     fn MdSourceView(self) sit.TextView { cells.Read(self.cell, fn(data writeAppData) sit.TextView { values.Must(data.mdSourceView) }) }
 
     fn SetMdSourceView(self, value sit.TextView) void { self.cell.Edit(fn(&data writeAppData) void capture(value) { data.mdSourceView = .Some(value) }) }
@@ -1936,8 +1938,7 @@ struct WriteApp implements cells.Handle<WriteApp> {
             if cur == "R" || cur == "S" {
                 const owner = owner2.Clone()
                 discard sit.AddIdle(200, fn() bool capture($owner) {
-                    const kept = owner.MdSourceView()
-                    discard kept.GrabFocus()
+                    if owner.HasMdSourceView() { discard owner.MdSourceView().GrabFocus() }
                     return false
                 })
             }

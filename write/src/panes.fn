@@ -483,6 +483,7 @@ struct WriteNavigationPane implements cells.Handle<WriteNavigationPane> {
             NewRenderer(self.R().Doc(), opts, self.R().View().Engine().Context()).DrawPage(cr, p)
             const tex = WriteNavigationPaneTextureFrom(surface)
             const pic = sit.NewPictureForPaintable(tex)
+            sit.ReleasePaintable(tex)
             pic.SetCanShrink(false)
             pic.AddCssClass("write-page-thumb")
             const box = sit.NewBox(sit.Orientation.Vertical, 2)

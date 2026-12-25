@@ -173,7 +173,7 @@ fn WriteFilesKeepVersion(f platform.File) void {
     var failure Option<values.Fault> = .None
     while true {
         const dir = WriteFilesVersionsDir(f)
-        discard values.MakeDirectories(dir)
+        discard values.MakePrivateDirectories(dir)
         const ext = cells.Substring(cells.OrEmpty(f.GetBasename()), values.LastIndexOfChar(cells.OrEmpty(f.GetBasename()), 46, 0) + 1, -1)
         const stamp = platform.DateTimeNowLocal().Format("%Y%m%d-%H%M%S")
         const dest = platform.FileForPath(values.JoinPath([strings.Copy(dir), stamp + "." + ext]))
@@ -240,7 +240,7 @@ fn WriteFilesWriteRecovery(r WriteRichEditor) void {
     var failure Option<values.Fault> = .None
     while true {
         const dir = WriteFilesRecoveryDir()
-        discard values.MakeDirectories(dir)
+        discard values.MakePrivateDirectories(dir)
         const got = DocxWriterSave(r.Doc(), false) else fault {
             failure = .Some(fault)
             break

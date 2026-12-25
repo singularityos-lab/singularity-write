@@ -3495,9 +3495,19 @@ fn NewLayoutEngine(doc Document, opts ViewOptions) LayoutEngine {
     made.SetDoc(doc.Clone())
     made.SetOpts(opts.Clone())
     made.SetFctx(NewFieldContext(doc))
-    const owner = made.Clone()
-    const owner2 = made.Clone()
-    made.SetBuilder(NewTextBuilder(doc, opts, NewFieldText(fn(value1 FieldRun) String capture($owner) { owner.FieldText(value1) }), NewNoteMark(fn(value1 NoteRef) String capture($owner2) { owner2.NoteMark(value1) })))
+    const owner = made.cell.Weak()
+    const owner2 = made.cell.Weak()
+    const fieldText = NewFieldText(fn(field FieldRun) String capture($owner) {
+        const engine = LayoutEngine { cell = owner.Get() }
+        if engine.IsNull() return field.Result()
+        engine.FieldText(field)
+    })
+    const noteMark = NewNoteMark(fn(note NoteRef) String capture($owner2) {
+        const engine = LayoutEngine { cell = owner2.Get() }
+        if engine.IsNull() return "*"
+        engine.NoteMark(note)
+    })
+    made.SetBuilder(NewTextBuilder(doc, opts, fieldText, noteMark))
     made.Builder().SetHyphenator(HyphenatorGetDefault())
     made
 }
