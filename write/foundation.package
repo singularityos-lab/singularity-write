@@ -42,3 +42,4 @@ dependency sinty.chartdoc ^0.1.0 registry foundation
 dependency sinty.charts ^0.2.0 registry foundation
 dependency sinty.poppler ^0.1.0 registry foundation scope test
 dependency texts ^0.1.15 registry foundation
+dependency sinty.scan ^0.1.0 registry foundation

@@ -4,6 +4,7 @@ import sinty.cells
 import sinty.i18n
 import sinty.numeric
 import sinty.platform
+import sinty.scan
 import sinty.values
 import std.format
 import std.text as strings
@@ -669,7 +670,7 @@ fn FieldsDisplayName(code String) String {
 }
 
 struct formulaData {
-    s String
+    s scan.Text
     pos i32
     ctx FieldContext
     error bool
@@ -686,9 +687,9 @@ struct Formula implements cells.Handle<Formula> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn S(self) String { cells.Read(self.cell, fn(data formulaData) String { strings.Copy(data.s) }) }
+    fn S(self) scan.Text { cells.Read(self.cell, fn(data formulaData) scan.Text { data.s.Clone() }) }
 
-    fn SetS(self, value String) void { self.cell.Edit(fn(&data formulaData) void capture(value) { data.s = strings.Copy(value) }) }
+    fn SetS(self, value String) void { self.cell.Edit(fn(&data formulaData) void capture(value) { data.s = scan.NewText(strings.Copy(value)) }) }
 
     fn Pos(self) i32 { cells.Read(self.cell, fn(data formulaData) i32 { data.pos }) }
 
@@ -703,14 +704,14 @@ struct Formula implements cells.Handle<Formula> {
     fn SetError(self, value bool) void { self.cell.Edit(fn(&data formulaData) void capture(value) { data.error = value }) }
 
     fn Skip(self) void {
-        while self.Pos() < cells.Length(self.S()) && cells.IsSpace(values.UintOfI8(values.SmallOfU8(cells.ByteAt(self.S(), self.Pos())))) {
+        while self.Pos() < self.S().Len() && cells.IsSpace(values.UintOfI8(values.SmallOfU8(self.S().ByteAt(self.Pos())))) {
             self.SetPos(self.Pos() + 1)
         }
     }
 
     fn Accept(self, t String) bool {
         self.Skip()
-        if strings.StartsWith(cells.Substring(self.S(), self.Pos(), -1), t) {
+        if strings.StartsWith(self.S().Substring(self.Pos(), -1), t) {
             self.SetPos(self.Pos() + cells.Length(t))
             return true
         }
@@ -797,7 +798,7 @@ struct Formula implements cells.Handle<Formula> {
         if self.Accept(")") return vals.Copy()
         while true {
             self.Skip()
-            const rest = values.Up(cells.Substring(self.S(), self.Pos(), -1))
+            const rest = values.Up(self.S().Substring(self.Pos(), -1))
             var dir = false
             for d in cells.TextsOf(["ABOVE", "BELOW", "LEFT", "RIGHT"]).Items() {
                 if strings.StartsWith(rest, d) {
@@ -832,24 +833,24 @@ struct Formula implements cells.Handle<Formula> {
             return v
         }
         const start = self.Pos()
-        if self.Pos() < cells.Length(self.S()) && (cells.IsDigit(values.UintOfI8(values.SmallOfU8(cells.ByteAt(self.S(), self.Pos())))) || cells.ByteAt(self.S(), self.Pos()) == 46) {
-            while self.Pos() < cells.Length(self.S()) && (cells.IsDigit(values.UintOfI8(values.SmallOfU8(cells.ByteAt(self.S(), self.Pos())))) || cells.ByteAt(self.S(), self.Pos()) == 46 || cells.ByteAt(self.S(), self.Pos()) == 44) {
+        if self.Pos() < self.S().Len() && (cells.IsDigit(values.UintOfI8(values.SmallOfU8(self.S().ByteAt(self.Pos())))) || self.S().ByteAt(self.Pos()) == 46) {
+            while self.Pos() < self.S().Len() && (cells.IsDigit(values.UintOfI8(values.SmallOfU8(self.S().ByteAt(self.Pos())))) || self.S().ByteAt(self.Pos()) == 46 || self.S().ByteAt(self.Pos()) == 44) {
                 self.SetPos(self.Pos() + 1)
             }
             var d = 0.0
-            if !values.TryReal(values.Replaced(cells.Substring(self.S(), start, self.Pos() - start), ",", ""), &d) {
+            if !values.TryReal(values.Replaced(self.S().Substring(start, self.Pos() - start), ",", ""), &d) {
                 self.SetError(true)
             }
-            if self.Pos() < cells.Length(self.S()) && cells.ByteAt(self.S(), self.Pos()) == 37 {
+            if self.Pos() < self.S().Len() && self.S().ByteAt(self.Pos()) == 37 {
                 self.SetPos(self.Pos() + 1)
                 d = d / 100.0
             }
             return d
         }
-        while self.Pos() < cells.Length(self.S()) && (cells.IsAlphanumeric(values.UintOfI8(values.SmallOfU8(cells.ByteAt(self.S(), self.Pos())))) || cells.ByteAt(self.S(), self.Pos()) == 95) {
+        while self.Pos() < self.S().Len() && (cells.IsAlphanumeric(values.UintOfI8(values.SmallOfU8(self.S().ByteAt(self.Pos())))) || self.S().ByteAt(self.Pos()) == 95) {
             self.SetPos(self.Pos() + 1)
         }
-        const name = cells.Substring(self.S(), start, self.Pos() - start)
+        const name = self.S().Substring(start, self.Pos() - start)
         if name == "" {
             self.SetError(true)
             return 0.0
@@ -953,7 +954,7 @@ fn NoFormula() Formula { Formula { cell = cells.NullCell<formulaData>() } }
 fn formulaFields() formulaData {
 
     formulaData {
-        s = ""
+        s = scan.NewText("")
         pos = 0
         ctx = NoFieldContext()
         error = false
@@ -976,6 +977,6 @@ fn FormulaEval(expr String, ctx FieldContext) f64 {
     const f = NewFormula(cells.Strip(expr), ctx)
     const v = f.ParseCmp()
     f.Skip()
-    if f.Error() || f.Pos() < cells.Length(f.S()) return values.Gap()
+    if f.Error() || f.Pos() < f.S().Len() return values.Gap()
     return v
 }

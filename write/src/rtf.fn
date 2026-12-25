@@ -4,6 +4,7 @@ import sinty.cells
 import sinty.i18n
 import sinty.numeric
 import sinty.platform
+import sinty.scan
 import sinty.values
 import std.format
 import std.text as strings
@@ -110,7 +111,7 @@ fn NewState() State {
 }
 
 struct rtfReaderData {
-    src String
+    src scan.Text
     pos i32
     doc Document
     fonts cells.Map<i32, String>
@@ -195,9 +196,9 @@ struct RtfReader implements cells.Handle<RtfReader> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Src(self) String { cells.Read(self.cell, fn(data rtfReaderData) String { strings.Copy(data.src) }) }
+    fn Src(self) scan.Text { cells.Read(self.cell, fn(data rtfReaderData) scan.Text { data.src.Clone() }) }
 
-    fn SetSrc(self, value String) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.src = strings.Copy(value) }) }
+    fn SetSrc(self, value String) void { self.cell.Edit(fn(&data rtfReaderData) void capture(value) { data.src = scan.NewText(strings.Copy(value)) }) }
 
     fn Pos(self) i32 { cells.Read(self.cell, fn(data rtfReaderData) i32 { data.pos }) }
 
@@ -505,9 +506,9 @@ struct RtfReader implements cells.Handle<RtfReader> {
     }
 
     fn Run(self) void {
-        const n = cells.Length(self.Src())
+        const n = self.Src().Len()
         while self.Pos() < n {
-            const c = cells.ByteAt(self.Src(), self.Pos())
+            const c = self.Src().ByteAt(self.Pos())
             if c == 123 {
                 self.FlushText()
                 self.Stack().Add(self.St())
@@ -529,10 +530,10 @@ struct RtfReader implements cells.Handle<RtfReader> {
                             self.SetPos(self.Pos() + 1)
                         } else {
                             const start = self.Pos()
-                            while self.Pos() < n && cells.ByteAt(self.Src(), self.Pos()) != 123 && cells.ByteAt(self.Src(), self.Pos()) != 125 && cells.ByteAt(self.Src(), self.Pos()) != 92 && cells.ByteAt(self.Src(), self.Pos()) != 13 && cells.ByteAt(self.Src(), self.Pos()) != 10 {
+                            while self.Pos() < n && self.Src().ByteAt(self.Pos()) != 123 && self.Src().ByteAt(self.Pos()) != 125 && self.Src().ByteAt(self.Pos()) != 92 && self.Src().ByteAt(self.Pos()) != 13 && self.Src().ByteAt(self.Pos()) != 10 {
                                 self.SetPos(self.Pos() + 1)
                             }
-                            self.AddRaw(cells.Substring(self.Src(), start, self.Pos() - start))
+                            self.AddRaw(self.Src().Substring(start, self.Pos() - start))
                         }
                     }
                 }
@@ -633,13 +634,13 @@ struct RtfReader implements cells.Handle<RtfReader> {
 
     fn Control(self) void {
         self.SetPos(self.Pos() + 1)
-        if self.Pos() >= cells.Length(self.Src()) return
-        const c = cells.ByteAt(self.Src(), self.Pos())
+        if self.Pos() >= self.Src().Len() return
+        const c = self.Src().ByteAt(self.Pos())
         if !cells.IsLetter(values.UintOfI8(values.SmallOfU8(c))) {
             self.SetPos(self.Pos() + 1)
             if c == 39 {
-                if self.Pos() + 2 <= cells.Length(self.Src()) {
-                    const hex = cells.Substring(self.Src(), self.Pos(), 2)
+                if self.Pos() + 2 <= self.Src().Len() {
+                    const hex = self.Src().Substring(self.Pos(), 2)
                     self.SetPos(self.Pos() + 2)
                     const b = values.ByteOfI64(values.ParseLong("0x" + hex, 16))
                     if self.St().Skip() return
@@ -683,22 +684,22 @@ struct RtfReader implements cells.Handle<RtfReader> {
             return
         }
         const start = self.Pos()
-        while self.Pos() < cells.Length(self.Src()) && cells.IsLetter(values.UintOfI8(values.SmallOfU8(cells.ByteAt(self.Src(), self.Pos())))) {
+        while self.Pos() < self.Src().Len() && cells.IsLetter(values.UintOfI8(values.SmallOfU8(self.Src().ByteAt(self.Pos())))) {
             self.SetPos(self.Pos() + 1)
         }
-        const word = cells.Substring(self.Src(), start, self.Pos() - start)
+        const word = self.Src().Substring(start, self.Pos() - start)
         var hasParam = false
         var param = 0
-        if self.Pos() < cells.Length(self.Src()) && (cells.ByteAt(self.Src(), self.Pos()) == 45 || cells.IsDigit(values.UintOfI8(values.SmallOfU8(cells.ByteAt(self.Src(), self.Pos()))))) {
+        if self.Pos() < self.Src().Len() && (self.Src().ByteAt(self.Pos()) == 45 || cells.IsDigit(values.UintOfI8(values.SmallOfU8(self.Src().ByteAt(self.Pos()))))) {
             const ps = self.Pos()
             self.SetPos(self.Pos() + 1)
-            while self.Pos() < cells.Length(self.Src()) && cells.IsDigit(values.UintOfI8(values.SmallOfU8(cells.ByteAt(self.Src(), self.Pos())))) {
+            while self.Pos() < self.Src().Len() && cells.IsDigit(values.UintOfI8(values.SmallOfU8(self.Src().ByteAt(self.Pos())))) {
                 self.SetPos(self.Pos() + 1)
             }
-            param = numeric.ParseInt(cells.Substring(self.Src(), ps, self.Pos() - ps))
+            param = numeric.ParseInt(self.Src().Substring(ps, self.Pos() - ps))
             hasParam = true
         }
-        if self.Pos() < cells.Length(self.Src()) && cells.ByteAt(self.Src(), self.Pos()) == 32 {
+        if self.Pos() < self.Src().Len() && self.Src().ByteAt(self.Pos()) == 32 {
             self.SetPos(self.Pos() + 1)
         }
         self.DoWord(word, hasParam, param)
@@ -1494,24 +1495,24 @@ struct RtfReader implements cells.Handle<RtfReader> {
 
     fn SkipFallback(self, count i32) void {
         var n = count
-        while n > 0 && self.Pos() < cells.Length(self.Src()) {
-            if cells.ByteAt(self.Src(), self.Pos()) == 92 {
-                if self.Pos() + 1 < cells.Length(self.Src()) && cells.ByteAt(self.Src(), self.Pos() + 1) == 39 {
+        while n > 0 && self.Pos() < self.Src().Len() {
+            if self.Src().ByteAt(self.Pos()) == 92 {
+                if self.Pos() + 1 < self.Src().Len() && self.Src().ByteAt(self.Pos() + 1) == 39 {
                     self.SetPos(self.Pos() + 4)
                 } else {
                     self.SetPos(self.Pos() + 1)
-                    while self.Pos() < cells.Length(self.Src()) && cells.IsLetter(values.UintOfI8(values.SmallOfU8(cells.ByteAt(self.Src(), self.Pos())))) {
+                    while self.Pos() < self.Src().Len() && cells.IsLetter(values.UintOfI8(values.SmallOfU8(self.Src().ByteAt(self.Pos())))) {
                         self.SetPos(self.Pos() + 1)
                     }
-                    while self.Pos() < cells.Length(self.Src()) && (cells.ByteAt(self.Src(), self.Pos()) == 45 || cells.IsDigit(values.UintOfI8(values.SmallOfU8(cells.ByteAt(self.Src(), self.Pos()))))) {
+                    while self.Pos() < self.Src().Len() && (self.Src().ByteAt(self.Pos()) == 45 || cells.IsDigit(values.UintOfI8(values.SmallOfU8(self.Src().ByteAt(self.Pos()))))) {
                         self.SetPos(self.Pos() + 1)
                     }
-                    if self.Pos() < cells.Length(self.Src()) && cells.ByteAt(self.Src(), self.Pos()) == 32 {
+                    if self.Pos() < self.Src().Len() && self.Src().ByteAt(self.Pos()) == 32 {
                         self.SetPos(self.Pos() + 1)
                     }
                 }
             } else {
-                if cells.ByteAt(self.Src(), self.Pos()) == 123 || cells.ByteAt(self.Src(), self.Pos()) == 125 {
+                if self.Src().ByteAt(self.Pos()) == 123 || self.Src().ByteAt(self.Pos()) == 125 {
                     break
                 } else {
                     self.SetPos(self.Pos() + 1)
@@ -1902,7 +1903,7 @@ fn NoRtfReader() RtfReader { RtfReader { cell = cells.NullCell<rtfReaderData>() 
 fn rtfReaderFields() rtfReaderData {
 
     rtfReaderData {
-        src = ""
+        src = scan.NewText("")
         pos = 0
         doc = NoDocument()
         fonts = cells.IntMap<String>(fn(value String) String { strings.Copy(value) })
