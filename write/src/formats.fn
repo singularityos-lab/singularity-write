@@ -793,7 +793,7 @@ struct HtmlReader implements cells.Handle<HtmlReader> {
                 }
             }
             if k == "font-family" {
-                const f = cells.Strip(values.Replaced(values.Replaced(cells.Split(v, ",", 0).At(0), "\"", ""), "'", ""))
+                const f = cells.Strip(values.Replaced(values.Replaced(cells.Substring(v, 0, cells.IndexOf(v, ",", 0)), "\"", ""), "'", ""))
                 if f != "" && f != "inherit" && f != "serif" && f != "sans-serif" {
                     c.SetFont(.Some(strings.Copy(f)))
                 }
@@ -1013,7 +1013,7 @@ struct HtmlReader implements cells.Handle<HtmlReader> {
             }
             const face = XAttr(c, "face")
             if !face.IsNone() {
-                f.SetFont(.Some(cells.Strip(cells.Split(cells.OrEmpty(face), ",", 0).At(0))))
+                f.SetFont(.Some(cells.Strip(cells.Split(cells.OrEmpty(face) + ",", ",", 2).At(0))))
             }
             self.InlineWith(c, f)
             return
