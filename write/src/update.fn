@@ -6,10 +6,11 @@ import sinty.numeric
 import sinty.platform
 import sinty.values
 import std.format
+import std.shared
 import std.text as strings
 
 struct pageLookupData {
-    run fn(Paragraph) i32
+    run shared.Shared<fn(Paragraph) i32>
 }
 
 struct PageLookup implements cells.Handle<PageLookup> {
@@ -23,14 +24,18 @@ struct PageLookup implements cells.Handle<PageLookup> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, p Paragraph) i32 { cells.Read(self.cell, fn(data pageLookupData) i32 capture(p) { runPageLookup(data.run, p) }) }
+    fn Call(self, p Paragraph) i32 {
+        const held = cells.Read(self.cell, fn(data pageLookupData) shared.Shared<fn(Paragraph) i32> { data.run.Clone() })
+        var given Option<i32> = .None
+        held.With(fn(run fn(Paragraph) i32) void capture(p, &given) { given = .Some(run(p)) })
+        const answer = given else { panic("a call without an answer") }
+        answer
+    }
 }
 
 fn NoPageLookup() PageLookup { PageLookup { cell = cells.NullCell<pageLookupData>() } }
 
-fn NewPageLookup($run fn(Paragraph) i32) PageLookup { PageLookup { cell = cells.NewCell<pageLookupData>(pageLookupData { run = run }) } }
-
-fn runPageLookup(call fn(Paragraph) i32, p Paragraph) i32 { call(p) }
+fn NewPageLookup($run fn(Paragraph) i32) PageLookup { PageLookup { cell = cells.NewCell<pageLookupData>(pageLookupData { run = shared.New<fn(Paragraph) i32>($run) }) } }
 
 struct fieldUpdaterData {
     doc Document

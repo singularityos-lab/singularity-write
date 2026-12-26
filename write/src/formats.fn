@@ -9,6 +9,7 @@ import sinty.values
 import sinty.xmldoc
 import sit
 import std.format
+import std.shared
 import std.text as strings
 
 enum FileFormat {
@@ -181,7 +182,7 @@ fn FileFormatFromExtension(name String) FileFormat {
 }
 
 struct imageSrcData {
-    run fn(ImageRun) String
+    run shared.Shared<fn(ImageRun) String>
 }
 
 struct ImageSrc implements cells.Handle<ImageSrc> {
@@ -195,17 +196,21 @@ struct ImageSrc implements cells.Handle<ImageSrc> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, img ImageRun) String { cells.Read(self.cell, fn(data imageSrcData) String capture(img) { runImageSrc(data.run, img) }) }
+    fn Call(self, img ImageRun) String {
+        const held = cells.Read(self.cell, fn(data imageSrcData) shared.Shared<fn(ImageRun) String> { data.run.Clone() })
+        var given Option<String> = .None
+        held.With(fn(run fn(ImageRun) String) void capture(img, &given) { given = .Some(run(img)) })
+        const answer = given else { panic("a call without an answer") }
+        answer
+    }
 }
 
 fn NoImageSrc() ImageSrc { ImageSrc { cell = cells.NullCell<imageSrcData>() } }
 
-fn NewImageSrc($run fn(ImageRun) String) ImageSrc { ImageSrc { cell = cells.NewCell<imageSrcData>(imageSrcData { run = run }) } }
-
-fn runImageSrc(call fn(ImageRun) String, img ImageRun) String { call(img) }
+fn NewImageSrc($run fn(ImageRun) String) ImageSrc { ImageSrc { cell = cells.NewCell<imageSrcData>(imageSrcData { run = shared.New<fn(ImageRun) String>($run) }) } }
 
 struct bytesResolverData {
-    run fn(String) values.Octets
+    run shared.Shared<fn(String) values.Octets>
 }
 
 struct BytesResolver implements cells.Handle<BytesResolver> {
@@ -219,14 +224,18 @@ struct BytesResolver implements cells.Handle<BytesResolver> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, src String) values.Octets { cells.Read(self.cell, fn(data bytesResolverData) values.Octets capture(src) { runBytesResolver(data.run, src) }) }
+    fn Call(self, src String) values.Octets {
+        const held = cells.Read(self.cell, fn(data bytesResolverData) shared.Shared<fn(String) values.Octets> { data.run.Clone() })
+        var given Option<values.Octets> = .None
+        held.With(fn(run fn(String) values.Octets) void capture(src, &given) { given = .Some(run(src)) })
+        const answer = given else { panic("a call without an answer") }
+        answer
+    }
 }
 
 fn NoBytesResolver() BytesResolver { BytesResolver { cell = cells.NullCell<bytesResolverData>() } }
 
-fn NewBytesResolver($run fn(String) values.Octets) BytesResolver { BytesResolver { cell = cells.NewCell<bytesResolverData>(bytesResolverData { run = run }) } }
-
-fn runBytesResolver(call fn(String) values.Octets, src String) values.Octets { call(src) }
+fn NewBytesResolver($run fn(String) values.Octets) BytesResolver { BytesResolver { cell = cells.NewCell<bytesResolverData>(bytesResolverData { run = shared.New<fn(String) values.Octets>($run) }) } }
 
 struct formatsData {
     made bool

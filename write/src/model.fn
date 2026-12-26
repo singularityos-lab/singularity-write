@@ -5,6 +5,7 @@ import sinty.numeric
 import sinty.platform
 import sinty.values
 import std.format
+import std.shared
 import std.text as strings
 
 enum Tri {
@@ -649,7 +650,7 @@ fn ProtectKindOf(value i32) ProtectKind {
 }
 
 struct inlineFuncData {
-    run fn(Inline) void
+    run shared.Shared<fn(Inline) void>
 }
 
 struct InlineFunc implements cells.Handle<InlineFunc> {
@@ -663,17 +664,18 @@ struct InlineFunc implements cells.Handle<InlineFunc> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, i Inline) void { self.cell.With(fn(data inlineFuncData) void capture(i) { runInlineFunc(data.run, i) }) }
+    fn Call(self, i Inline) void {
+        const held = cells.Read(self.cell, fn(data inlineFuncData) shared.Shared<fn(Inline) void> { data.run.Clone() })
+        held.With(fn(run fn(Inline) void) void capture(i) { run(i) })
+    }
 }
 
 fn NoInlineFunc() InlineFunc { InlineFunc { cell = cells.NullCell<inlineFuncData>() } }
 
-fn NewInlineFunc($run fn(Inline) void) InlineFunc { InlineFunc { cell = cells.NewCell<inlineFuncData>(inlineFuncData { run = run }) } }
-
-fn runInlineFunc(call fn(Inline) void, i Inline) void { call(i) }
+fn NewInlineFunc($run fn(Inline) void) InlineFunc { InlineFunc { cell = cells.NewCell<inlineFuncData>(inlineFuncData { run = shared.New<fn(Inline) void>($run) }) } }
 
 struct blockFuncData {
-    run fn(Block) void
+    run shared.Shared<fn(Block) void>
 }
 
 struct BlockFunc implements cells.Handle<BlockFunc> {
@@ -687,14 +689,15 @@ struct BlockFunc implements cells.Handle<BlockFunc> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, b Block) void { self.cell.With(fn(data blockFuncData) void capture(b) { runBlockFunc(data.run, b) }) }
+    fn Call(self, b Block) void {
+        const held = cells.Read(self.cell, fn(data blockFuncData) shared.Shared<fn(Block) void> { data.run.Clone() })
+        held.With(fn(run fn(Block) void) void capture(b) { run(b) })
+    }
 }
 
 fn NoBlockFunc() BlockFunc { BlockFunc { cell = cells.NullCell<blockFuncData>() } }
 
-fn NewBlockFunc($run fn(Block) void) BlockFunc { BlockFunc { cell = cells.NewCell<blockFuncData>(blockFuncData { run = run }) } }
-
-fn runBlockFunc(call fn(Block) void, b Block) void { call(b) }
+fn NewBlockFunc($run fn(Block) void) BlockFunc { BlockFunc { cell = cells.NewCell<blockFuncData>(blockFuncData { run = shared.New<fn(Block) void>($run) }) } }
 
 struct revisionData {
     kind RevKind

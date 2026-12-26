@@ -5,10 +5,11 @@ import sinty.numeric
 import sinty.platform
 import sinty.values
 import std.format
+import std.shared
 import std.text as strings
 
 struct charMutatorData {
-    run fn(CharProps) void
+    run shared.Shared<fn(CharProps) void>
 }
 
 struct CharMutator implements cells.Handle<CharMutator> {
@@ -22,17 +23,18 @@ struct CharMutator implements cells.Handle<CharMutator> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, c CharProps) void { self.cell.With(fn(data charMutatorData) void capture(c) { runCharMutator(data.run, c) }) }
+    fn Call(self, c CharProps) void {
+        const held = cells.Read(self.cell, fn(data charMutatorData) shared.Shared<fn(CharProps) void> { data.run.Clone() })
+        held.With(fn(run fn(CharProps) void) void capture(c) { run(c) })
+    }
 }
 
 fn NoCharMutator() CharMutator { CharMutator { cell = cells.NullCell<charMutatorData>() } }
 
-fn NewCharMutator($run fn(CharProps) void) CharMutator { CharMutator { cell = cells.NewCell<charMutatorData>(charMutatorData { run = run }) } }
-
-fn runCharMutator(call fn(CharProps) void, c CharProps) void { call(c) }
+fn NewCharMutator($run fn(CharProps) void) CharMutator { CharMutator { cell = cells.NewCell<charMutatorData>(charMutatorData { run = shared.New<fn(CharProps) void>($run) }) } }
 
 struct paraMutatorData {
-    run fn(Paragraph) void
+    run shared.Shared<fn(Paragraph) void>
 }
 
 struct ParaMutator implements cells.Handle<ParaMutator> {
@@ -46,14 +48,15 @@ struct ParaMutator implements cells.Handle<ParaMutator> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, p Paragraph) void { self.cell.With(fn(data paraMutatorData) void capture(p) { runParaMutator(data.run, p) }) }
+    fn Call(self, p Paragraph) void {
+        const held = cells.Read(self.cell, fn(data paraMutatorData) shared.Shared<fn(Paragraph) void> { data.run.Clone() })
+        held.With(fn(run fn(Paragraph) void) void capture(p) { run(p) })
+    }
 }
 
 fn NoParaMutator() ParaMutator { ParaMutator { cell = cells.NullCell<paraMutatorData>() } }
 
-fn NewParaMutator($run fn(Paragraph) void) ParaMutator { ParaMutator { cell = cells.NewCell<paraMutatorData>(paraMutatorData { run = run }) } }
-
-fn runParaMutator(call fn(Paragraph) void, p Paragraph) void { call(p) }
+fn NewParaMutator($run fn(Paragraph) void) ParaMutator { ParaMutator { cell = cells.NewCell<paraMutatorData>(paraMutatorData { run = shared.New<fn(Paragraph) void>($run) }) } }
 
 struct posData {
     para Paragraph

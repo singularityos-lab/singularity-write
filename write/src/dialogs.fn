@@ -16,10 +16,11 @@ import sinty.streams
 import sinty.values
 import sit
 import std.format
+import std.shared
 import std.text as strings
 
 struct applyData {
-    run fn() void
+    run shared.Shared<fn() void>
 }
 
 struct Apply implements cells.Handle<Apply> {
@@ -33,17 +34,18 @@ struct Apply implements cells.Handle<Apply> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self) void { self.cell.With(fn(data applyData) void { runApply(data.run) }) }
+    fn Call(self) void {
+        const held = cells.Read(self.cell, fn(data applyData) shared.Shared<fn() void> { data.run.Clone() })
+        held.With(fn(run fn() void) void { run() })
+    }
 }
 
 fn NoApply() Apply { Apply { cell = cells.NullCell<applyData>() } }
 
-fn NewApply($run fn() void) Apply { Apply { cell = cells.NewCell<applyData>(applyData { run = run }) } }
-
-fn runApply(call fn() void) void { call() }
+fn NewApply($run fn() void) Apply { Apply { cell = cells.NewCell<applyData>(applyData { run = shared.New<fn() void>($run) }) } }
 
 struct optsFnData {
-    run fn() FindOptions
+    run shared.Shared<fn() FindOptions>
 }
 
 struct OptsFn implements cells.Handle<OptsFn> {
@@ -57,14 +59,18 @@ struct OptsFn implements cells.Handle<OptsFn> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self) FindOptions { cells.Read(self.cell, fn(data optsFnData) FindOptions { runOptsFn(data.run) }) }
+    fn Call(self) FindOptions {
+        const held = cells.Read(self.cell, fn(data optsFnData) shared.Shared<fn() FindOptions> { data.run.Clone() })
+        var given Option<FindOptions> = .None
+        held.With(fn(run fn() FindOptions) void capture(&given) { given = .Some(run()) })
+        const answer = given else { panic("a call without an answer") }
+        answer
+    }
 }
 
 fn NoOptsFn() OptsFn { OptsFn { cell = cells.NullCell<optsFnData>() } }
 
-fn NewOptsFn($run fn() FindOptions) OptsFn { OptsFn { cell = cells.NewCell<optsFnData>(optsFnData { run = run }) } }
-
-fn runOptsFn(call fn() FindOptions) FindOptions { call() }
+fn NewOptsFn($run fn() FindOptions) OptsFn { OptsFn { cell = cells.NewCell<optsFnData>(optsFnData { run = shared.New<fn() FindOptions>($run) }) } }
 
 struct writeDialogsData {
     made bool

@@ -10,6 +10,7 @@ import sinty.typeset
 import sinty.values
 import sit
 import std.format
+import std.shared
 import std.text as strings
 
 struct writeRibbonAction {
@@ -18,7 +19,7 @@ struct writeRibbonAction {
 }
 
 struct clickedCallbackData {
-    run fn() void
+    run shared.Shared<fn() void>
 }
 
 struct ClickedCallback implements cells.Handle<ClickedCallback> {
@@ -32,17 +33,18 @@ struct ClickedCallback implements cells.Handle<ClickedCallback> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self) void { self.cell.With(fn(data clickedCallbackData) void { runClickedCallback(data.run) }) }
+    fn Call(self) void {
+        const held = cells.Read(self.cell, fn(data clickedCallbackData) shared.Shared<fn() void> { data.run.Clone() })
+        held.With(fn(run fn() void) void { run() })
+    }
 }
 
 fn NoClickedCallback() ClickedCallback { ClickedCallback { cell = cells.NullCell<clickedCallbackData>() } }
 
-fn NewClickedCallback($run fn() void) ClickedCallback { ClickedCallback { cell = cells.NewCell<clickedCallbackData>(clickedCallbackData { run = run }) } }
-
-fn runClickedCallback(call fn() void) void { call() }
+fn NewClickedCallback($run fn() void) ClickedCallback { ClickedCallback { cell = cells.NewCell<clickedCallbackData>(clickedCallbackData { run = shared.New<fn() void>($run) }) } }
 
 struct buildData {
-    run fn(sinty.ContextMenu) void
+    run shared.Shared<fn(sinty.ContextMenu) void>
 }
 
 struct Build implements cells.Handle<Build> {
@@ -56,14 +58,15 @@ struct Build implements cells.Handle<Build> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, menu sinty.ContextMenu) void { self.cell.With(fn(data buildData) void capture(menu) { runBuild(data.run, menu) }) }
+    fn Call(self, menu sinty.ContextMenu) void {
+        const held = cells.Read(self.cell, fn(data buildData) shared.Shared<fn(sinty.ContextMenu) void> { data.run.Clone() })
+        held.With(fn(run fn(sinty.ContextMenu) void) void capture(menu) { run(menu) })
+    }
 }
 
 fn NoBuild() Build { Build { cell = cells.NullCell<buildData>() } }
 
-fn NewBuild($run fn(sinty.ContextMenu) void) Build { Build { cell = cells.NewCell<buildData>(buildData { run = run }) } }
-
-fn runBuild(call fn(sinty.ContextMenu) void, menu sinty.ContextMenu) void { call(menu) }
+fn NewBuild($run fn(sinty.ContextMenu) void) Build { Build { cell = cells.NewCell<buildData>(buildData { run = shared.New<fn(sinty.ContextMenu) void>($run) }) } }
 
 struct writeRibbonData {
     colorFace ColorSwatchFace

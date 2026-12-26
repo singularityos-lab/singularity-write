@@ -10,10 +10,11 @@ import sinty.streams
 import sinty.values
 import sit
 import sit.gio
+import std.shared
 import std.text as strings
 
 struct sourceFuncData {
-    run fn() bool
+    run shared.Shared<fn() bool>
 }
 
 struct SourceFunc implements cells.Handle<SourceFunc> {
@@ -27,14 +28,18 @@ struct SourceFunc implements cells.Handle<SourceFunc> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self) bool { cells.Read(self.cell, fn(data sourceFuncData) bool { runSourceFunc(data.run) }) }
+    fn Call(self) bool {
+        const held = cells.Read(self.cell, fn(data sourceFuncData) shared.Shared<fn() bool> { data.run.Clone() })
+        var given Option<bool> = .None
+        held.With(fn(run fn() bool) void capture(&given) { given = .Some(run()) })
+        const answer = given else { panic("a call without an answer") }
+        answer
+    }
 }
 
 fn NoSourceFunc() SourceFunc { SourceFunc { cell = cells.NullCell<sourceFuncData>() } }
 
-fn NewSourceFunc($run fn() bool) SourceFunc { SourceFunc { cell = cells.NewCell<sourceFuncData>(sourceFuncData { run = run }) } }
-
-fn runSourceFunc(call fn() bool) bool { call() }
+fn NewSourceFunc($run fn() bool) SourceFunc { SourceFunc { cell = cells.NewCell<sourceFuncData>(sourceFuncData { run = shared.New<fn() bool>($run) }) } }
 
 struct writePageSourceData {
     doc Document

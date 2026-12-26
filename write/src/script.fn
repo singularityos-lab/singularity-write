@@ -5,6 +5,7 @@ import sinty.i18n
 import sinty.numeric
 import sinty.values
 import std.format
+import std.shared
 import std.text as strings
 
 enum ValueKind {
@@ -46,7 +47,7 @@ fn ValueKindOf(value i32) ValueKind {
 }
 
 struct scriptMessageData {
-    run fn(String) void
+    run shared.Shared<fn(String) void>
 }
 
 struct ScriptMessage implements cells.Handle<ScriptMessage> {
@@ -60,17 +61,18 @@ struct ScriptMessage implements cells.Handle<ScriptMessage> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, text String) void { self.cell.With(fn(data scriptMessageData) void capture(text) { runScriptMessage(data.run, text) }) }
+    fn Call(self, text String) void {
+        const held = cells.Read(self.cell, fn(data scriptMessageData) shared.Shared<fn(String) void> { data.run.Clone() })
+        held.With(fn(run fn(String) void) void capture(text) { run(text) })
+    }
 }
 
 fn NoScriptMessage() ScriptMessage { ScriptMessage { cell = cells.NullCell<scriptMessageData>() } }
 
-fn NewScriptMessage($run fn(String) void) ScriptMessage { ScriptMessage { cell = cells.NewCell<scriptMessageData>(scriptMessageData { run = run }) } }
-
-fn runScriptMessage(call fn(String) void, text String) void { call(text) }
+fn NewScriptMessage($run fn(String) void) ScriptMessage { ScriptMessage { cell = cells.NewCell<scriptMessageData>(scriptMessageData { run = shared.New<fn(String) void>($run) }) } }
 
 struct scriptActionData {
-    run fn(String, Option<String>) bool
+    run shared.Shared<fn(String, Option<String>) bool>
 }
 
 struct ScriptAction implements cells.Handle<ScriptAction> {
@@ -84,14 +86,18 @@ struct ScriptAction implements cells.Handle<ScriptAction> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, name String, param Option<String>) bool { cells.Read(self.cell, fn(data scriptActionData) bool capture(name, param) { runScriptAction(data.run, name, param) }) }
+    fn Call(self, name String, param Option<String>) bool {
+        const held = cells.Read(self.cell, fn(data scriptActionData) shared.Shared<fn(String, Option<String>) bool> { data.run.Clone() })
+        var given Option<bool> = .None
+        held.With(fn(run fn(String, Option<String>) bool) void capture(name, param, &given) { given = .Some(run(name, param)) })
+        const answer = given else { panic("a call without an answer") }
+        answer
+    }
 }
 
 fn NoScriptAction() ScriptAction { ScriptAction { cell = cells.NullCell<scriptActionData>() } }
 
-fn NewScriptAction($run fn(String, Option<String>) bool) ScriptAction { ScriptAction { cell = cells.NewCell<scriptActionData>(scriptActionData { run = run }) } }
-
-fn runScriptAction(call fn(String, Option<String>) bool, name String, param Option<String>) bool { call(name, param) }
+fn NewScriptAction($run fn(String, Option<String>) bool) ScriptAction { ScriptAction { cell = cells.NewCell<scriptActionData>(scriptActionData { run = shared.New<fn(String, Option<String>) bool>($run) }) } }
 
 struct sValueData {
     kind ValueKind

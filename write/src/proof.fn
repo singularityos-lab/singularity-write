@@ -7,6 +7,7 @@ import sinty.numeric
 import sinty.platform
 import sinty.values
 import std.format
+import std.shared
 import std.text as strings
 
 struct issueData {
@@ -84,7 +85,7 @@ fn NewIssue(para Paragraph, start i32, end i32, kind String, message String) Iss
 }
 
 struct matchFuncData {
-    run fn(platform.MatchInfo, i32, i32) void
+    run shared.Shared<fn(platform.MatchInfo, i32, i32) void>
 }
 
 struct MatchFunc implements cells.Handle<MatchFunc> {
@@ -98,14 +99,15 @@ struct MatchFunc implements cells.Handle<MatchFunc> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, mi platform.MatchInfo, bs i32, be i32) void { self.cell.With(fn(data matchFuncData) void capture(mi, bs, be) { runMatchFunc(data.run, mi, bs, be) }) }
+    fn Call(self, mi platform.MatchInfo, bs i32, be i32) void {
+        const held = cells.Read(self.cell, fn(data matchFuncData) shared.Shared<fn(platform.MatchInfo, i32, i32) void> { data.run.Clone() })
+        held.With(fn(run fn(platform.MatchInfo, i32, i32) void) void capture(mi, bs, be) { run(mi, bs, be) })
+    }
 }
 
 fn NoMatchFunc() MatchFunc { MatchFunc { cell = cells.NullCell<matchFuncData>() } }
 
-fn NewMatchFunc($run fn(platform.MatchInfo, i32, i32) void) MatchFunc { MatchFunc { cell = cells.NewCell<matchFuncData>(matchFuncData { run = run }) } }
-
-fn runMatchFunc(call fn(platform.MatchInfo, i32, i32) void, mi platform.MatchInfo, bs i32, be i32) void { call(mi, bs, be) }
+fn NewMatchFunc($run fn(platform.MatchInfo, i32, i32) void) MatchFunc { MatchFunc { cell = cells.NewCell<matchFuncData>(matchFuncData { run = shared.New<fn(platform.MatchInfo, i32, i32) void>($run) }) } }
 
 struct Rule {
     Pattern String

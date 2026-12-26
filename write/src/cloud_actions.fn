@@ -8,11 +8,12 @@ import sinty.platform
 import sinty.services
 import sinty.values
 import sit
+import std.shared
 import std.text as strings
 import texts
 
 struct cloudFileFuncData {
-    run fn(platform.File) void
+    run shared.Shared<fn(platform.File) void>
 }
 
 struct CloudFileFunc implements cells.Handle<CloudFileFunc> {
@@ -26,14 +27,15 @@ struct CloudFileFunc implements cells.Handle<CloudFileFunc> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, file platform.File) void { self.cell.With(fn(data cloudFileFuncData) void capture(file) { runCloudFileFunc(data.run, file) }) }
+    fn Call(self, file platform.File) void {
+        const held = cells.Read(self.cell, fn(data cloudFileFuncData) shared.Shared<fn(platform.File) void> { data.run.Clone() })
+        held.With(fn(run fn(platform.File) void) void capture(file) { run(file) })
+    }
 }
 
 fn NoCloudFileFunc() CloudFileFunc { CloudFileFunc { cell = cells.NullCell<cloudFileFuncData>() } }
 
-fn NewCloudFileFunc($run fn(platform.File) void) CloudFileFunc { CloudFileFunc { cell = cells.NewCell<cloudFileFuncData>(cloudFileFuncData { run = run }) } }
-
-fn runCloudFileFunc(call fn(platform.File) void, file platform.File) void { call(file) }
+fn NewCloudFileFunc($run fn(platform.File) void) CloudFileFunc { CloudFileFunc { cell = cells.NewCell<cloudFileFuncData>(cloudFileFuncData { run = shared.New<fn(platform.File) void>($run) }) } }
 
 struct cloudActionsData {
     made bool

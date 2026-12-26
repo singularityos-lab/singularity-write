@@ -12,10 +12,11 @@ import sinty.values
 import sinty.webview
 import sit
 import std.format
+import std.shared
 import std.text as strings
 
 struct readyData {
-    run fn(Option<sit.Texture>) void
+    run shared.Shared<fn(Option<sit.Texture>) void>
 }
 
 struct Ready implements cells.Handle<Ready> {
@@ -29,14 +30,15 @@ struct Ready implements cells.Handle<Ready> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, texture Option<sit.Texture>) void { self.cell.With(fn(data readyData) void capture(texture) { runReady(data.run, texture) }) }
+    fn Call(self, texture Option<sit.Texture>) void {
+        const held = cells.Read(self.cell, fn(data readyData) shared.Shared<fn(Option<sit.Texture>) void> { data.run.Clone() })
+        held.With(fn(run fn(Option<sit.Texture>) void) void capture(texture) { run(texture) })
+    }
 }
 
 fn NoReady() Ready { Ready { cell = cells.NullCell<readyData>() } }
 
-fn NewReady($run fn(Option<sit.Texture>) void) Ready { Ready { cell = cells.NewCell<readyData>(readyData { run = run }) } }
-
-fn runReady(call fn(Option<sit.Texture>) void, texture Option<sit.Texture>) void { call(texture) }
+fn NewReady($run fn(Option<sit.Texture>) void) Ready { Ready { cell = cells.NewCell<readyData>(readyData { run = shared.New<fn(Option<sit.Texture>) void>($run) }) } }
 
 struct jobData {
     key String
@@ -747,7 +749,7 @@ fn NewWriteTemplateGallery(cardWidth i32, columns i32, builtinLimit i32, grouped
 }
 
 struct chosenData {
-    run fn(WriteTemplate) void
+    run shared.Shared<fn(WriteTemplate) void>
 }
 
 struct Chosen implements cells.Handle<Chosen> {
@@ -761,17 +763,18 @@ struct Chosen implements cells.Handle<Chosen> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, template WriteTemplate) void { self.cell.With(fn(data chosenData) void capture(template) { runChosen(data.run, template) }) }
+    fn Call(self, template WriteTemplate) void {
+        const held = cells.Read(self.cell, fn(data chosenData) shared.Shared<fn(WriteTemplate) void> { data.run.Clone() })
+        held.With(fn(run fn(WriteTemplate) void) void capture(template) { run(template) })
+    }
 }
 
 fn NoChosen() Chosen { Chosen { cell = cells.NullCell<chosenData>() } }
 
-fn NewChosen($run fn(WriteTemplate) void) Chosen { Chosen { cell = cells.NewCell<chosenData>(chosenData { run = run }) } }
-
-fn runChosen(call fn(WriteTemplate) void, template WriteTemplate) void { call(template) }
+fn NewChosen($run fn(WriteTemplate) void) Chosen { Chosen { cell = cells.NewCell<chosenData>(chosenData { run = shared.New<fn(WriteTemplate) void>($run) }) } }
 
 struct thunkData {
-    run fn() void
+    run shared.Shared<fn() void>
 }
 
 struct Thunk implements cells.Handle<Thunk> {
@@ -785,14 +788,15 @@ struct Thunk implements cells.Handle<Thunk> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self) void { self.cell.With(fn(data thunkData) void { runThunk(data.run) }) }
+    fn Call(self) void {
+        const held = cells.Read(self.cell, fn(data thunkData) shared.Shared<fn() void> { data.run.Clone() })
+        held.With(fn(run fn() void) void { run() })
+    }
 }
 
 fn NoThunk() Thunk { Thunk { cell = cells.NullCell<thunkData>() } }
 
-fn NewThunk($run fn() void) Thunk { Thunk { cell = cells.NewCell<thunkData>(thunkData { run = run }) } }
-
-fn runThunk(call fn() void) void { call() }
+fn NewThunk($run fn() void) Thunk { Thunk { cell = cells.NewCell<thunkData>(thunkData { run = shared.New<fn() void>($run) }) } }
 
 struct writeTemplateDialogsData {
     made bool

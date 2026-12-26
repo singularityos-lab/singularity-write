@@ -7,6 +7,7 @@ import sinty.typeset
 import sinty.values
 import sit
 import std.format
+import std.shared
 import std.text as strings
 
 enum ViewMarkup {
@@ -36,7 +37,7 @@ fn ViewMarkupOf(value i32) ViewMarkup {
 }
 
 struct fieldTextData {
-    run fn(FieldRun) String
+    run shared.Shared<fn(FieldRun) String>
 }
 
 struct FieldText implements cells.Handle<FieldText> {
@@ -50,17 +51,21 @@ struct FieldText implements cells.Handle<FieldText> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, f FieldRun) String { cells.Read(self.cell, fn(data fieldTextData) String capture(f) { runFieldText(data.run, f) }) }
+    fn Call(self, f FieldRun) String {
+        const held = cells.Read(self.cell, fn(data fieldTextData) shared.Shared<fn(FieldRun) String> { data.run.Clone() })
+        var given Option<String> = .None
+        held.With(fn(run fn(FieldRun) String) void capture(f, &given) { given = .Some(run(f)) })
+        const answer = given else { panic("a call without an answer") }
+        answer
+    }
 }
 
 fn NoFieldText() FieldText { FieldText { cell = cells.NullCell<fieldTextData>() } }
 
-fn NewFieldText($run fn(FieldRun) String) FieldText { FieldText { cell = cells.NewCell<fieldTextData>(fieldTextData { run = run }) } }
-
-fn runFieldText(call fn(FieldRun) String, f FieldRun) String { call(f) }
+fn NewFieldText($run fn(FieldRun) String) FieldText { FieldText { cell = cells.NewCell<fieldTextData>(fieldTextData { run = shared.New<fn(FieldRun) String>($run) }) } }
 
 struct noteMarkData {
-    run fn(NoteRef) String
+    run shared.Shared<fn(NoteRef) String>
 }
 
 struct NoteMark implements cells.Handle<NoteMark> {
@@ -74,14 +79,18 @@ struct NoteMark implements cells.Handle<NoteMark> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, r NoteRef) String { cells.Read(self.cell, fn(data noteMarkData) String capture(r) { runNoteMark(data.run, r) }) }
+    fn Call(self, r NoteRef) String {
+        const held = cells.Read(self.cell, fn(data noteMarkData) shared.Shared<fn(NoteRef) String> { data.run.Clone() })
+        var given Option<String> = .None
+        held.With(fn(run fn(NoteRef) String) void capture(r, &given) { given = .Some(run(r)) })
+        const answer = given else { panic("a call without an answer") }
+        answer
+    }
 }
 
 fn NoNoteMark() NoteMark { NoteMark { cell = cells.NullCell<noteMarkData>() } }
 
-fn NewNoteMark($run fn(NoteRef) String) NoteMark { NoteMark { cell = cells.NewCell<noteMarkData>(noteMarkData { run = run }) } }
-
-fn runNoteMark(call fn(NoteRef) String, r NoteRef) String { call(r) }
+fn NewNoteMark($run fn(NoteRef) String) NoteMark { NoteMark { cell = cells.NewCell<noteMarkData>(noteMarkData { run = shared.New<fn(NoteRef) String>($run) }) } }
 
 struct viewOptionsData {
     markup ViewMarkup

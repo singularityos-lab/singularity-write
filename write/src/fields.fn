@@ -7,10 +7,11 @@ import sinty.platform
 import sinty.scan
 import sinty.values
 import std.format
+import std.shared
 import std.text as strings
 
 struct lookupFuncData {
-    run fn(String) Option<String>
+    run shared.Shared<fn(String) Option<String>>
 }
 
 struct LookupFunc implements cells.Handle<LookupFunc> {
@@ -24,17 +25,21 @@ struct LookupFunc implements cells.Handle<LookupFunc> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, name String) Option<String> { cells.Read(self.cell, fn(data lookupFuncData) Option<String> capture(name) { runLookupFunc(data.run, name) }) }
+    fn Call(self, name String) Option<String> {
+        const held = cells.Read(self.cell, fn(data lookupFuncData) shared.Shared<fn(String) Option<String>> { data.run.Clone() })
+        var given Option<Option<String>> = .None
+        held.With(fn(run fn(String) Option<String>) void capture(name, &given) { given = .Some(run(name)) })
+        const answer = given else { panic("a call without an answer") }
+        answer
+    }
 }
 
 fn NoLookupFunc() LookupFunc { LookupFunc { cell = cells.NullCell<lookupFuncData>() } }
 
-fn NewLookupFunc($run fn(String) Option<String>) LookupFunc { LookupFunc { cell = cells.NewCell<lookupFuncData>(lookupFuncData { run = run }) } }
-
-fn runLookupFunc(call fn(String) Option<String>, name String) Option<String> { call(name) }
+fn NewLookupFunc($run fn(String) Option<String>) LookupFunc { LookupFunc { cell = cells.NewCell<lookupFuncData>(lookupFuncData { run = shared.New<fn(String) Option<String>>($run) }) } }
 
 struct cellValuesFuncData {
-    run fn(String) cells.List<f64>
+    run shared.Shared<fn(String) cells.List<f64>>
 }
 
 struct CellValuesFunc implements cells.Handle<CellValuesFunc> {
@@ -48,14 +53,18 @@ struct CellValuesFunc implements cells.Handle<CellValuesFunc> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, direction String) cells.List<f64> { cells.Read(self.cell, fn(data cellValuesFuncData) cells.List<f64> capture(direction) { runCellValuesFunc(data.run, direction) }) }
+    fn Call(self, direction String) cells.List<f64> {
+        const held = cells.Read(self.cell, fn(data cellValuesFuncData) shared.Shared<fn(String) cells.List<f64>> { data.run.Clone() })
+        var given Option<cells.List<f64>> = .None
+        held.With(fn(run fn(String) cells.List<f64>) void capture(direction, &given) { given = .Some(run(direction)) })
+        const answer = given else { panic("a call without an answer") }
+        answer
+    }
 }
 
 fn NoCellValuesFunc() CellValuesFunc { CellValuesFunc { cell = cells.NullCell<cellValuesFuncData>() } }
 
-fn NewCellValuesFunc($run fn(String) cells.List<f64>) CellValuesFunc { CellValuesFunc { cell = cells.NewCell<cellValuesFuncData>(cellValuesFuncData { run = run }) } }
-
-fn runCellValuesFunc(call fn(String) cells.List<f64>, direction String) cells.List<f64> { call(direction) }
+fn NewCellValuesFunc($run fn(String) cells.List<f64>) CellValuesFunc { CellValuesFunc { cell = cells.NewCell<cellValuesFuncData>(cellValuesFuncData { run = shared.New<fn(String) cells.List<f64>>($run) }) } }
 
 struct fieldContextData {
     doc Document

@@ -6,10 +6,11 @@ import sinty.numeric
 import sinty.platform
 import sinty.values
 import std.format
+import std.shared
 import std.text as strings
 
 struct mathConvertData {
-    run fn(String, bool) Option<String>
+    run shared.Shared<fn(String, bool) Option<String>>
 }
 
 struct MathConvert implements cells.Handle<MathConvert> {
@@ -23,14 +24,18 @@ struct MathConvert implements cells.Handle<MathConvert> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self, input String, display bool) Option<String> { cells.Read(self.cell, fn(data mathConvertData) Option<String> capture(input, display) { runMathConvert(data.run, input, display) }) }
+    fn Call(self, input String, display bool) Option<String> {
+        const held = cells.Read(self.cell, fn(data mathConvertData) shared.Shared<fn(String, bool) Option<String>> { data.run.Clone() })
+        var given Option<Option<String>> = .None
+        held.With(fn(run fn(String, bool) Option<String>) void capture(input, display, &given) { given = .Some(run(input, display)) })
+        const answer = given else { panic("a call without an answer") }
+        answer
+    }
 }
 
 fn NoMathConvert() MathConvert { MathConvert { cell = cells.NullCell<mathConvertData>() } }
 
-fn NewMathConvert($run fn(String, bool) Option<String>) MathConvert { MathConvert { cell = cells.NewCell<mathConvertData>(mathConvertData { run = run }) } }
-
-fn runMathConvert(call fn(String, bool) Option<String>, input String, display bool) Option<String> { call(input, display) }
+fn NewMathConvert($run fn(String, bool) Option<String>) MathConvert { MathConvert { cell = cells.NewCell<mathConvertData>(mathConvertData { run = shared.New<fn(String, bool) Option<String>>($run) }) } }
 
 struct equationCodecData {
     made bool

@@ -9,10 +9,11 @@ import sinty.numeric
 import sinty.values
 import sit
 import std.format
+import std.shared
 import std.text as strings
 
 struct writePaneCloseData {
-    run fn() void
+    run shared.Shared<fn() void>
 }
 
 struct WritePaneClose implements cells.Handle<WritePaneClose> {
@@ -26,14 +27,15 @@ struct WritePaneClose implements cells.Handle<WritePaneClose> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self) void { self.cell.With(fn(data writePaneCloseData) void { runWritePaneClose(data.run) }) }
+    fn Call(self) void {
+        const held = cells.Read(self.cell, fn(data writePaneCloseData) shared.Shared<fn() void> { data.run.Clone() })
+        held.With(fn(run fn() void) void { run() })
+    }
 }
 
 fn NoWritePaneClose() WritePaneClose { WritePaneClose { cell = cells.NullCell<writePaneCloseData>() } }
 
-fn NewWritePaneClose($run fn() void) WritePaneClose { WritePaneClose { cell = cells.NewCell<writePaneCloseData>(writePaneCloseData { run = run }) } }
-
-fn runWritePaneClose(call fn() void) void { call() }
+fn NewWritePaneClose($run fn() void) WritePaneClose { WritePaneClose { cell = cells.NewCell<writePaneCloseData>(writePaneCloseData { run = shared.New<fn() void>($run) }) } }
 
 struct writePaneHeaderData {
     made bool

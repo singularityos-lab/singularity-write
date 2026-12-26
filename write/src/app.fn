@@ -15,11 +15,12 @@ import sinty.webview
 import sit
 import sit.gio
 import std.format
+import std.shared as sharing
 import std.text as strings
 import texts
 
 struct doneData {
-    run fn() void
+    run sharing.Shared<fn() void>
 }
 
 struct Done implements cells.Handle<Done> {
@@ -33,14 +34,15 @@ struct Done implements cells.Handle<Done> {
 
     fn Id(self) u64 { self.cell.Id() }
 
-    fn Call(self) void { self.cell.With(fn(data doneData) void { runDone(data.run) }) }
+    fn Call(self) void {
+        const held = cells.Read(self.cell, fn(data doneData) sharing.Shared<fn() void> { data.run.Clone() })
+        held.With(fn(run fn() void) void { run() })
+    }
 }
 
 fn NoDone() Done { Done { cell = cells.NullCell<doneData>() } }
 
-fn NewDone($run fn() void) Done { Done { cell = cells.NewCell<doneData>(doneData { run = run }) } }
-
-fn runDone(call fn() void) void { call() }
+fn NewDone($run fn() void) Done { Done { cell = cells.NewCell<doneData>(doneData { run = sharing.New<fn() void>($run) }) } }
 
 struct weakWriteApp {
     native Option<sinty.AppHost>
