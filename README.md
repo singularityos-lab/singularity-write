@@ -1,10 +1,10 @@
-# Singularity Write
+# Sinty Write
 
 > [!IMPORTANT]
 > Report bugs and request features in the
-> [Singularity Desktop tracker](https://github.com/singularityos-lab/singularity-desktop/issues/new/choose).
+> [Sinty Desktop tracker](https://github.com/singularityos-lab/singularity-desktop/issues/new/choose).
 
-Word processor and Markdown editor for the Singularity Desktop. Documents are laid out in real pages and read and written as DOCX, ODT, RTF, HTML, EPUB, Markdown and plain text (DOC 97-2003 is read); PDF export and printing use the same page layout.
+Word processor and Markdown editor for the Sinty Desktop. Documents are laid out in real pages and read and written as DOCX, ODT, RTF, HTML, EPUB, Markdown and plain text (DOC 97-2003 is read); PDF export and printing use the same page layout.
 
 ## Requirements
 
