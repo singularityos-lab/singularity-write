@@ -2008,7 +2008,7 @@ struct DocxWriter implements cells.Handle<DocxWriter> {
         const stats = StatsCompute(self.Doc(), false)
         const app = NewXmlOut(true)
         discard app.Raw("<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\" xmlns:vt=\"http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes\">")
-        discard app.Raw("<Application>Singularity Write</Application><Words>" + format.I32(stats.Words) + "</Words><Characters>" + format.I32(stats.CharsNoSpaces) + "</Characters><Paragraphs>" + format.I32(stats.Paragraphs) + "</Paragraphs>")
+        discard app.Raw("<Application>Sinty Write</Application><Words>" + format.I32(stats.Words) + "</Words><Characters>" + format.I32(stats.CharsNoSpaces) + "</Characters><Paragraphs>" + format.I32(stats.Paragraphs) + "</Paragraphs>")
         if m.Company() != "" {
             discard app.Raw("<Company>" + XEsc(m.Company()) + "</Company>")
         }

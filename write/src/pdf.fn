@@ -75,7 +75,7 @@ struct PdfExport implements cells.Handle<PdfExport> {
         if m.Keywords() != "" {
             surface.Surface().SetMetadata(sit.PdfMetadata.Keywords, m.Keywords())
         }
-        surface.Surface().SetMetadata(sit.PdfMetadata.Creator, "Singularity Write")
+        surface.Surface().SetMetadata(sit.PdfMetadata.Creator, "Sinty Write")
         surface.Surface().SetMetadata(sit.PdfMetadata.CreateDate, platform.DateTimeNowLocal().Format("%Y-%m-%dT%H:%M:%S%:z"))
         const cr = surface.Canvas()
         const renderer = NewRenderer(self.Doc(), self.Opts(), engine.Context())

@@ -1659,7 +1659,7 @@ struct HtmlWriter implements cells.Handle<HtmlWriter> {
             self.O().Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\" lang=\"" + lang + "\" xml:lang=\"" + lang + "\"><head><meta charset=\"utf-8\"/>\n")
         } else {
             self.O().Append("<!DOCTYPE html>\n<html lang=\"" + lang + "\"><head><meta charset=\"utf-8\">\n")
-            self.O().Append("<meta name=\"generator\" content=\"Singularity Write\">\n")
+            self.O().Append("<meta name=\"generator\" content=\"Sinty Write\">\n")
         }
         const close = "/>" if self.Xhtml() else ">"
         if self.Doc().Meta().Author() != "" {

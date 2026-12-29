@@ -1602,7 +1602,7 @@ struct OdtWriter implements cells.Handle<OdtWriter> {
         const m = self.Doc().Meta()
         const now = platform.DateTimeNowUtc().Format("%Y-%m-%dT%H:%M:%S")
         const sb = cells.NewWriterWith("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-meta " + OdtWriterNs() + "><office:meta>")
-        sb.Append("<meta:generator>Singularity Write</meta:generator>")
+        sb.Append("<meta:generator>Sinty Write</meta:generator>")
         if m.Title() != "" {
             sb.Append("<dc:title>" + XEsc(m.Title()) + "</dc:title>")
         }
