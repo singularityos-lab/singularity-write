@@ -3,6 +3,7 @@ package writewidget
 import sinty
 import sinty.cells
 import sinty.collections as col
+import sinty.i18n as i18n
 import sinty.values
 import sit
 import sit.gio as gio
@@ -15,7 +16,7 @@ fn NewNotesProvider() sinty.OverviewWidgetProvider {
     sizes.Push(sinty.NewWidgetSize(2, 2))
     sizes.Push(sinty.NewWidgetSize(4, 2))
     sizes.Push(sinty.NewWidgetSize(4, 4))
-    sinty.NewOverviewWidgetProvider("write.notes", "dev.sinty.write", "Quick Notes", "accessories-text-editor-symbolic", sizes,
+    sinty.NewOverviewWidgetProvider("write.notes", "dev.sinty.write", i18n.TrIn("singularity-write", "Quick Notes"), "accessories-text-editor-symbolic", sizes,
         fn(instance String, size sinty.WidgetSize, $config Option<sinty.Variant>) sit.WidgetRef {
             discard size
             discard config
