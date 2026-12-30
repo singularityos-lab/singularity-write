@@ -1,7 +1,13 @@
 [Desktop Entry]
 Name=Write
+Name[es]=Escribir
+Name[it]=Scrivi
 GenericName=Word Processor
+GenericName[es]=Procesador de textos
+GenericName[it]=Elaboratore di testi
 Comment=Create and edit documents
+Comment[es]=Crea y edita documentos
+Comment[it]=Crea e modifica documenti
 Exec=singularity-write %f
 Icon=dev.sinty.write
 Terminal=false
@@ -15,12 +21,18 @@ X-Singularity-Dock-Recent=true
 
 [Desktop Action new-document]
 Name=New Document
+Name[es]=Documento nuevo
+Name[it]=Nuovo documento
 Exec=singularity-write --new-document
 
 [Desktop Action new-note]
 Name=New Note
+Name[es]=Nota nueva
+Name[it]=Nuova nota
 Exec=singularity-write --new-note
 
 [Desktop Action new-from-template]
 Name=New from Template
+Name[es]=Nuevo desde plantilla
+Name[it]=Nuovo da modello
 Exec=singularity-write --new-from-template

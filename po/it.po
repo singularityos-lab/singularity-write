@@ -1,0 +1,3992 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: singularity-write\n"
+"Language: it\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "!Syntax Error"
+msgstr "!Errore di sintassi"
+
+#, c-format
+msgid "%d PDF file written"
+msgid_plural "%d PDF files written"
+msgstr[0] "%d file PDF scritto"
+msgstr[1] "%d file PDF scritti"
+
+#, c-format
+msgid "%d change resolved"
+msgid_plural "%d changes resolved"
+msgstr[0] "%d modifica risolta"
+msgstr[1] "%d modifiche risolte"
+
+#, c-format
+msgid "%d insertions, %d deletions, %d formatting changes"
+msgstr "%d inserimenti, %d eliminazioni, %d modifiche di formattazione"
+
+#, c-format
+msgid "%d linked chart updated"
+msgid_plural "%d linked charts updated"
+msgstr[0] "%d grafico collegato aggiornato"
+msgstr[1] "%d grafici collegati aggiornati"
+
+#, c-format
+msgid "%d match"
+msgid_plural "%d matches"
+msgstr[0] "%d corrispondenza"
+msgstr[1] "%d corrispondenze"
+
+#, c-format
+msgid "%d of %d word"
+msgid_plural "%d of %d words"
+msgstr[0] "%d di %d parola"
+msgstr[1] "%d di %d parole"
+
+#, c-format
+msgid "%d recipient loaded"
+msgid_plural "%d recipients loaded"
+msgstr[0] "%d destinatario caricato"
+msgstr[1] "%d destinatari caricati"
+
+#, c-format
+msgid "%d replacement made"
+msgid_plural "%d replacements made"
+msgstr[0] "%d sostituzione fatta"
+msgstr[1] "%d sostituzioni fatte"
+
+#, c-format
+msgid "%d result"
+msgid_plural "%d results"
+msgstr[0] "%d risultato"
+msgstr[1] "%d risultati"
+
+#, c-format
+msgid "%d step"
+msgid_plural "%d steps"
+msgstr[0] "%d passaggio"
+msgstr[1] "%d passaggi"
+
+#, c-format
+msgid "%d style imported"
+msgid_plural "%d styles imported"
+msgstr[0] "%d stile importato"
+msgstr[1] "%d stili importati"
+
+#, c-format
+msgid "%d updated, %d failed: %s"
+msgstr "%d aggiornati, %d non riusciti: %s"
+
+#, c-format
+msgid "%d word"
+msgid_plural "%d words"
+msgstr[0] "%d parola"
+msgstr[1] "%d parole"
+
+#, c-format
+msgid "%s files are opened read and write, and are saved as a new Word document."
+msgstr "I file %s si aprono in lettura e scrittura e si salvano come un nuovo documento Word."
+
+msgid "(delete)"
+msgstr "(elimina)"
+
+msgid "(no style)"
+msgstr "(nessuno stile)"
+
+msgid "0 continues from the previous section"
+msgstr "0 continua dalla sezione precedente"
+
+msgid "0 words"
+msgstr "0 parole"
+
+msgid "1. 1.1. 1.1.1. (multilevel)"
+msgstr "1. 1.1. 1.1.1. (più livelli)"
+
+msgid "A formal letter with a subject"
+msgstr "Una lettera formale con oggetto"
+
+#, c-format
+msgid "A heading level %d follows a level %d heading."
+msgstr "Un titolo di livello %d segue un titolo di livello %d."
+
+msgid "A page-based document with styles,\ntables, pictures and references."
+msgstr "Un documento a pagine con stili,\ntabelle, immagini e riferimenti."
+
+msgid "A post with front matter for your blog"
+msgstr "Un articolo con intestazione per il tuo blog"
+
+msgid "A script is already running."
+msgstr "Uno script è già in esecuzione."
+
+msgid "A template with this name already exists"
+msgstr "Esiste già un modello con questo nome"
+
+msgid "A version is kept every time the document is saved."
+msgstr "Una versione viene conservata a ogni salvataggio del documento."
+
+msgid "Above or below"
+msgstr "Sopra o sotto"
+
+msgid "Above selected item"
+msgstr "Sopra l'elemento selezionato"
+
+msgid "Accept"
+msgstr "Accetta"
+
+msgid "Accept All"
+msgstr "Accetta tutte"
+
+msgid "Accept All Changes"
+msgstr "Accetta tutte le modifiche"
+
+msgid "Accept Change"
+msgstr "Accetta modifica"
+
+msgid "Accept Changes"
+msgstr "Accetta modifiche"
+
+msgid "Accessibility"
+msgstr "Accessibilità"
+
+msgid "Actual Size"
+msgstr "Dimensioni reali"
+
+msgid "Add"
+msgstr "Aggiungi"
+
+msgid "Add Alt Text"
+msgstr "Aggiungi testo alternativo"
+
+msgid "Add Heading"
+msgstr "Aggiungi titolo"
+
+msgid "Add Space After Paragraph"
+msgstr "Aggiungi spazio dopo il paragrafo"
+
+msgid "Add Space Before Paragraph"
+msgstr "Aggiungi spazio prima del paragrafo"
+
+msgid "Add a space after punctuation."
+msgstr "Aggiungi uno spazio dopo la punteggiatura."
+
+msgid "Add to Dictionary"
+msgstr "Aggiungi al dizionario"
+
+msgid "Address"
+msgstr "Indirizzo"
+
+msgid "Address Block"
+msgstr "Blocco indirizzo"
+
+msgid "Address block"
+msgstr "Blocco indirizzo"
+
+msgid "After"
+msgstr "Dopo"
+
+msgid "Agenda, attendees and action items"
+msgstr "Ordine del giorno, partecipanti e cose da fare"
+
+msgid "Align Left"
+msgstr "Allinea a sinistra"
+
+msgid "Align Left (Ctrl+L)"
+msgstr "Allinea a sinistra (Ctrl+L)"
+
+msgid "Align Object"
+msgstr "Allinea oggetto"
+
+msgid "Align Right"
+msgstr "Allinea a destra"
+
+msgid "Align Right (Ctrl+R)"
+msgstr "Allinea a destra (Ctrl+R)"
+
+msgid "Alignment"
+msgstr "Allineamento"
+
+msgid "Alignment and outline"
+msgstr "Allineamento e struttura"
+
+msgid "All Caps"
+msgstr "Tutte maiuscole"
+
+msgid "All Documents"
+msgstr "Tutti i documenti"
+
+msgid "All Markup"
+msgstr "Tutte le revisioni"
+
+msgid "All borders"
+msgstr "Tutti i bordi"
+
+msgid "All caps"
+msgstr "Tutte maiuscole"
+
+msgid "All documents"
+msgstr "Tutti i documenti"
+
+msgid "Allow only"
+msgstr "Permetti solo"
+
+msgid "Allow row to break across pages"
+msgstr "Permetti alla riga di dividersi tra le pagine"
+
+msgid "Alt Text"
+msgstr "Testo alternativo"
+
+msgid "Alt Text…"
+msgstr "Testo alternativo…"
+
+msgid "Alt text"
+msgstr "Testo alternativo"
+
+msgid "An empty document"
+msgstr "Un documento vuoto"
+
+msgid "Any"
+msgstr "Qualsiasi"
+
+msgid "Any style"
+msgstr "Qualsiasi stile"
+
+msgid "Apply"
+msgstr "Applica"
+
+msgid "Apply to"
+msgstr "Applica a"
+
+msgid "Apply to whole document"
+msgstr "Applica a tutto il documento"
+
+msgid "Area"
+msgstr "Area"
+
+msgid "Area of a circle"
+msgstr "Area di un cerchio"
+
+msgid "Arrow"
+msgstr "Freccia"
+
+msgid "As you type"
+msgstr "Durante la digitazione"
+
+msgid "Ascending"
+msgstr "Crescente"
+
+msgid "At"
+msgstr "Valore"
+
+msgid "At least"
+msgstr "Minima"
+
+msgid "Author"
+msgstr "Autore"
+
+msgid "Authors (Last, First; Last, First)"
+msgstr "Autori (Cognome, Nome; Cognome, Nome)"
+
+msgid "AutoCorrect"
+msgstr "Correzione automatica"
+
+msgid "AutoCorrect Options…"
+msgstr "Opzioni correzione automatica…"
+
+msgid "Automatic"
+msgstr "Automatico"
+
+msgid "Automatic bulleted and numbered lists"
+msgstr "Elenchi puntati e numerati automatici"
+
+#, c-format
+msgid "Autosaved %s"
+msgstr "Salvato in automatico %s"
+
+msgid "Available formats"
+msgstr "Formati disponibili"
+
+msgid "Back to Start (close document)"
+msgstr "Torna all'inizio (chiudi documento)"
+
+msgid "Banded rows"
+msgstr "Righe alternate"
+
+msgid "Bar"
+msgstr "Bar"
+
+msgid "Based on"
+msgstr "Basato su"
+
+msgid "Before"
+msgstr "Prima"
+
+#, c-format
+msgid "Before %s pt, after %s pt, line %s"
+msgstr "Prima %s pt, dopo %s pt, interlinea %s"
+
+msgid "Behind text"
+msgstr "Dietro al testo"
+
+msgid "Below selected item"
+msgstr "Sotto l'elemento selezionato"
+
+msgid "Bibliography"
+msgstr "Bibliografia"
+
+msgid "Bibliography Style"
+msgstr "Stile della bibliografia"
+
+msgid "Blank"
+msgstr "Vuoto"
+
+msgid "Blog Post"
+msgstr "Articolo di blog"
+
+msgid "Body text"
+msgstr "Corpo del testo"
+
+msgid "Bold"
+msgstr "Grassetto"
+
+msgid "Bold (Ctrl+B)"
+msgstr "Grassetto (Ctrl+B)"
+
+msgid "Bold Italic"
+msgstr "Grassetto corsivo"
+
+msgid "Book"
+msgstr "Libro"
+
+msgid "Book section"
+msgstr "Capitolo di libro"
+
+msgid "Bookmark"
+msgstr "Segnalibro"
+
+msgid "Bookmarks"
+msgstr "Segnalibri"
+
+msgid "Bookmark…"
+msgstr "Segnalibro…"
+
+msgid "Border color"
+msgstr "Colore del bordo"
+
+msgid "Border width"
+msgstr "Spessore del bordo"
+
+msgid "Borders"
+msgstr "Bordi"
+
+msgid "Borders and Shading"
+msgstr "Bordi e sfondo"
+
+msgid "Borders and Shading…"
+msgstr "Bordi e sfondo…"
+
+msgid "Bottom"
+msgstr "In basso"
+
+msgid "Bottom of Page…"
+msgstr "In basso nella pagina…"
+
+msgid "Bottom of page"
+msgstr "In basso nella pagina"
+
+msgid "Box"
+msgstr "Riquadro"
+
+msgid "Box around the page"
+msgstr "Riquadro intorno alla pagina"
+
+msgid "Break"
+msgstr "Pausa"
+
+msgid "Breaks"
+msgstr "Pause"
+
+msgid "Brightness"
+msgstr "Luminosità"
+
+msgid "Browse Styles"
+msgstr "Sfoglia stili"
+
+msgid "Browse Templates"
+msgstr "Sfoglia modelli"
+
+msgid "Bullets"
+msgstr "Elenco puntato"
+
+msgid "Bullets (Ctrl+Shift+L)"
+msgstr "Elenco puntato (Ctrl+Maiusc+L)"
+
+msgid "By"
+msgstr "Di"
+
+msgid "By offset"
+msgstr "Per distanza"
+
+msgid "CONFIDENTIAL"
+msgstr "RISERVATO"
+
+msgid "Can't Delete Template"
+msgstr "Impossibile eliminare il modello"
+
+msgid "Can't Rename Template"
+msgstr "Impossibile rinominare il modello"
+
+#, c-format
+msgid "Can't open “%s”: %s"
+msgstr "Impossibile aprire “%s”: %s"
+
+#, c-format
+msgid "Can't paste: %s"
+msgstr "Impossibile incollare: %s"
+
+#, c-format
+msgid "Can't save “%s”: %s"
+msgstr "Impossibile salvare “%s”: %s"
+
+msgid "Can't write the PDF file."
+msgstr "Impossibile scrivere il file PDF."
+
+msgid "Cancel"
+msgstr "Annulla"
+
+msgid "Capitalization"
+msgstr "Maiuscole"
+
+msgid "Capitalize Each Word"
+msgstr "Iniziali Maiuscole"
+
+msgid "Capitalize first letter of sentences"
+msgstr "Maiuscola a inizio frase"
+
+msgid "Capitalize names of days"
+msgstr "Maiuscola ai nomi dei giorni"
+
+msgid "Caption"
+msgstr "Didascalia"
+
+msgid "Caption text"
+msgstr "Testo della didascalia"
+
+msgid "Category"
+msgstr "Categoria"
+
+msgid "Cell shading"
+msgstr "Sfondo della cella"
+
+msgid "Center"
+msgstr "Centro"
+
+msgid "Center (Ctrl+E)"
+msgstr "Centra (Ctrl+E)"
+
+msgid "Centered"
+msgstr "Centrato"
+
+msgid "Change Case"
+msgstr "Maiuscole e minuscole"
+
+msgid "Change List Level"
+msgstr "Cambia livello elenco"
+
+msgid "Changes"
+msgstr "Modifiche"
+
+msgid "Character"
+msgstr "Carattere"
+
+msgid "Character spacing"
+msgstr "Spaziatura caratteri"
+
+msgid "Characters (no spaces)"
+msgstr "Caratteri (senza spazi)"
+
+msgid "Characters (with spaces)"
+msgstr "Caratteri (con spazi)"
+
+msgid "Chart"
+msgstr "Grafico"
+
+msgid "Chart type"
+msgstr "Tipo di grafico"
+
+msgid "Chart…"
+msgstr "Grafico…"
+
+msgid "Check Accessibility"
+msgstr "Controlla accessibilità"
+
+msgid "Check Box"
+msgstr "Casella di controllo"
+
+msgid "Choose Picture…"
+msgstr "Scegli immagine…"
+
+msgid "Choose a Folder for the PDF Files"
+msgstr "Scegli una cartella per i file PDF"
+
+msgid "Choose a Shared Folder"
+msgstr "Scegli una cartella condivisa"
+
+msgid "Choose a folder of an online account that everyone can open. Write keeps the session in it, so it also works across networks."
+msgstr "Scegli una cartella di un account online che tutti possono aprire. Write ci tiene la sessione, quindi funziona anche tra reti diverse."
+
+msgid "Choose a template for a new document"
+msgstr "Scegli un modello per un nuovo documento"
+
+msgid "Choose an item."
+msgstr "Scegli un elemento."
+
+msgid "Choose the Shared Folder"
+msgstr "Scegli la cartella condivisa"
+
+msgid "Citation"
+msgstr "Citazione"
+
+msgid "Citation Style"
+msgstr "Stile citazione"
+
+msgid "Citation style"
+msgstr "Stile citazione"
+
+msgid "Citations"
+msgstr "Citazioni"
+
+msgid "Citations and Bibliography"
+msgstr "Citazioni e bibliografia"
+
+msgid "City"
+msgstr "Città"
+
+msgid "Classic"
+msgstr "Classico"
+
+msgid "Clear Formatting"
+msgstr "Cancella formattazione"
+
+msgid "Clear Formatting (Ctrl+Space)"
+msgstr "Cancella formattazione (Ctrl+Spazio)"
+
+msgid "Clear Search"
+msgstr "Cancella ricerca"
+
+msgid "Click to enter text."
+msgstr "Fai clic per inserire il testo."
+
+msgid "Clipboard"
+msgstr "Appunti"
+
+msgid "Close"
+msgstr "Chiudi"
+
+msgid "Close Document"
+msgstr "Chiudi documento"
+
+msgid "Close Window"
+msgstr "Chiudi finestra"
+
+msgid "Color"
+msgstr "Colore"
+
+msgid "Column"
+msgstr "Colonne"
+
+#, c-format
+msgid "Column %d"
+msgstr "Colonna %d"
+
+msgid "Column Break"
+msgstr "Interruzione di colonna"
+
+msgid "Column and cell"
+msgstr "Colonna e cella"
+
+msgid "Column width"
+msgstr "Larghezza colonna"
+
+msgid "Columns"
+msgstr "Colonne"
+
+msgid "Columns…"
+msgstr "Colonne…"
+
+msgid "Combine"
+msgstr "Combina"
+
+msgid "Combine With"
+msgstr "Combina con"
+
+msgid "Combine…"
+msgstr "Combina…"
+
+msgid "Commas"
+msgstr "Virgole"
+
+msgid "Comment"
+msgstr "Commento"
+
+msgid "Comment Actions"
+msgstr "Azioni sui commenti"
+
+msgid "Comment on the selected text (Ctrl+Alt+M)"
+msgstr "Commenta il testo selezionato (Ctrl+Alt+M)"
+
+msgid "Comments"
+msgstr "Commenti"
+
+msgid "Comments Pane"
+msgstr "Riquadro commenti"
+
+msgid "Comments Panel"
+msgstr "Pannello commenti"
+
+msgid "Comments only"
+msgstr "Solo commenti"
+
+msgid "Company"
+msgstr "Azienda"
+
+msgid "Compare"
+msgstr "Confronta"
+
+msgid "Compare With"
+msgstr "Confronta con"
+
+msgid "Compare and Combine Documents"
+msgstr "Confronta e combina documenti"
+
+msgid "Compare…"
+msgstr "Confronta…"
+
+msgid "Conference paper"
+msgstr "Atti di convegno"
+
+msgid "Confirm password"
+msgstr "Conferma password"
+
+msgid "Content"
+msgstr "Contenuto"
+
+msgid "Contents"
+msgstr "Contenuto"
+
+msgid "Contents, findings in a table and footnotes"
+msgstr "Sommario, risultati in una tabella e note a piè di pagina"
+
+msgid "Continuous"
+msgstr "Continua"
+
+#, c-format
+msgid "Contrast ratio %.1f:1 is below %.1f:1."
+msgstr "Il rapporto di contrasto %.1f:1 è sotto %.1f:1."
+
+msgid "Convert"
+msgstr "Converti"
+
+msgid "Convert Table to Text"
+msgstr "Converti tabella in testo"
+
+msgid "Convert Text to Table"
+msgstr "Converti testo in tabella"
+
+msgid "Convert Text to Table…"
+msgstr "Converti testo in tabella…"
+
+msgid "Copy"
+msgstr "Copia"
+
+msgid "Copy link"
+msgstr "Copia link"
+
+msgid "Correct"
+msgstr "Correggi"
+
+msgid "Correct TWo INitial CApitals"
+msgstr "Correggi DUe MAiuscole INiziali"
+
+msgid "Couldn't open the database"
+msgstr "Impossibile aprire il database"
+
+msgid "Couldn't open the microphone."
+msgstr "Impossibile aprire il microfono."
+
+msgid "Couldn't read the chart"
+msgstr "Impossibile leggere il grafico"
+
+msgid "Counts refer to the selection."
+msgstr "I conteggi si riferiscono alla selezione."
+
+msgid "Create"
+msgstr "Crea"
+
+msgid "Created"
+msgstr "Creato"
+
+msgid "Creates a link to share"
+msgstr "Crea un link da condividere"
+
+msgid "Crop"
+msgstr "Ritaglia"
+
+msgid "Crop and adjust"
+msgstr "Ritaglia e regola"
+
+msgid "Crop as a percentage of each side"
+msgstr "Ritaglio come percentuale di ogni lato"
+
+msgid "Cross-reference"
+msgstr "Riferimento incrociato"
+
+msgid "Cross-reference…"
+msgstr "Riferimento incrociato…"
+
+#, c-format
+msgid "Ctrl+click to follow %s"
+msgstr "Ctrl+clic per aprire %s"
+
+msgid "Custom"
+msgstr "Personalizzato"
+
+msgid "Custom properties"
+msgstr "Proprietà personalizzate"
+
+msgid "Cut"
+msgstr "Taglia"
+
+msgid "DOI"
+msgstr "DOI"
+
+msgid "Dashed"
+msgstr "Tratteggiata"
+
+msgid "Data"
+msgstr "Dati"
+
+msgid "Data labels"
+msgstr "Etichette dati"
+
+msgid "Date"
+msgstr "Data"
+
+msgid "Date and Time"
+msgstr "Data e ora"
+
+msgid "Date and Time…"
+msgstr "Data e ora…"
+
+msgid "Dear"
+msgstr "Gentile"
+
+msgid "Dear first name,"
+msgstr "Gentile nome,"
+
+msgid "Decorative"
+msgstr "Decorativo"
+
+msgid "Decrease Indent"
+msgstr "Riduci rientro"
+
+msgid "Decrease Indent (Ctrl+Shift+M)"
+msgstr "Riduci rientro (Ctrl+Maiusc+M)"
+
+msgid "Default"
+msgstr "Predefinito"
+
+msgid "Delete"
+msgstr "Elimina"
+
+msgid "Delete Bookmark"
+msgstr "Elimina segnalibro"
+
+msgid "Delete Column"
+msgstr "Elimina colonna"
+
+msgid "Delete Comment"
+msgstr "Elimina commento"
+
+msgid "Delete Heading and Content"
+msgstr "Elimina titolo e contenuto"
+
+msgid "Delete Object"
+msgstr "Elimina oggetto"
+
+msgid "Delete Row"
+msgstr "Elimina riga"
+
+msgid "Delete Section"
+msgstr "Elimina sezione"
+
+msgid "Delete Source"
+msgstr "Elimina fonte"
+
+msgid "Delete Style"
+msgstr "Elimina stile"
+
+msgid "Delete Table"
+msgstr "Elimina tabella"
+
+msgid "Delete comment"
+msgstr "Elimina commento"
+
+#, c-format
+msgid "Delete “%s”?"
+msgstr "Eliminare “%s”?"
+
+msgid "Deleted paragraph mark"
+msgstr "Segno di paragrafo eliminato"
+
+msgid "Deleted row"
+msgstr "Riga eliminata"
+
+#, c-format
+msgid "Deleted: %s"
+msgstr "Eliminato: %s"
+
+msgid "Delivery address"
+msgstr "Indirizzo del destinatario"
+
+msgid "Demote"
+msgstr "Abbassa di livello"
+
+msgid "Descending"
+msgstr "Decrescente"
+
+msgid "Describe"
+msgstr "Descrivi"
+
+msgid "Describe the object for people who cannot see it."
+msgstr "Descrivi l'oggetto per chi non può vederlo."
+
+msgid "Describe the object so people who cannot see it understand it."
+msgstr "Descrivi l'oggetto, così chi non può vederlo lo capisce."
+
+msgid "Describe the table content."
+msgstr "Descrivi il contenuto della tabella."
+
+msgid "Description"
+msgstr "Descrizione"
+
+msgid "Desktop dictation unavailable."
+msgstr "La dettatura del desktop non è disponibile."
+
+msgid "Desktop translation unavailable."
+msgstr "La traduzione del desktop non è disponibile."
+
+msgid "Detected language"
+msgstr "Lingua rilevata"
+
+msgid "Diagonal"
+msgstr "Diagonale"
+
+msgid "Dictate"
+msgstr "Detta"
+
+msgid "Dictating"
+msgstr "Dettatura in corso"
+
+msgid "Dictation"
+msgstr "Dettatura"
+
+#, c-format
+msgid "Dictation failed: %s"
+msgstr "Dettatura non riuscita: %s"
+
+msgid "Dictation started. Speak now; choose Dictate again to stop."
+msgstr "Dettatura avviata. Parla ora; scegli di nuovo Detta per interrompere."
+
+msgid "Dictation stopped."
+msgstr "Dettatura interrotta."
+
+msgid "Did you mean “it's” (it is)?"
+msgstr "Intendevi “it's” (it is)?"
+
+msgid "Did you mean “there”?"
+msgstr "Intendevi “there”?"
+
+msgid "Did you mean “you're”?"
+msgstr "Intendevi “you're”?"
+
+msgid "Different first page"
+msgstr "Prima pagina diversa"
+
+msgid "Different odd and even pages"
+msgstr "Pagine pari e dispari diverse"
+
+msgid "Discard"
+msgstr "Scarta"
+
+msgid "Display on its own line"
+msgstr "Mostra su una riga propria"
+
+msgid "Distance from text"
+msgstr "Distanza dal testo"
+
+msgid "Distribute Columns Evenly"
+msgstr "Distribuisci colonne in modo uniforme"
+
+msgid "Do not check spelling or grammar"
+msgstr "Non controllare ortografia e grammatica"
+
+msgid "Do not update this field"
+msgstr "Non aggiornare questo campo"
+
+msgid "Document"
+msgstr "Documento"
+
+msgid "Document Properties"
+msgstr "Proprietà documento"
+
+msgid "Document Style Set"
+msgstr "Set di stili del documento"
+
+msgid "Document View"
+msgstr "Vista documento"
+
+msgid "Documents, letters, reports and Markdown notes"
+msgstr "Documenti, lettere, relazioni e note Markdown"
+
+msgid "Don't add space between paragraphs of the same style"
+msgstr "Non aggiungere spazio tra paragrafi dello stesso stile"
+
+msgid "Dotted"
+msgstr "Punteggiata"
+
+msgid "Double"
+msgstr "Doppia"
+
+msgid "Double Strikethrough"
+msgstr "Doppio barrato"
+
+msgid "Double Underline"
+msgstr "Doppia sottolineatura"
+
+msgid "Double strikethrough"
+msgstr "Doppio barrato"
+
+msgid "Double-click to edit the equation"
+msgstr "Doppio clic per modificare l'equazione"
+
+msgid "Doughnut"
+msgstr "Ad anello"
+
+msgid "Draft"
+msgstr "Bozza"
+
+msgid "Drawing"
+msgstr "Disegno"
+
+msgid "Drop Cap"
+msgstr "Capolettera"
+
+msgid "Drop Cap…"
+msgstr "Capolettera…"
+
+msgid "Drop-Down List"
+msgstr "Elenco a discesa"
+
+msgid "Dropped"
+msgstr "Interno"
+
+msgid "Dutch"
+msgstr "Olandese"
+
+msgid "EPUB Book"
+msgstr "Libro EPUB"
+
+msgid "EPUB Book (.epub)…"
+msgstr "Libro EPUB (.epub)…"
+
+msgid "Edit"
+msgstr "Modifica"
+
+msgid "Edit Chart"
+msgstr "Modifica grafico"
+
+msgid "Edit Comment"
+msgstr "Modifica commento"
+
+msgid "Edit Equation"
+msgstr "Modifica equazione"
+
+msgid "Edit Footer"
+msgstr "Modifica piè di pagina"
+
+msgid "Edit Header"
+msgstr "Modifica intestazione"
+
+msgid "Edit Individual Documents"
+msgstr "Modifica documenti singoli"
+
+msgid "Edit Link…"
+msgstr "Modifica link…"
+
+msgid "Edit Script"
+msgstr "Modifica script"
+
+msgid "Edit Source"
+msgstr "Modifica fonte"
+
+msgid "Edit Together"
+msgstr "Modifica insieme"
+
+msgid "Edit Together…"
+msgstr "Modifica insieme…"
+
+msgid "Effects"
+msgstr "Effetti"
+
+msgid "Elegant"
+msgstr "Elegante"
+
+msgid "Ellipse"
+msgstr "Ellisse"
+
+msgid "Embedded object"
+msgstr "Oggetto incorporato"
+
+msgid "Empty comment"
+msgstr "Commento vuoto"
+
+msgid "Empty heading"
+msgstr "Titolo vuoto"
+
+msgid "Enable Scripts"
+msgstr "Attiva script"
+
+msgid "Enable Scripts?"
+msgstr "Attivare gli script?"
+
+msgid "Endnote"
+msgstr "Nota di chiusura"
+
+msgid "English (United Kingdom)"
+msgstr "Inglese (Regno Unito)"
+
+msgid "English (United States)"
+msgstr "Inglese (Stati Uniti)"
+
+msgid "Enter the password to stop protection."
+msgstr "Inserisci la password per rimuovere la protezione."
+
+msgid "Entry"
+msgstr "Voce"
+
+msgid "Envelope"
+msgstr "Involucro"
+
+msgid "Envelope size"
+msgstr "Formato della busta"
+
+msgid "Envelopes"
+msgstr "Buste"
+
+msgid "Envelopes…"
+msgstr "Buste…"
+
+msgid "Equation"
+msgstr "Equazione"
+
+msgid "Equation Gallery"
+msgstr "Raccolta di equazioni"
+
+msgid "Equation Gallery…"
+msgstr "Raccolta di equazioni…"
+
+msgid "Equation without text"
+msgstr "Equazione senza testo"
+
+msgid "Error! Bookmark not defined."
+msgstr "Errore. Segnalibro non definito."
+
+msgid "Errors"
+msgstr "Errori"
+
+msgid "Euler identity"
+msgstr "Identità di Eulero"
+
+msgid "Even Page Header"
+msgstr "Intestazione delle pagine pari"
+
+msgid "Even page"
+msgstr "Pagina pari"
+
+msgid "Exact height"
+msgstr "Altezza esatta"
+
+msgid "Exactly"
+msgstr "Esatta"
+
+msgid "Example: make every short paragraph a heading"
+msgstr "Esempio: trasforma ogni paragrafo breve in un titolo"
+
+msgid "Examples: =SUM(ABOVE), =AVERAGE(LEFT), =2*PI, =ROUND(3.456,2)"
+msgstr "Esempi: =SUM(ABOVE), =AVERAGE(LEFT), =2*PI, =ROUND(3.456,2)"
+
+msgid "Export"
+msgstr "Esporta"
+
+#, c-format
+msgid "Export as %s"
+msgstr "Esporta come %s"
+
+#, c-format
+msgid "Export failed: %s"
+msgstr "Esportazione non riuscita: %s"
+
+#, c-format
+msgid "Exported “%s”"
+msgstr "“%s” esportato"
+
+msgid "Field"
+msgstr "Campo"
+
+msgid "Field code"
+msgstr "Codice campo"
+
+msgid "Fields"
+msgstr "Campi"
+
+msgid "Field…"
+msgstr "Campo…"
+
+msgid "Figure"
+msgstr "Figura"
+
+msgid "File"
+msgstr "File"
+
+msgid "File Name"
+msgstr "Nome del file"
+
+msgid "Fill"
+msgstr "Riempimento"
+
+msgid "Fill and outline"
+msgstr "Riempimento e contorno"
+
+msgid "Fill color"
+msgstr "Colore di riempimento"
+
+msgid "Filling in forms"
+msgstr "Compilazione di moduli"
+
+msgid "Find"
+msgstr "Trova"
+
+msgid "Find Next"
+msgstr "Trova successivo"
+
+msgid "Find Previous"
+msgstr "Trova precedente"
+
+msgid "Find and Replace"
+msgstr "Trova e sostituisci"
+
+msgid "Find what"
+msgstr "Trova"
+
+msgid "Finish and Merge"
+msgstr "Finalizza e unisci"
+
+msgid "First Page Header"
+msgstr "Intestazione della prima pagina"
+
+msgid "First line"
+msgstr "Prima riga"
+
+msgid "Fixed column widths"
+msgstr "Larghezza fissa delle colonne"
+
+msgid "Floating object"
+msgstr "Oggetto mobile"
+
+msgid "Folder"
+msgstr "Cartella"
+
+msgid "Font"
+msgstr "Font"
+
+msgid "Font Color"
+msgstr "Colore del carattere"
+
+msgid "Font Size"
+msgstr "Dimensione del font"
+
+msgid "Font family"
+msgstr "Famiglia di caratteri"
+
+msgid "Font…"
+msgstr "Carattere…"
+
+msgid "Footer"
+msgstr "Piè di pagina"
+
+msgid "Footer from edge"
+msgstr "Piè di pagina dal bordo"
+
+msgid "Footnote"
+msgstr "Nota a piè di pagina"
+
+msgid "For which"
+msgstr "Per quale elemento"
+
+msgid "Form Field"
+msgstr "Campo modulo"
+
+msgid "Format"
+msgstr "Formato"
+
+msgid "Format Painter"
+msgstr "Copia formato"
+
+msgid "Format Painter (Ctrl+Shift+C)"
+msgstr "Copia formato (Ctrl+Maiusc+C)"
+
+#, c-format
+msgid "Formatted: %s"
+msgstr "Formattato: %s"
+
+msgid "Formatting"
+msgstr "Formattazione"
+
+msgid "Formatting Marks"
+msgstr "Segni di formattazione"
+
+msgid "Formula"
+msgstr "Formula"
+
+msgid "Formula…"
+msgstr "Formula…"
+
+msgid "French"
+msgstr "Francese"
+
+msgid "From your Templates folder"
+msgstr "Dalla tua cartella Modelli"
+
+msgid "Full Screen"
+msgstr "Schermo intero"
+
+msgid "Fullscreen"
+msgstr "Schermo intero"
+
+msgid "German"
+msgstr "Tedesco"
+
+msgid "Go To"
+msgstr "Vai a"
+
+msgid "Go To…"
+msgstr "Vai a…"
+
+msgid "Go to page"
+msgstr "Vai alla pagina"
+
+msgid "Go to what"
+msgstr "Vai a quale elemento"
+
+msgid "Goals, scope, milestones and risks"
+msgstr "Obiettivi, ambito, tappe e rischi"
+
+msgid "Grammar"
+msgstr "Grammatica"
+
+msgid "Grayscale"
+msgstr "Scala di grigi"
+
+msgid "Greeting Line"
+msgstr "Riga di saluto"
+
+msgid "Greeting line"
+msgstr "Riga di saluto"
+
+msgid "Grid Table Accent"
+msgstr "Tabella griglia a colori"
+
+msgid "Grid Table Light"
+msgstr "Tabella griglia chiara"
+
+msgid "Grow Font"
+msgstr "Ingrandisci carattere"
+
+msgid "Guest"
+msgstr "Ospite"
+
+msgid "Gutter"
+msgstr "Spazio tra colonne"
+
+msgid "Hanging"
+msgstr "Sporgente"
+
+msgid "Hard to read text contrast"
+msgstr "Contrasto del testo difficile da leggere"
+
+msgid "Header"
+msgstr "Intestazione"
+
+msgid "Header Row"
+msgstr "Riga di intestazione"
+
+msgid "Header and Footer"
+msgstr "Intestazione e piè di pagina"
+
+msgid "Header from edge"
+msgstr "Intestazione dal bordo"
+
+msgid "Header row"
+msgstr "Riga di intestazione"
+
+msgid "Header row formatting"
+msgstr "Formattazione della riga di intestazione"
+
+msgid "Header, Footer and Page Numbers"
+msgstr "Intestazione, piè di pagina e numeri di pagina"
+
+msgid "Headers and footers"
+msgstr "Intestazioni e piè di pagina"
+
+msgid "Heading"
+msgstr "Titolo"
+
+msgid "Heading 1"
+msgstr "Titolo 1"
+
+msgid "Heading 2"
+msgstr "Titolo 2"
+
+msgid "Heading 3"
+msgstr "Titolo 3"
+
+msgid "Headings should contain text."
+msgstr "I titoli dovrebbero contenere del testo."
+
+msgid "Height"
+msgstr "Altezza"
+
+msgid "Hidden"
+msgstr "Nascosto"
+
+msgid "Highlight"
+msgstr "Evidenzia"
+
+msgid "Highlight Color"
+msgstr "Colore evidenziatore"
+
+msgid "Highlight Color…"
+msgstr "Colore evidenziatore…"
+
+msgid "Highlight replacements"
+msgstr "Evidenzia sostituzioni"
+
+msgid "Home"
+msgstr "Home"
+
+msgid "Horizontal alignment"
+msgstr "Allineamento orizzontale"
+
+msgid "Horizontal offset"
+msgstr "Distanza orizzontale"
+
+msgid "Horizontal relative to"
+msgstr "Orizzontale rispetto a"
+
+msgid "Hyphenation"
+msgstr "Sillabazione"
+
+msgid "Ignore"
+msgstr "Ignora"
+
+msgid "Ignore All"
+msgstr "Ignora tutti"
+
+msgid "Images"
+msgstr "Immagini"
+
+msgid "Import Styles"
+msgstr "Importa stili"
+
+msgid "Import Styles From"
+msgstr "Importa stili da"
+
+msgid "Import Styles from Another Document"
+msgstr "Importa stili da un altro documento"
+
+msgid "Import Styles…"
+msgstr "Importa stili…"
+
+msgid "In Line With Text"
+msgstr "In linea con il testo"
+
+msgid "In front of text"
+msgstr "Davanti al testo"
+
+msgid "In line with text"
+msgstr "In linea con il testo"
+
+msgid "In margin"
+msgstr "Nel margine"
+
+msgid "Include headers, footers and notes"
+msgstr "Includi intestazioni, piè di pagina e note"
+
+msgid "Include text boxes, footnotes and endnotes"
+msgstr "Includi caselle di testo, note a piè di pagina e di chiusura"
+
+msgid "Increase Indent"
+msgstr "Aumenta rientro"
+
+msgid "Increase Indent (Ctrl+M)"
+msgstr "Aumenta rientro (Ctrl+M)"
+
+msgid "Indent"
+msgstr "Rientro"
+
+msgid "Indent from left"
+msgstr "Rientro da sinistra"
+
+msgid "Indentation"
+msgstr "Rientri"
+
+msgid "Indents and Spacing"
+msgstr "Rientri e spaziatura"
+
+msgid "Index"
+msgstr "Indice"
+
+msgid "Index entry marked. Update the index to include it."
+msgstr "Voce di indice segnata. Aggiorna l'indice per includerla."
+
+msgid "Inline Equation"
+msgstr "Equazione nel testo"
+
+msgid "Insert"
+msgstr "Inserisci"
+
+msgid "Insert Below"
+msgstr "Inserisci sotto"
+
+msgid "Insert Caption"
+msgstr "Inserisci didascalia"
+
+msgid "Insert Caption…"
+msgstr "Inserisci didascalia…"
+
+msgid "Insert Chart"
+msgstr "Inserisci grafico"
+
+msgid "Insert Citation"
+msgstr "Inserisci citazione"
+
+msgid "Insert Citation…"
+msgstr "Inserisci citazione…"
+
+msgid "Insert Column Left"
+msgstr "Inserisci colonna a sinistra"
+
+msgid "Insert Column Right"
+msgstr "Inserisci colonna a destra"
+
+msgid "Insert Cross-reference"
+msgstr "Inserisci riferimento incrociato"
+
+msgid "Insert Date"
+msgstr "Inserisci data"
+
+msgid "Insert Endnote"
+msgstr "Inserisci nota di chiusura"
+
+msgid "Insert Endnote (Ctrl+Alt+D)"
+msgstr "Inserisci nota di chiusura (Ctrl+Alt+D)"
+
+msgid "Insert Equation"
+msgstr "Inserisci equazione"
+
+msgid "Insert Equation (Alt+=)"
+msgstr "Inserisci equazione (Alt+=)"
+
+msgid "Insert Field"
+msgstr "Inserisci campo"
+
+msgid "Insert File"
+msgstr "Inserisci file"
+
+msgid "Insert Footnote"
+msgstr "Inserisci nota a piè di pagina"
+
+msgid "Insert Footnote (Ctrl+Alt+F)"
+msgstr "Inserisci nota a piè di pagina (Ctrl+Alt+F)"
+
+msgid "Insert Form Field"
+msgstr "Inserisci campo modulo"
+
+msgid "Insert Formula"
+msgstr "Inserisci formula"
+
+msgid "Insert Index"
+msgstr "Inserisci indice"
+
+msgid "Insert Merge Field"
+msgstr "Inserisci campo unione"
+
+msgid "Insert Merge Field…"
+msgstr "Inserisci campo unione…"
+
+msgid "Insert Picture"
+msgstr "Inserisci immagine"
+
+msgid "Insert Row"
+msgstr "Inserisci riga"
+
+msgid "Insert Row Above"
+msgstr "Inserisci riga sopra"
+
+msgid "Insert Row Below"
+msgstr "Inserisci riga sotto"
+
+msgid "Insert Section Break"
+msgstr "Inserisci interruzione di sezione"
+
+msgid "Insert Shape"
+msgstr "Inserisci forma"
+
+msgid "Insert Symbol"
+msgstr "Inserisci simbolo"
+
+msgid "Insert Table"
+msgstr "Inserisci tabella"
+
+msgid "Insert Table of Contents"
+msgstr "Inserisci sommario"
+
+msgid "Insert Table of Figures"
+msgstr "Inserisci indice delle figure"
+
+msgid "Insert Table…"
+msgstr "Inserisci tabella…"
+
+msgid "Insert Text From File"
+msgstr "Inserisci testo da file"
+
+msgid "Insert WordArt"
+msgstr "Inserisci WordArt"
+
+msgid "Insert as a field"
+msgstr "Inserisci come campo"
+
+msgid "Insert as hyperlink"
+msgstr "Inserisci come collegamento"
+
+msgid "Insert reference to"
+msgstr "Inserisci riferimento a"
+
+msgid "Inserted paragraph"
+msgstr "Paragrafo inserito"
+
+msgid "Inserted row"
+msgstr "Riga inserita"
+
+#, c-format
+msgid "Inserted: %s"
+msgstr "Inserito: %s"
+
+msgid "Install Formula to insert equations"
+msgstr "Installa Formula per inserire equazioni"
+
+msgid "Internet paths as links"
+msgstr "Indirizzi Internet come link"
+
+msgid "Introduce a project, install and use it"
+msgstr "Presenta un progetto, come si installa e si usa"
+
+#, c-format
+msgid "Invitation sent to %s."
+msgstr "Invito inviato a %s."
+
+msgid "Invite More People"
+msgstr "Invita altre persone"
+
+msgid "Issue"
+msgstr "Numero"
+
+#, c-format
+msgid "Issue %d of %d"
+msgstr "Problema %d di %d"
+
+msgid "Italian"
+msgstr "Italiano"
+
+msgid "Italic"
+msgstr "Corsivo"
+
+msgid "Italic (Ctrl+I)"
+msgstr "Corsivo (Ctrl+I)"
+
+msgid "Join"
+msgstr "Partecipa"
+
+msgid "Join from a folder"
+msgstr "Unisciti da una cartella"
+
+msgid "Join with a link"
+msgstr "Unisciti con un link"
+
+msgid "Joined the live document."
+msgstr "Ti sei unito al documento dal vivo."
+
+msgid "Joined the shared document."
+msgstr "Ti sei unito al documento condiviso."
+
+msgid "Journal Entry"
+msgstr "Pagina di diario"
+
+msgid "Journal article"
+msgstr "Articolo di rivista"
+
+msgid "Journal or container"
+msgstr "Rivista o raccolta"
+
+msgid "Justified"
+msgstr "Giustificato"
+
+msgid "Justify"
+msgstr "Giustifica"
+
+msgid "Justify (Ctrl+J)"
+msgstr "Giustifica (Ctrl+J)"
+
+msgid "Keep"
+msgstr "Conserva"
+
+msgid "Keep lines together"
+msgstr "Mantieni unite le righe"
+
+msgid "Keep source formatting"
+msgstr "Mantieni formattazione originale"
+
+msgid "Keep text only"
+msgstr "Mantieni solo testo"
+
+msgid "Keep with next"
+msgstr "Mantieni con il successivo"
+
+msgid "Key questions, notes and a summary"
+msgstr "Domande chiave, appunti e un riassunto"
+
+msgid "Keywords"
+msgstr "Parole chiave"
+
+msgid "LaTeX"
+msgstr "LaTeX"
+
+msgid "Label"
+msgstr "Etichetta"
+
+msgid "Label sheet"
+msgstr "Foglio di etichette"
+
+msgid "Labels"
+msgstr "Etichette"
+
+msgid "Labels…"
+msgstr "Etichette…"
+
+msgid "Landscape"
+msgstr "Orizzontale"
+
+msgid "Language"
+msgstr "Lingua"
+
+msgid "Language…"
+msgstr "Lingua…"
+
+msgid "Last saved by"
+msgstr "Ultimo salvataggio di"
+
+msgid "Layout"
+msgstr "Disposizione"
+
+msgid "Leave the shared writing session before moving Write"
+msgstr "Esci dalla sessione di scrittura condivisa prima di spostare Write"
+
+msgid "Lecture Notes"
+msgstr "Appunti di lezione"
+
+msgid "Left"
+msgstr "Sinistra"
+
+#, c-format
+msgid "Left %s, right %s, first line %s pt"
+msgstr "Sinistra %s, destra %s, prima riga %s pt"
+
+msgid "Left indent"
+msgstr "Rientro sinistro"
+
+msgid "Letter"
+msgstr "Lettera"
+
+#, c-format
+msgid "Level %d"
+msgstr "Livello %d"
+
+msgid "Level 1"
+msgstr "Livello 1"
+
+msgid "Level 2"
+msgstr "Livello 2"
+
+msgid "Level 3"
+msgstr "Livello 3"
+
+msgid "Level 4"
+msgstr "Livello 4"
+
+msgid "Level 5"
+msgstr "Livello 5"
+
+msgid "Level 6"
+msgstr "Livello 6"
+
+msgid "Level 7"
+msgstr "Livello 7"
+
+msgid "Level 8"
+msgstr "Livello 8"
+
+msgid "Level 9"
+msgstr "Livello 9"
+
+msgid "Library"
+msgstr "Libreria"
+
+msgid "Line"
+msgstr "Riga"
+
+#, c-format
+msgid "Line %d: a paragraph is expected"
+msgstr "Riga %d: serve un paragrafo"
+
+#, c-format
+msgid "Line %d: a table is expected"
+msgstr "Riga %d: serve una tabella"
+
+#, c-format
+msgid "Line %d: cannot assign here"
+msgstr "Riga %d: qui non si può assegnare"
+
+#, c-format
+msgid "Line %d: cannot evaluate this"
+msgstr "Riga %d: impossibile calcolare questo"
+
+#, c-format
+msgid "Line %d: cannot index %s"
+msgstr "Riga %d: impossibile usare un indice su %s"
+
+#, c-format
+msgid "Line %d: cannot loop over %s"
+msgstr "Riga %d: impossibile scorrere %s"
+
+#, c-format
+msgid "Line %d: column %d does not exist"
+msgstr "Riga %d: la colonna %d non esiste"
+
+#, c-format
+msgid "Line %d: division by zero"
+msgstr "Riga %d: divisione per zero"
+
+#, c-format
+msgid "Line %d: expected “%s”"
+msgstr "Riga %d: previsto “%s”"
+
+#, c-format
+msgid "Line %d: expected “,” or “)”"
+msgstr "Riga %d: previsto “,” o “)”"
+
+#, c-format
+msgid "Line %d: index out of range"
+msgstr "Riga %d: indice fuori intervallo"
+
+#, c-format
+msgid "Line %d: push needs a list and a value"
+msgstr "Riga %d: push richiede un elenco e un valore"
+
+#, c-format
+msgid "Line %d: row %d does not exist"
+msgstr "Riga %d: la riga di tabella %d non esiste"
+
+#, c-format
+msgid "Line %d: the paragraph is not in the document"
+msgstr "Riga %d: il paragrafo non è nel documento"
+
+#, c-format
+msgid "Line %d: the script ran too long and was stopped"
+msgstr "Riga %d: lo script è durato troppo ed è stato fermato"
+
+#, c-format
+msgid "Line %d: there is no style “%s”"
+msgstr "Riga %d: non c'è uno stile “%s”"
+
+#, c-format
+msgid "Line %d: unexpected character “%s”"
+msgstr "Riga %d: carattere “%s” imprevisto"
+
+#, c-format
+msgid "Line %d: unexpected “%s”"
+msgstr "Riga %d: “%s” imprevisto"
+
+#, c-format
+msgid "Line %d: unknown format “%s”"
+msgstr "Riga %d: formato “%s” sconosciuto"
+
+#, c-format
+msgid "Line %d: unknown function “%s”"
+msgstr "Riga %d: funzione “%s” sconosciuta"
+
+#, c-format
+msgid "Line %d: unterminated text"
+msgstr "Riga %d: testo non chiuso"
+
+#, c-format
+msgid "Line %d: “%s” cannot be changed"
+msgstr "Riga %d: “%s” non si può cambiare"
+
+#, c-format
+msgid "Line %d: “%s” has no “%s”"
+msgstr "Riga %d: “%s” non ha “%s”"
+
+#, c-format
+msgid "Line %d: “%s” is not defined"
+msgstr "Riga %d: “%s” non è definito"
+
+#, c-format
+msgid "Line %d: “%s” is not defined; use let"
+msgstr "Riga %d: “%s” non è definito; usa let"
+
+msgid "Line Numbers"
+msgstr "Numeri di riga"
+
+msgid "Line Numbers and Hyphenation"
+msgstr "Numeri di riga e sillabazione"
+
+msgid "Line Spacing"
+msgstr "Interlinea"
+
+msgid "Line and Paragraph Spacing"
+msgstr "Spaziatura tra righe e paragrafi"
+
+msgid "Line and page breaks"
+msgstr "Interruzioni di riga e di pagina"
+
+msgid "Line between"
+msgstr "Linea separatrice"
+
+msgid "Line spacing"
+msgstr "Interlinea"
+
+msgid "Lines"
+msgstr "Righe"
+
+msgid "Lines to drop"
+msgstr "Righe occupate"
+
+msgid "Link"
+msgstr "Link"
+
+msgid "Link copied."
+msgstr "Link copiato."
+
+msgid "Link text should describe the destination."
+msgstr "Il testo del link dovrebbe descrivere la destinazione."
+
+msgid "Links, Bookmarks and Cross-references"
+msgstr "Link, segnalibri e riferimenti incrociati"
+
+msgid "Link…"
+msgstr "Link…"
+
+msgid "List"
+msgstr "Elenco"
+
+msgid "Lists"
+msgstr "Elenchi"
+
+msgid "Lists…"
+msgstr "Elenchi…"
+
+msgid "Live session"
+msgstr "Sessione dal vivo"
+
+msgid "Live session started. The link is on the clipboard."
+msgstr "Sessione dal vivo avviata. Il link è negli appunti."
+
+#, c-format
+msgid "Live with %s"
+msgstr "Dal vivo con %s"
+
+msgid "Live: waiting for others"
+msgstr "Dal vivo: in attesa di altri"
+
+msgid "Loading…"
+msgstr "Caricamento…"
+
+msgid "Lock aspect ratio"
+msgstr "Blocca proporzioni"
+
+msgid "Lock result"
+msgstr "Blocca risultato"
+
+msgid "Long documents are easier to navigate with headings."
+msgstr "I documenti lunghi si esplorano meglio con i titoli."
+
+msgid "Long sentence: consider splitting it."
+msgstr "Frase lunga: valuta se dividerla."
+
+msgid "Macro"
+msgstr "Macro"
+
+#, c-format
+msgid "Macro %d"
+msgstr "Macro %d"
+
+msgid "Macro name"
+msgstr "Nome della macro"
+
+msgid "Macro saved."
+msgstr "Macro salvata."
+
+msgid "Macros"
+msgstr "Macro"
+
+msgid "Macros, Scripts and AutoCorrect"
+msgstr "Macro, script e correzione automatica"
+
+msgid "Macros…"
+msgstr "Macro…"
+
+msgid "Mailings"
+msgstr "Lettere e indirizzi"
+
+msgid "Main entry"
+msgstr "Voce principale"
+
+msgid "Make the current paragraph a Heading 1"
+msgstr "Trasforma il paragrafo attuale in un Titolo 1"
+
+msgid "Manage Sources"
+msgstr "Gestisci fonti"
+
+msgid "Manage Sources…"
+msgstr "Gestisci fonti…"
+
+msgid "Manager"
+msgstr "Responsabile"
+
+msgid "Margin"
+msgstr "Margine"
+
+msgid "Margins"
+msgstr "Margini"
+
+msgid "Margins, Paper Size and Layout"
+msgstr "Margini, formato carta e layout"
+
+msgid "Mark"
+msgstr "Segna"
+
+msgid "Mark Header Row"
+msgstr "Segna riga di intestazione"
+
+msgid "Mark Index Entry"
+msgstr "Segna voce di indice"
+
+msgid "Mark Index Entry…"
+msgstr "Segna voce di indice…"
+
+msgid "Mark all occurrences"
+msgstr "Segna tutte le occorrenze"
+
+msgid "Mark the first row as a header row so it is read correctly and repeats on each page."
+msgstr "Segna la prima riga come intestazione, così viene letta correttamente e si ripete su ogni pagina."
+
+msgid "Markdown"
+msgstr "Markdown"
+
+msgid "Markdown (.md)…"
+msgstr "Markdown (.md)…"
+
+msgid "Markdown Outline"
+msgstr "Struttura Markdown"
+
+msgid "Markdown Preview"
+msgstr "Anteprima Markdown"
+
+msgid "Markdown Source"
+msgstr "Sorgente Markdown"
+
+msgid "Markdown Split"
+msgstr "Markdown affiancato"
+
+msgid "Masculine “un altro” takes no apostrophe."
+msgstr "“Un altro” al maschile non vuole l'apostrofo."
+
+msgid "Match case"
+msgstr "Maiuscole/minuscole"
+
+msgid "Meeting Notes"
+msgstr "Note di riunione"
+
+msgid "Meeting notes, reports, letters and more"
+msgstr "Verbali, relazioni, lettere e altro"
+
+msgid "Merge Field"
+msgstr "Campo unione"
+
+msgid "Merge With Cell Below"
+msgstr "Unisci alla cella sotto"
+
+msgid "Merge With Right Cell"
+msgstr "Unisci alla cella a destra"
+
+msgid "Merge formatting"
+msgstr "Unisci formattazione"
+
+msgid "Merged Letters"
+msgstr "Lettere unite"
+
+msgid "Merged cells"
+msgstr "Celle unite"
+
+msgid "Merged cells can make navigation harder for screen readers."
+msgstr "Le celle unite possono rendere più difficile la navigazione con i lettori dello schermo."
+
+msgid "Minimal"
+msgstr "Minimale"
+
+msgid "Missing alternative text for a picture"
+msgstr "Manca il testo alternativo di un'immagine"
+
+msgid "Missing alternative text for a shape"
+msgstr "Manca il testo alternativo di una forma"
+
+msgid "Missing document title"
+msgstr "Manca il titolo del documento"
+
+msgid "Missing “}”"
+msgstr "Manca “}”"
+
+msgid "Modern"
+msgstr "Moderno"
+
+msgid "Modified"
+msgstr "Modificato"
+
+msgid "Modify"
+msgstr "Modifica"
+
+msgid "Modify Style"
+msgstr "Modifica stile"
+
+msgid "Modify Style…"
+msgstr "Modifica stile…"
+
+msgid "More Colors…"
+msgstr "Altri colori…"
+
+msgid "Move Heading"
+msgstr "Sposta titolo"
+
+msgid "Move Object"
+msgstr "Sposta oggetto"
+
+msgid "Moves the file from Templates to the trash."
+msgstr "Sposta il file da Modelli al cestino."
+
+msgid "Moves the template to the trash."
+msgstr "Sposta il modello nel cestino."
+
+msgid "Multiple"
+msgstr "Multipla"
+
+msgid "Multiple spaces between words."
+msgstr "Più spazi tra le parole."
+
+msgid "Name"
+msgstr "Nome"
+
+msgid "Name\nStreet\nCity"
+msgstr "Nome\nVia\nCittà"
+
+msgid "Navigation"
+msgstr "Navigazione"
+
+msgid "Navigation Pane"
+msgstr "Riquadro di spostamento"
+
+msgid "Navigation Sidebar (Ctrl+Alt+N)"
+msgstr "Barra di spostamento (Ctrl+Alt+N)"
+
+msgid "New Comment"
+msgstr "Nuovo commento"
+
+msgid "New Comment (Ctrl+Alt+M)"
+msgstr "Nuovo commento (Ctrl+Alt+M)"
+
+msgid "New Document"
+msgstr "Nuovo documento"
+
+msgid "New Heading"
+msgstr "Nuovo titolo"
+
+msgid "New Heading After"
+msgstr "Nuovo titolo dopo"
+
+msgid "New Markdown Note"
+msgstr "Nuova nota Markdown"
+
+msgid "New Paragraph"
+msgstr "Nuovo paragrafo"
+
+msgid "New Script"
+msgstr "Nuovo script"
+
+msgid "New Script…"
+msgstr "Nuovo script…"
+
+msgid "New Source"
+msgstr "Nuova fonte"
+
+msgid "New Source…"
+msgstr "Nuova fonte…"
+
+msgid "New Style"
+msgstr "Nuovo modello"
+
+msgid "New Style…"
+msgstr "Nuovo stile…"
+
+msgid "New bookmark"
+msgstr "Nuovo segnalibro"
+
+msgid "New column"
+msgstr "Nuova colonna"
+
+msgid "New from Template"
+msgstr "Nuovo da modello"
+
+msgid "New from Template…"
+msgstr "Nuovo da modello…"
+
+msgid "New page"
+msgstr "Nuova pagina"
+
+msgid "Next Change"
+msgstr "Modifica successiva"
+
+msgid "Next Comment"
+msgstr "Commento successivo"
+
+msgid "Next Record"
+msgstr "Record successivo"
+
+msgid "No Highlight"
+msgstr "Nessuna evidenziazione"
+
+msgid "No Markup"
+msgstr "Nessuna revisione"
+
+msgid "No Recent Documents"
+msgstr "Nessun documento recente"
+
+msgid "No Results"
+msgstr "Nessun risultato"
+
+msgid "No Spacing"
+msgstr "Nessuna spaziatura"
+
+msgid "No accessibility issues found."
+msgstr "Nessun problema di accessibilità."
+
+msgid "No borders"
+msgstr "Nessun bordo"
+
+msgid "No changes (read only)"
+msgstr "Nessuna modifica (sola lettura)"
+
+msgid "No color"
+msgstr "Nessun colore"
+
+msgid "No comments yet. Comments stay next to the text they talk about."
+msgstr "Ancora nessun commento. I commenti restano accanto al testo di cui parlano."
+
+msgid "No earlier versions yet"
+msgstr "Ancora nessuna versione precedente"
+
+msgid "No equations. Save one in Formula with Save as New Equation."
+msgstr "Nessuna equazione. Salvane una in Formula con Salva come nuova equazione."
+
+msgid "No fill"
+msgstr "Nessun riempimento"
+
+msgid "No headings"
+msgstr "Nessun titolo"
+
+msgid "No headings. Lines starting with # become headings."
+msgstr "Nessun titolo. Le righe che iniziano con # diventano titoli."
+
+msgid "No hyphenation patterns are installed for this language."
+msgstr "Non sono installate regole di sillabazione per questa lingua."
+
+msgid "No index entries found."
+msgstr "Nessuna voce di indice trovata."
+
+msgid "No outline"
+msgstr "Nessun contorno"
+
+msgid "No recent documents"
+msgstr "Nessun documento recente"
+
+msgid "No shading"
+msgstr "Nessuno sfondo"
+
+msgid "No speech synthesizer is installed (for example speech-dispatcher or espeak-ng)."
+msgstr "Non è installato nessun sintetizzatore vocale (per esempio speech-dispatcher o espeak-ng)."
+
+#, c-format
+msgid "No spelling dictionary is installed for %s."
+msgstr "Non è installato un dizionario ortografico per %s."
+
+msgid "No spelling or grammar issues found."
+msgstr "Nessun problema di ortografia o grammatica."
+
+msgid "No suggestions"
+msgstr "Nessun suggerimento"
+
+msgid "No synonyms found."
+msgstr "Nessun sinonimo trovato."
+
+msgid "No table of contents entries found."
+msgstr "Nessuna voce di sommario trovata."
+
+#, c-format
+msgid "No thesaurus is installed for %s. Install a MyThes thesaurus (for example the mythes package) to look up synonyms."
+msgstr "Non è installato un dizionario dei sinonimi per %s. Installa un dizionario MyThes (per esempio il pacchetto mythes) per cercare sinonimi."
+
+msgid "No tracked changes. Turn on Track Changes to record every edit."
+msgstr "Nessuna modifica registrata. Attiva Revisioni per registrare ogni modifica."
+
+msgid "Nobody Is Reachable"
+msgstr "Nessuno è raggiungibile"
+
+msgid "None"
+msgstr "Nessuno"
+
+msgid "Normal"
+msgstr "Normale"
+
+msgid "Not bold"
+msgstr "Non grassetto"
+
+#, c-format
+msgid "Not in dictionary: “%s”"
+msgstr "Non è nel dizionario: “%s”"
+
+msgid "Not italic"
+msgstr "Non corsivo"
+
+#, c-format
+msgid "Not saved to %s: %s"
+msgstr "Non salvato in %s: %s"
+
+msgid "Not saved yet"
+msgstr "Non ancora salvato"
+
+msgid "Nothing in this document matches the search."
+msgstr "Nulla in questo documento corrisponde alla ricerca."
+
+msgid "Nothing to Preview"
+msgstr "Niente da mostrare"
+
+msgid "Nothing was recorded."
+msgstr "Non è stato registrato nulla."
+
+msgid "Number"
+msgstr "Numero"
+
+msgid "Number format"
+msgstr "Formato numerico"
+
+msgid "Number of Pages"
+msgstr "Numero di pagine"
+
+msgid "Number of columns"
+msgstr "Numero di colonne"
+
+msgid "Numbering"
+msgstr "Elenco numerato"
+
+msgid "Numbering value"
+msgstr "Valore di numerazione"
+
+msgid "Object Properties"
+msgstr "Proprietà oggetto"
+
+msgid "Objects placed in front of or behind text can be skipped by screen readers."
+msgstr "Gli oggetti davanti o dietro al testo possono essere saltati dai lettori dello schermo."
+
+msgid "Odd Page Header"
+msgstr "Intestazione delle pagine dispari"
+
+msgid "Odd page"
+msgstr "Pagina dispari"
+
+msgid "On this network"
+msgstr "Su questa rete"
+
+msgid "One envelope per recipient"
+msgstr "Una busta per destinatario"
+
+msgid "One label per recipient"
+msgstr "Un'etichetta per destinatario"
+
+msgid "One per line as Name = Value"
+msgstr "Una per riga come Nome = Valore"
+
+msgid "Online Account"
+msgstr "Account online"
+
+msgid "Only local files can be opened."
+msgstr "Si possono aprire solo file locali."
+
+msgid "Open"
+msgstr "Apri"
+
+msgid "Open Document"
+msgstr "Apri documento"
+
+msgid "Open Link"
+msgstr "Apri link"
+
+msgid "Open Recent"
+msgstr "Apri recenti"
+
+msgid "Open a document someone shared in a folder"
+msgstr "Apri un documento che qualcuno ha condiviso in una cartella"
+
+msgid "Open from Online Account…"
+msgstr "Apri da un account online…"
+
+msgid "OpenDocument Text"
+msgstr "Testo OpenDocument"
+
+msgid "OpenDocument Text (.odt)…"
+msgstr "Testo OpenDocument (.odt)…"
+
+msgid "OpenDocument Text Template"
+msgstr "Modello di testo OpenDocument"
+
+msgid "Open…"
+msgstr "Apri…"
+
+msgid "Options"
+msgstr "Opzioni"
+
+msgid "Order"
+msgstr "Ordine"
+
+msgid "Orientation"
+msgstr "Orientamento"
+
+msgid "Original"
+msgstr "Originale"
+
+msgid "Others join with the link and its key. Changes merge paragraph by paragraph, and everyone sees each other's cursor."
+msgstr "Gli altri si uniscono con il link e la sua chiave. Le modifiche si uniscono paragrafo per paragrafo e tutti vedono i cursori degli altri."
+
+msgid "Outline"
+msgstr "Struttura"
+
+msgid "Outline color"
+msgstr "Colore del contorno"
+
+msgid "Outline level"
+msgstr "Livello struttura"
+
+msgid "Outline width"
+msgstr "Spessore del contorno"
+
+msgid "Outside only"
+msgstr "Solo esterni"
+
+msgid "PDF"
+msgstr "PDF"
+
+msgid "PDF files open in the document viewer."
+msgstr "I file PDF si aprono nel visore di documenti."
+
+msgid "PDF…"
+msgstr "PDF…"
+
+msgid "Page"
+msgstr "Pagina"
+
+#, c-format
+msgid "Page %d of %d"
+msgstr "Pagina %d di %d"
+
+msgid "Page 1 of 3"
+msgstr "Pagina 1 di 3"
+
+msgid "Page Borders"
+msgstr "Bordi della pagina"
+
+msgid "Page Borders and Paragraph Borders"
+msgstr "Bordi di pagina e di paragrafo"
+
+msgid "Page Borders…"
+msgstr "Bordi pagina…"
+
+msgid "Page Break"
+msgstr "Interruzione di pagina"
+
+msgid "Page Color"
+msgstr "Colore della pagina"
+
+msgid "Page Color…"
+msgstr "Colore pagina…"
+
+msgid "Page Number"
+msgstr "Numero di pagina"
+
+msgid "Page Numbers"
+msgstr "Numeri di pagina"
+
+msgid "Page Orientation"
+msgstr "Orientamento pagina"
+
+msgid "Page Reference"
+msgstr "Riferimento di pagina"
+
+msgid "Page Setup"
+msgstr "Imposta pagina"
+
+msgid "Page Setup…"
+msgstr "Imposta pagina…"
+
+msgid "Page Width"
+msgstr "Larghezza pagina"
+
+msgid "Page break before"
+msgstr "Interruzione di pagina prima"
+
+msgid "Page number"
+msgstr "Numero di pagina"
+
+msgid "Page, Column and Section Breaks"
+msgstr "Interruzioni di pagina, colonna e sezione"
+
+msgid "Pages"
+msgstr "Pagine"
+
+msgid "Pages (optional)"
+msgstr "Pagine (facoltativo)"
+
+msgid "Pair a computer in Settings, Connected Devices"
+msgstr "Associa un computer in Impostazioni, Dispositivi connessi"
+
+msgid "Paper"
+msgstr "Carta"
+
+msgid "Paper size"
+msgstr "Formato carta"
+
+msgid "Paragraph"
+msgstr "Paragrafo"
+
+msgid "Paragraph Style"
+msgstr "Stile del paragrafo"
+
+msgid "Paragraph borders"
+msgstr "Bordi del paragrafo"
+
+msgid "Paragraph formatting changed"
+msgstr "Formattazione del paragrafo cambiata"
+
+msgid "Paragraphs"
+msgstr "Paragrafi"
+
+msgid "Paragraph…"
+msgstr "Paragrafo…"
+
+msgid "Password"
+msgstr "Password"
+
+msgid "Password (optional)"
+msgstr "Password (facoltativa)"
+
+msgid "Paste"
+msgstr "Incolla"
+
+msgid "Paste Special"
+msgstr "Incolla speciale"
+
+msgid "Paste Special…"
+msgstr "Incolla speciale…"
+
+msgid "Paste as Plain Text"
+msgstr "Incolla come testo semplice"
+
+msgid "People"
+msgstr "Persone"
+
+msgid "People Nearby"
+msgstr "Persone vicine"
+
+msgid "Picture"
+msgstr "Immagine"
+
+msgid "Picture and Wrapping…"
+msgstr "Immagine e disposizione…"
+
+msgid "Picture in an unsupported format"
+msgstr "Immagine in un formato non supportato"
+
+msgid "Picture…"
+msgstr "Immagine…"
+
+msgid "Pie"
+msgstr "Torta"
+
+msgid "Place In Line"
+msgstr "Metti in linea"
+
+msgid "Place in this document"
+msgstr "Punto di questo documento"
+
+msgid "Place the cursor in a table first."
+msgstr "Metti prima il cursore in una tabella."
+
+msgid "Placeholders such as the date and your name are filled in for you"
+msgstr "I segnaposto come la data e il tuo nome vengono compilati per te"
+
+msgid "Plain Table"
+msgstr "Tabella semplice"
+
+msgid "Plain Text"
+msgstr "Testo semplice"
+
+msgid "Plain Text (.txt)…"
+msgstr "Testo semplice (.txt)…"
+
+msgid "Plain-text format with Source,\nSplit and Preview modes."
+msgstr "Testo semplice con le modalità\nSorgente, Affiancato e Anteprima."
+
+msgid "Polish"
+msgstr "Polacco"
+
+msgid "Portrait"
+msgstr "Verticale"
+
+msgid "Portuguese (Brazil)"
+msgstr "Portoghese (Brasile)"
+
+msgid "Portuguese (Portugal)"
+msgstr "Portoghese (Portogallo)"
+
+msgid "Position"
+msgstr "Posizione"
+
+msgid "Positions separated by spaces; add r, c or d for right, center or decimal alignment and . for dot leaders, for example 8r. 12"
+msgstr "Posizioni separate da spazi; aggiungi r, c o d per allineare a destra, al centro o ai decimali e . per i puntini, per esempio 8r. 12"
+
+msgid "Preview"
+msgstr "Anteprima"
+
+msgid "Preview Results"
+msgstr "Anteprima risultati"
+
+msgid "Previous Change"
+msgstr "Modifica precedente"
+
+msgid "Previous Comment"
+msgstr "Commento precedente"
+
+msgid "Previous Record"
+msgstr "Record precedente"
+
+msgid "Print Documents…"
+msgstr "Stampa documenti…"
+
+msgid "Print Layout"
+msgstr "Layout di stampa"
+
+msgid "Print…"
+msgstr "Stampa…"
+
+msgid "Priorities and a task list for every day"
+msgstr "Priorità e un elenco di attività per ogni giorno"
+
+msgid "Profile, experience, education and skills"
+msgstr "Profilo, esperienza, istruzione e competenze"
+
+msgid "Project Brief"
+msgstr "Scheda di progetto"
+
+msgid "Promote"
+msgstr "Alza di livello"
+
+msgid "Proofing"
+msgstr "Strumenti di correzione"
+
+msgid "Proofing Language"
+msgstr "Lingua di correzione"
+
+msgid "Proofing language"
+msgstr "Lingua di correzione"
+
+msgid "Properties"
+msgstr "Proprietà"
+
+msgid "Properties…"
+msgstr "Proprietà…"
+
+msgid "Protection prevents accidental changes. It is not encryption."
+msgstr "La protezione evita modifiche accidentali. Non è cifratura."
+
+msgid "Publisher"
+msgstr "Editore"
+
+msgid "Pythagorean theorem"
+msgstr "Teorema di Pitagora"
+
+msgid "Quadratic formula"
+msgstr "Formula quadratica"
+
+msgid "Quarter, Sales, Costs\nQ1, 12, 8\nQ2, 19, 11\nQ3, 7, 6\nQ4, 15, 9"
+msgstr "Trimestre, Vendite, Costi\nT1, 12, 8\nT2, 19, 11\nT3, 7, 6\nT4, 15, 9"
+
+msgid "Quick Note"
+msgstr "Nota rapida"
+
+#, c-format
+msgid "Quick Note, %s"
+msgstr "Nota rapida, %s"
+
+msgid "Quick Notes"
+msgstr "Note rapide"
+
+msgid "Quit"
+msgstr "Esci"
+
+msgid "Quote"
+msgstr "Citazione"
+
+msgid "README"
+msgstr "README"
+
+msgid "Radar"
+msgstr "Radar"
+
+msgid "Read"
+msgstr "Leggi"
+
+msgid "Read Aloud"
+msgstr "Leggi ad alta voce"
+
+msgid "Read Aloud (Ctrl+Alt+Space)"
+msgstr "Leggi ad alta voce (Ctrl+Alt+Spazio)"
+
+msgid "Read Mode"
+msgstr "Modalità lettura"
+
+msgid "Read-only"
+msgstr "Sola lettura"
+
+msgid "Recent"
+msgstr "Recenti"
+
+msgid "Recipe"
+msgstr "Ricetta"
+
+msgid "Recipient lists (CSV, TSV, vCard, JSON)"
+msgstr "Elenchi di destinatari (CSV, TSV, vCard, JSON)"
+
+msgid "Recipients"
+msgstr "Destinatari"
+
+#, c-format
+msgid "Record %d of %d"
+msgstr "Record %d di %d"
+
+msgid "Record Macro"
+msgstr "Registra macro"
+
+msgid "Record insertions, deletions and formatting (Ctrl+Shift+E)"
+msgstr "Registra inserimenti, eliminazioni e formattazione (Ctrl+Maiusc+E)"
+
+msgid "Recorded macros replay commands and typing. Scripts can use variables, loops, conditions and document events, and read or change paragraphs, styles and tables."
+msgstr "Le macro registrate ripetono comandi e testo scritto. Gli script possono usare variabili, cicli, condizioni ed eventi del documento, e leggere o modificare paragrafi, stili e tabelle."
+
+msgid "Recording a macro. Use Stop Recording when you are done."
+msgstr "Registrazione di una macro. Usa Interrompi registrazione quando hai finito."
+
+msgid "Recording macro"
+msgstr "Registrazione macro"
+
+msgid "Recovered"
+msgstr "Recuperato"
+
+msgid "Recovered document opened. Save it to keep the changes."
+msgstr "Documento recuperato aperto. Salvalo per conservare le modifiche."
+
+msgid "Rectangle"
+msgstr "Rettangolo"
+
+msgid "Redo"
+msgstr "Ripeti"
+
+msgid "Redundant phrase."
+msgstr "Espressione ridondante."
+
+msgid "Reference type"
+msgstr "Tipo di riferimento"
+
+msgid "References"
+msgstr "Riferimenti"
+
+msgid "Regular"
+msgstr "Normale"
+
+msgid "Regular expression"
+msgstr "Espressione regolare"
+
+msgid "Reject"
+msgstr "Scartata"
+
+msgid "Reject All"
+msgstr "Rifiuta tutte"
+
+msgid "Reject All Changes"
+msgstr "Rifiuta tutte le modifiche"
+
+msgid "Reject Change"
+msgstr "Rifiuta modifica"
+
+msgid "Reject Changes"
+msgstr "Rifiuta modifiche"
+
+msgid "Remove Link"
+msgstr "Rimuovi link"
+
+msgid "Remove the space before punctuation."
+msgstr "Togli lo spazio prima della punteggiatura."
+
+msgid "Rename"
+msgstr "Rinomina"
+
+msgid "Rename Template"
+msgstr "Rinomina modello"
+
+msgid "Rename…"
+msgstr "Rinomina…"
+
+msgid "Reopen"
+msgstr "Riapri"
+
+msgid "Repeat Header Row"
+msgstr "Ripeti riga di intestazione"
+
+msgid "Repeat as header row"
+msgstr "Ripeti come riga di intestazione"
+
+msgid "Repeated blank characters"
+msgstr "Caratteri vuoti ripetuti"
+
+#, c-format
+msgid "Repeated word: “%s”."
+msgstr "Parola ripetuta: “%s”."
+
+msgid "Repeats at the top of each page"
+msgstr "Si ripete in alto su ogni pagina"
+
+msgid "Replace"
+msgstr "Sostituisci"
+
+msgid "Replace All"
+msgstr "Sostituisci tutto"
+
+msgid "Replace Word"
+msgstr "Sostituisci parola"
+
+msgid "Replace text as you type"
+msgstr "Sostituisci il testo durante la digitazione"
+
+msgid "Replace with"
+msgstr "Sostituisci con"
+
+msgid "Replace with bold"
+msgstr "Sostituisci in grassetto"
+
+msgid "Replacements"
+msgstr "Sostituzioni"
+
+msgid "Replaces the existing template with this name"
+msgstr "Sostituisce il modello esistente con questo nome"
+
+msgid "Reply"
+msgstr "Rispondi"
+
+msgid "Reply to Comment"
+msgstr "Rispondi al commento"
+
+msgid "Report"
+msgstr "Relazione"
+
+msgid "Resize Object"
+msgstr "Ridimensiona oggetto"
+
+msgid "Resolve"
+msgstr "Risolvi"
+
+msgid "Resolve Comment"
+msgstr "Risolvi commento"
+
+msgid "Resolved"
+msgstr "Risolto"
+
+msgid "Restart Numbering"
+msgstr "Ricomincia numerazione"
+
+msgid "Restore"
+msgstr "Ripristina"
+
+msgid "Restore Version"
+msgstr "Ripristina versione"
+
+msgid "Restrict"
+msgstr "Limita"
+
+msgid "Restrict Editing"
+msgstr "Limita modifiche"
+
+msgid "Restrict Editing…"
+msgstr "Limita modifiche…"
+
+msgid "Restriction"
+msgstr "Limitazione"
+
+msgid "Resume"
+msgstr "Riprendi"
+
+msgid "Return address"
+msgstr "Indirizzo del mittente"
+
+msgid "Reveal Formatting"
+msgstr "Mostra formattazione"
+
+msgid "Review"
+msgstr "Revisione"
+
+msgid "Review Pane"
+msgstr "Riquadro revisioni"
+
+msgid "Revision"
+msgstr "Revisione"
+
+msgid "Rich Text Format"
+msgstr "Rich Text Format"
+
+msgid "Rich Text Format (.rtf)…"
+msgstr "Rich Text Format (.rtf)…"
+
+msgid "Right"
+msgstr "Destra"
+
+msgid "Right-click a template to rename or delete it"
+msgstr "Fai clic destro su un modello per rinominarlo o eliminarlo"
+
+msgid "Rotation"
+msgstr "Rotazione"
+
+msgid "Rounded Rectangle"
+msgstr "Rettangolo arrotondato"
+
+msgid "Row"
+msgstr "Riga"
+
+msgid "Rows"
+msgstr "Righe"
+
+msgid "Ruler"
+msgstr "Righello"
+
+msgid "Run"
+msgstr "Esegui"
+
+msgid "Run Script"
+msgstr "Esegui script"
+
+msgid "Russian"
+msgstr "Russo"
+
+msgid "Same text on every label"
+msgstr "Stesso testo su ogni etichetta"
+
+msgid "Save"
+msgstr "Salva"
+
+msgid "Save (Ctrl+S)"
+msgstr "Salva (Ctrl+S)"
+
+msgid "Save As…"
+msgstr "Salva come…"
+
+msgid "Save Changes?"
+msgstr "Salvare le modifiche?"
+
+msgid "Save Document"
+msgstr "Salva documento"
+
+msgid "Save Macro"
+msgstr "Salva macro"
+
+msgid "Save as PDF Files…"
+msgstr "Salva come file PDF…"
+
+msgid "Save as Template"
+msgstr "Salva come modello"
+
+msgid "Save as Template…"
+msgstr "Salva come modello…"
+
+msgid "Save the document to keep a version history."
+msgstr "Salva il documento per conservare una cronologia delle versioni."
+
+msgid "Save to Online Account…"
+msgstr "Salva in un account online…"
+
+msgid "Saved Equations"
+msgstr "Equazioni salvate"
+
+#, c-format
+msgid "Saved as %s. Page layout, comments and tracked changes are not kept in this format."
+msgstr "Salvato come %s. Layout di pagina, commenti e revisioni non si conservano in questo formato."
+
+#, c-format
+msgid "Saved as template “%s”"
+msgstr "Salvato come modello “%s”"
+
+#, c-format
+msgid "Saved in %s"
+msgstr "Salvato in %s"
+
+#, c-format
+msgid "Saved to %s"
+msgstr "Salvato in %s"
+
+msgid "Scatter"
+msgstr "Dispersione"
+
+msgid "Script"
+msgstr "Calligrafico"
+
+msgid "Script saved."
+msgstr "Script salvato."
+
+msgid "Search Document"
+msgstr "Cerca nel documento"
+
+msgid "Search Fonts"
+msgstr "Cerca font"
+
+msgid "Search by name or code, for example U+00B6"
+msgstr "Cerca per nome o codice, per esempio U+00B6"
+
+msgid "Section"
+msgstr "Sezione"
+
+msgid "Section Break (Continuous)"
+msgstr "Interruzione di sezione (continua)"
+
+msgid "Section Break (Even Page)"
+msgstr "Interruzione di sezione (pagina pari)"
+
+msgid "Section Break (Next Page)"
+msgstr "Interruzione di sezione (pagina successiva)"
+
+msgid "Section Break (Odd Page)"
+msgstr "Interruzione di sezione (pagina dispari)"
+
+msgid "Section breaks can only be inserted in the main text."
+msgstr "Le interruzioni di sezione si possono inserire solo nel testo principale."
+
+msgid "Section start"
+msgstr "Inizio della sezione"
+
+msgid "See every paragraph style in the Styles panel"
+msgstr "Vedi tutti gli stili di paragrafo nel pannello Stili"
+
+msgid "Select All"
+msgstr "Seleziona tutto"
+
+msgid "Select Heading and Content"
+msgstr "Seleziona titolo e contenuto"
+
+msgid "Select Recipients"
+msgstr "Scegli destinatari"
+
+msgid "Select Recipients…"
+msgstr "Scegli destinatari…"
+
+msgid "Select paragraphs in the main text."
+msgstr "Seleziona paragrafi nel testo principale."
+
+msgid "Select recipients first."
+msgstr "Scegli prima i destinatari."
+
+msgid "Select the paragraphs to convert first."
+msgstr "Seleziona prima i paragrafi da convertire."
+
+msgid "Select the text to translate."
+msgstr "Seleziona il testo da tradurre."
+
+msgid "Selected text"
+msgstr "Testo selezionato"
+
+msgid "Selected text (new section)"
+msgstr "Testo selezionato (nuova sezione)"
+
+msgid "Semicolons"
+msgstr "Punti e virgola"
+
+msgid "Sentence case."
+msgstr "Iniziale maiuscola."
+
+msgid "Sentences"
+msgstr "Frasi"
+
+msgid "Sentences should start with a capital letter."
+msgstr "Le frasi dovrebbero iniziare con una maiuscola."
+
+msgid "Separate text at"
+msgstr "Separa il testo in base a"
+
+msgid "Sequence"
+msgstr "Sequenza"
+
+msgid "Servings, ingredients and method"
+msgstr "Porzioni, ingredienti e preparazione"
+
+msgid "Set Numbering Value"
+msgstr "Imposta valore di numerazione"
+
+msgid "Set Value"
+msgstr "Imposta valore"
+
+msgid "Set a title in the document properties so assistive technology can announce it."
+msgstr "Imposta un titolo nelle proprietà del documento, così le tecnologie assistive possono annunciarlo."
+
+msgid "Settings"
+msgstr "Impostazioni"
+
+msgid "Shading"
+msgstr "Sfondo"
+
+msgid "Shadow"
+msgstr "Ombra"
+
+msgid "Shape"
+msgstr "Forma"
+
+msgid "Share"
+msgstr "Condividi"
+
+msgid "Share in a folder"
+msgstr "Condividi in una cartella"
+
+msgid "Shared through a folder"
+msgstr "Condiviso tramite una cartella"
+
+msgid "Shared with People Nearby"
+msgstr "Condiviso con le persone vicine"
+
+msgid "Share…"
+msgstr "Condividi…"
+
+msgid "Show All Styles"
+msgstr "Mostra tutti gli stili"
+
+msgid "Show Formatting Marks (Ctrl+Shift+*)"
+msgstr "Mostra segni di formattazione (Ctrl+Maiusc+*)"
+
+msgid "Show Markup"
+msgstr "Mostra revisioni"
+
+msgid "Show Ruler"
+msgstr "Mostra righello"
+
+msgid "Show in the style gallery"
+msgstr "Mostra nella raccolta stili"
+
+msgid "Show legend"
+msgstr "Mostra legenda"
+
+msgid "Show number on first page"
+msgstr "Mostra il numero sulla prima pagina"
+
+msgid "Shrink Font"
+msgstr "Riduci carattere"
+
+msgid "Sidebar"
+msgstr "Barra laterale"
+
+msgid "Simple Markup"
+msgstr "Revisioni semplici"
+
+msgid "Single"
+msgstr "Singola"
+
+msgid "Size"
+msgstr "Dimensione"
+
+msgid "Skipped heading level"
+msgstr "Livello di titolo saltato"
+
+msgid "Small Caps"
+msgstr "Maiuscoletto"
+
+msgid "Small caps"
+msgstr "Maiuscoletto"
+
+msgid "SmartArt graphic"
+msgstr "Grafica SmartArt"
+
+msgid "Sort"
+msgstr "Ordina"
+
+msgid "Sort by"
+msgstr "Ordina per"
+
+msgid "Sort…"
+msgstr "Ordina…"
+
+msgid "Source"
+msgstr "Fonte"
+
+msgid "Sources"
+msgstr "Fonti"
+
+msgid "Sources in this document"
+msgstr "Fonti di questo documento"
+
+msgid "Space after"
+msgstr "Spazio dopo"
+
+msgid "Space before"
+msgstr "Spazio prima"
+
+msgid "Spacing"
+msgstr "Spaziatura"
+
+msgid "Spanish"
+msgstr "Spagnolo"
+
+msgid "Special"
+msgstr "Speciale"
+
+msgid "Special: ^t tab, ^l line break, ^m page break, ^p paragraph mark in replacements, ^& found text. Wildcards: ? any character, * any text, [abc], < > word boundaries, (group) and \\1 in the replacement."
+msgstr "Speciali: ^t tabulazione, ^l interruzione di riga, ^m interruzione di pagina, ^p segno di paragrafo nelle sostituzioni, ^& testo trovato. Caratteri jolly: ? un carattere, * qualsiasi testo, [abc], < > confini di parola, (gruppo) e \\1 nella sostituzione."
+
+msgid "Spelling"
+msgstr "Ortografia"
+
+msgid "Spelling and Grammar"
+msgstr "Ortografia e grammatica"
+
+msgid "Spelling and Grammar (F7)"
+msgstr "Ortografia e grammatica (F7)"
+
+msgid "Spelling, grammar, hyphenation and quotes follow the language."
+msgstr "Ortografia, grammatica, sillabazione e virgolette seguono la lingua."
+
+msgid "Split"
+msgstr "Dividi"
+
+msgid "Split Cell"
+msgstr "Dividi cella"
+
+msgid "Spreadsheet is not available"
+msgstr "Foglio di calcolo non è disponibile"
+
+msgid "Square"
+msgstr "Quadrato"
+
+msgid "Start"
+msgstr "Avvia"
+
+msgid "Start Enforcing"
+msgstr "Attiva protezione"
+
+msgid "Start a live session"
+msgstr "Avvia una sessione dal vivo"
+
+msgid "Start a new Markdown note"
+msgstr "Inizia una nuova nota Markdown"
+
+msgid "Start a new document"
+msgstr "Inizia un nuovo documento"
+
+msgid "Start at"
+msgstr "Inizia da"
+
+msgid "Start editing together in a folder"
+msgstr "Inizia a modificare insieme in una cartella"
+
+msgid "Start writing to see the formatted document here."
+msgstr "Inizia a scrivere per vedere qui il documento formattato."
+
+msgid "Statements: let, if/else, while, for x in list, func, return, break, continue, on open/save/print/change. Functions: paragraphs(), headings(), tables(), styles(), current(), goto, select, set_style, set_text, format, append, insert_after, delete, cell, set_cell, add_row, insert_table, find, replace_all, word_count, set_title, variable, set_variable, run(command), type, print, and text and list helpers."
+msgstr "Istruzioni: let, if/else, while, for x in list, func, return, break, continue, on open/save/print/change. Funzioni: paragraphs(), headings(), tables(), styles(), current(), goto, select, set_style, set_text, format, append, insert_after, delete, cell, set_cell, add_row, insert_table, find, replace_all, word_count, set_title, variable, set_variable, run(command), type, print, più funzioni per testi ed elenchi."
+
+msgid "Statistics"
+msgstr "Statistiche"
+
+msgid "Stop Protection"
+msgstr "Rimuovi protezione"
+
+msgid "Stop Recording"
+msgstr "Ferma registrazione"
+
+msgid "Stop Sharing"
+msgstr "Interrompi condivisione"
+
+msgid "Store in"
+msgstr "Salva in"
+
+msgid "Strikethrough"
+msgstr "Barrato"
+
+msgid "Style"
+msgstr "Stile"
+
+msgid "Style Set"
+msgstr "Set di stili"
+
+msgid "Style for following paragraph"
+msgstr "Stile del paragrafo successivo"
+
+msgid "Styles"
+msgstr "Stili"
+
+msgid "Styles Pane"
+msgstr "Riquadro stili"
+
+msgid "Styles Pane (Ctrl+Alt+Shift+S)"
+msgstr "Riquadro stili (Ctrl+Alt+Maiusc+S)"
+
+msgid "Subentry"
+msgstr "Voce secondaria"
+
+msgid "Subject"
+msgstr "Oggetto"
+
+msgid "Subscript"
+msgstr "Pedice"
+
+msgid "Subscript (Ctrl+Equal)"
+msgstr "Pedice (Ctrl+Uguale)"
+
+msgid "Subtitle"
+msgstr "Sottotitolo"
+
+msgid "Suggestions"
+msgstr "Suggerimenti"
+
+msgid "Sum of integers"
+msgstr "Somma di interi"
+
+msgid "Summary"
+msgstr "Riassunto"
+
+msgid "Superscript"
+msgstr "Apice"
+
+msgid "Superscript (Ctrl+Shift+Plus)"
+msgstr "Apice (Ctrl+Maiusc+Più)"
+
+msgid "Swedish"
+msgstr "Svedese"
+
+msgid "Symbol"
+msgstr "Simbolo"
+
+msgid "Symbol…"
+msgstr "Simbolo…"
+
+msgid "Synonyms"
+msgstr "Sinonimi"
+
+msgid "Synonyms…"
+msgstr "Sinonimi…"
+
+msgid "Tab Stop"
+msgstr "Tabulazione"
+
+msgid "Tab stops"
+msgstr "Tabulazioni"
+
+msgid "Table"
+msgstr "Tabella"
+
+msgid "Table Alt Text"
+msgstr "Testo alternativo della tabella"
+
+msgid "Table Grid"
+msgstr "Griglia tabella"
+
+msgid "Table Layout"
+msgstr "Layout tabella"
+
+msgid "Table Properties"
+msgstr "Proprietà tabella"
+
+msgid "Table Properties…"
+msgstr "Proprietà tabella…"
+
+msgid "Table Style"
+msgstr "Stile tabella"
+
+msgid "Table of Contents"
+msgstr "Sommario"
+
+msgid "Table of Figures"
+msgstr "Indice delle figure"
+
+msgid "Table style"
+msgstr "Stile tabella"
+
+msgid "Table without alternative text"
+msgstr "Tabella senza testo alternativo"
+
+msgid "Table without header row"
+msgstr "Tabella senza riga di intestazione"
+
+msgid "Table…"
+msgstr "Tabella…"
+
+msgid "Tabs"
+msgstr "Tabulazioni"
+
+msgid "Tag name"
+msgstr "Nome del tag"
+
+msgid "Technical"
+msgstr "Tecnico"
+
+msgid "Template"
+msgstr "Modello"
+
+msgid "Templates"
+msgstr "Modelli"
+
+msgid "Text"
+msgstr "Testo"
+
+msgid "Text Box"
+msgstr "Casella di testo"
+
+msgid "Text Box, WordArt, Fields and More"
+msgstr "Casella di testo, WordArt, campi e altro"
+
+msgid "Text Color…"
+msgstr "Colore del testo…"
+
+msgid "Text Columns"
+msgstr "Colonne di testo"
+
+msgid "Text Effects"
+msgstr "Effetti testo"
+
+msgid "Text Effects and Case"
+msgstr "Effetti testo e maiuscole"
+
+msgid "Text Field"
+msgstr "Campo di testo"
+
+msgid "Text from File…"
+msgstr "Testo da file…"
+
+msgid "Text to display"
+msgstr "Testo da mostrare"
+
+msgid "Text wrapping"
+msgstr "Disposizione del testo"
+
+msgid "The book has no package document."
+msgstr "Il libro non ha il documento del pacchetto."
+
+msgid "The check is complete."
+msgstr "Il controllo è completo."
+
+msgid "The correct spelling is “soprattutto”."
+msgstr "La grafia corretta è “soprattutto”."
+
+msgid "The current document has unsaved changes."
+msgstr "Il documento attuale ha modifiche non salvate."
+
+msgid "The data needs a header row and at least one row of values."
+msgstr "I dati richiedono una riga di intestazione e almeno una riga di valori."
+
+msgid "The database has no tables"
+msgstr "Il database non ha tabelle"
+
+msgid "The document contains malformed XML."
+msgstr "Il documento contiene XML non valido."
+
+#, c-format
+msgid "The document could not be prepared for the move: %s"
+msgstr "Impossibile preparare il documento per lo spostamento: %s"
+
+msgid "The document has no body."
+msgstr "Il documento non ha un corpo."
+
+msgid "The document has no pages."
+msgstr "Il documento non ha pagine."
+
+msgid "The document has no table stream."
+msgstr "Il documento non ha il flusso delle tabelle."
+
+msgid "The document is password protected."
+msgstr "Il documento è protetto da password."
+
+msgid "The document is protected: changes are always tracked."
+msgstr "Il documento è protetto: le modifiche vengono sempre registrate."
+
+msgid "The document is shared in the folder."
+msgstr "Il documento è condiviso nella cartella."
+
+msgid "The equation has no readable text."
+msgstr "L'equazione non ha un testo leggibile."
+
+msgid "The file has no document content."
+msgstr "Il file non ha contenuto."
+
+msgid "The file is not a Word 97-2003 document."
+msgstr "Il file non è un documento Word 97-2003."
+
+msgid "The file is not a Word document."
+msgstr "Il file non è un documento Word."
+
+msgid "The file is not an EPUB book."
+msgstr "Il file non è un libro EPUB."
+
+msgid "The file is not an RTF document."
+msgstr "Il file non è un documento RTF."
+
+msgid "The live session ended."
+msgstr "La sessione dal vivo è terminata."
+
+msgid "The object adds no information"
+msgstr "L'oggetto non aggiunge informazioni"
+
+msgid "The passwords do not match."
+msgstr "Le password non corrispondono."
+
+msgid "The pronoun “I” is always capitalized."
+msgstr "Il pronome “I” si scrive sempre maiuscolo."
+
+msgid "The script finished."
+msgstr "Lo script è terminato."
+
+msgid "The template needs a name"
+msgstr "Il modello ha bisogno di un nome"
+
+msgid "There are no comments."
+msgstr "Non ci sono commenti."
+
+msgid "There are no sources in the current document."
+msgstr "Non ci sono fonti nel documento attuale."
+
+msgid "There are no tracked changes."
+msgstr "Non ci sono modifiche registrate."
+
+msgid "Thesaurus"
+msgstr "Sinonimi"
+
+msgid "Thesaurus (Shift+F7)"
+msgstr "Sinonimi (Maiusc+F7)"
+
+msgid "They are asked to accept, then they write with you in real time."
+msgstr "Ricevono una richiesta da accettare, poi scrivono con te in tempo reale."
+
+msgid "Thick"
+msgstr "Spesso"
+
+msgid "This OpenDocument file is not a text document."
+msgstr "Questo file OpenDocument non è un documento di testo."
+
+msgid "This document"
+msgstr "Questo documento"
+
+msgid "This document contains scripts that can change it when it is opened, saved or printed. Enable them only if you trust where the document comes from."
+msgstr "Questo documento contiene script che possono modificarlo quando viene aperto, salvato o stampato. Attivali solo se ti fidi della sua provenienza."
+
+msgid "This document has no headings yet. Headings build the outline and the table of contents."
+msgstr "Questo documento non ha ancora titoli. I titoli formano la struttura e il sommario."
+
+msgid "This document has no linked charts"
+msgstr "Questo documento non ha grafici collegati"
+
+msgid "This folder has no live document yet."
+msgstr "Questa cartella non ha ancora un documento dal vivo."
+
+msgid "This is a spreadsheet or presentation, not a text document. Open it with Spreadsheet or Slides."
+msgstr "Questo è un foglio di calcolo o una presentazione, non un documento di testo. Aprilo con Foglio di calcolo o Slides."
+
+msgid "This is not a live document link."
+msgstr "Questo non è un link a un documento dal vivo."
+
+msgid "This section"
+msgstr "Questa sezione"
+
+msgid "Through a cloud folder"
+msgstr "Tramite una cartella cloud"
+
+msgid "Tight"
+msgstr "Ravvicinato"
+
+msgid "Time"
+msgstr "Ora"
+
+msgid "Tips"
+msgstr "Consigli"
+
+msgid "Title"
+msgstr "Titolo"
+
+msgid "Today"
+msgstr "Oggi"
+
+msgid "Today's date, good things and reflections"
+msgstr "La data di oggi, cose belle e riflessioni"
+
+msgid "Tools"
+msgstr "Strumenti"
+
+msgid "Top"
+msgstr "In alto"
+
+msgid "Top and bottom"
+msgstr "Sopra e sotto"
+
+msgid "Top of Page…"
+msgstr "In alto nella pagina…"
+
+msgid "Top of page"
+msgstr "In alto nella pagina"
+
+msgid "Track Changes"
+msgstr "Revisioni"
+
+msgid "Track Changes (Ctrl+Shift+E)"
+msgstr "Revisioni (Ctrl+Maiusc+E)"
+
+msgid "Track Changes is on. No edits yet."
+msgstr "Le revisioni sono attive. Ancora nessuna modifica."
+
+msgid "Track Changes: On"
+msgstr "Revisioni: attive"
+
+msgid "Tracked changes"
+msgstr "Revisioni registrate"
+
+msgid "Tracked changes only"
+msgstr "Solo revisioni"
+
+msgid "Translate"
+msgstr "Traduci"
+
+msgid "Translate to"
+msgstr "Traduci in"
+
+msgid "Translate…"
+msgstr "Traduci…"
+
+msgid "Translating…"
+msgstr "Traduzione in corso…"
+
+msgid "Triangle"
+msgstr "Triangolo"
+
+msgid "Turn off recording of edits (Ctrl+Shift+E)"
+msgstr "Disattiva la registrazione delle modifiche (Ctrl+Maiusc+E)"
+
+msgid "Turn the current line into a heading"
+msgstr "Trasforma la riga attuale in un titolo"
+
+msgid "Type"
+msgstr "Tipo"
+
+msgid "Type the data as a table: the first row names the series, the first column names the categories. Separate cells with commas, semicolons or tabs."
+msgstr "Scrivi i dati come tabella: la prima riga dà il nome alle serie, la prima colonna alle categorie. Separa le celle con virgole, punti e virgola o tabulazioni."
+
+msgid "Type the equation in LaTeX, for example \\frac{a}{b} + x^2. Install Formula for visual editing."
+msgstr "Scrivi l'equazione in LaTeX, per esempio \\frac{a}{b} + x^2. Installa Formula per modificarla in modo visuale."
+
+msgid "Typing"
+msgstr "Digitazione"
+
+msgid "Typographic quotes"
+msgstr "Virgolette tipografiche"
+
+msgid "UPPERCASE"
+msgstr "MAIUSCOLE"
+
+msgid "URL"
+msgstr "URL"
+
+msgid "Unbalanced parentheses in this paragraph."
+msgstr "Parentesi non bilanciate in questo paragrafo."
+
+msgid "Unbalanced quotation marks in this paragraph."
+msgstr "Virgolette non bilanciate in questo paragrafo."
+
+msgid "Unchanged"
+msgstr "Invariato"
+
+msgid "Unclear link text"
+msgstr "Testo del link poco chiaro"
+
+msgid "Underline"
+msgstr "Sottolineato"
+
+msgid "Underline (Ctrl+U)"
+msgstr "Sottolineato (Ctrl+U)"
+
+msgid "Undo"
+msgstr "Annulla"
+
+msgid "Unknown"
+msgstr "Sconosciuto"
+
+msgid "Unsaved document"
+msgstr "Documento non salvato"
+
+msgid "Untitled"
+msgstr "Senza titolo"
+
+msgid "Untitled Document"
+msgstr "Documento senza titolo"
+
+msgid "Update Fields"
+msgstr "Aggiorna campi"
+
+msgid "Update Fields (F9)"
+msgstr "Aggiorna campi (F9)"
+
+msgid "Update Linked Charts"
+msgstr "Aggiorna grafici collegati"
+
+msgid "Update Table of Contents"
+msgstr "Aggiorna sommario"
+
+msgid "Update automatically"
+msgstr "Aggiorna automaticamente"
+
+msgid "Use Main:Sub for a subentry."
+msgstr "Usa Principale:Secondaria per una voce secondaria."
+
+msgid "Use indentation and tab stops instead of spaces for layout."
+msgstr "Per la disposizione usa rientri e tabulazioni al posto degli spazi."
+
+msgid "Use the accented capital “È”."
+msgstr "Usa la maiuscola accentata “È”."
+
+msgid "Use the acute accent: “né”."
+msgstr "Usa l'accento acuto: “né”."
+
+msgid "Use the acute accent: “perché”."
+msgstr "Usa l'accento acuto: “perché”."
+
+msgid "Use the acute accent: “poiché”."
+msgstr "Usa l'accento acuto: “poiché”."
+
+msgid "Use wildcards"
+msgstr "Usa caratteri jolly"
+
+msgid "Use {{date}}, {{time}}, {{user}} and {{title}} to fill in details when a document is created"
+msgstr "Usa {{date}}, {{time}}, {{user}} e {{title}} per compilare i dettagli quando si crea un documento"
+
+msgid "Use “an” before a vowel sound."
+msgstr "Usa “an” davanti a un suono vocalico."
+
+msgid "Use “a” before a consonant sound."
+msgstr "Usa “a” davanti a un suono consonantico."
+
+msgid "Use “have” after this verb."
+msgstr "Dopo questo verbo usa “have”."
+
+msgid "Use “than” for comparisons."
+msgstr "Nei confronti usa “than”."
+
+msgid "Uses the recipient list"
+msgstr "Usa l'elenco dei destinatari"
+
+msgid "Version History"
+msgstr "Cronologia versioni"
+
+msgid "Version History…"
+msgstr "Cronologia versioni…"
+
+msgid "Versions"
+msgstr "Versioni"
+
+msgid "Vertical alignment"
+msgstr "Allineamento verticale"
+
+msgid "Vertical offset"
+msgstr "Distanza verticale"
+
+msgid "Vertical relative to"
+msgstr "Verticale rispetto a"
+
+msgid "View"
+msgstr "Visualizza"
+
+msgid "Volume"
+msgstr "Volume"
+
+msgid "Warnings"
+msgstr "Avvisi"
+
+msgid "Washout"
+msgstr "Sbiadita"
+
+msgid "Watermark"
+msgstr "Filigrana"
+
+msgid "Watermark…"
+msgstr "Filigrana…"
+
+msgid "Wave"
+msgstr "Wave"
+
+msgid "Web Layout"
+msgstr "Layout web"
+
+msgid "Web Page"
+msgstr "Pagina web"
+
+msgid "Web Page (.html)…"
+msgstr "Pagina web (.html)…"
+
+msgid "Website"
+msgstr "Sito web"
+
+msgid "Weekly Planner"
+msgstr "Agenda settimanale"
+
+msgid "Whole Page"
+msgstr "Pagina intera"
+
+msgid "Whole document"
+msgstr "Tutto il documento"
+
+msgid "Whole words only"
+msgstr "Solo parole intere"
+
+msgid "Widow and orphan control"
+msgstr "Controlla righe isolate"
+
+msgid "Width"
+msgstr "Larghezza"
+
+msgid "With"
+msgstr "Con"
+
+msgid "Word 97-2003 Document"
+msgstr "Documento Word 97-2003"
+
+msgid "Word Count"
+msgstr "Conteggio parole"
+
+msgid "Word Count (Ctrl+Shift+G)"
+msgstr "Conteggio parole (Ctrl+Maiusc+G)"
+
+msgid "Word Document"
+msgstr "Documento Word"
+
+msgid "Word Document (.docx)…"
+msgstr "Documento Word (.docx)…"
+
+msgid "Word Macro-Enabled Document"
+msgstr "Documento Word con macro"
+
+msgid "Word Template"
+msgstr "Modello di Word"
+
+msgid "Word count"
+msgstr "Conteggio parole"
+
+msgid "Word, OpenDocument, RTF, EPUB,\nweb pages and Markdown."
+msgstr "Word, OpenDocument, RTF, EPUB,\npagine web e Markdown."
+
+msgid "WordArt"
+msgstr "WordArt"
+
+msgid "WordArt…"
+msgstr "WordArt…"
+
+msgid "Words"
+msgstr "Parole"
+
+msgid "Words only"
+msgstr "Solo parole"
+
+msgid "Wordy: consider “because”."
+msgstr "Prolisso: valuta “because”."
+
+msgid "Wordy: consider “now”."
+msgstr "Prolisso: valuta “now”."
+
+msgid "Wordy: consider “to”."
+msgstr "Prolisso: valuta “to”."
+
+msgid "Wrap"
+msgstr "Disponi"
+
+msgid "Write"
+msgstr "Scrivi"
+
+msgid "Write a script for this document or for all documents"
+msgstr "Scrivi uno script per questo documento o per tutti i documenti"
+
+msgid "Write cannot open this kind of file."
+msgstr "Write non può aprire questo tipo di file."
+
+msgid "Write cannot save in this format."
+msgstr "Write non può salvare in questo formato."
+
+msgid "Write does not recognise the format of this file."
+msgstr "Write non riconosce il formato di questo file."
+
+msgid "Wrong password."
+msgstr "Password errata."
+
+msgid "Year"
+msgstr "Anno"
+
+msgid "Yesterday"
+msgstr "Ieri"
+
+msgid "You"
+msgstr "Tu"
+
+#, c-format
+msgid "You are writing with %s."
+msgstr "Stai scrivendo con %s."
+
+msgid "You joined this session"
+msgstr "Ti sei unito a questa sessione"
+
+msgid "You started this session"
+msgstr "Hai avviato tu questa sessione"
+
+msgid "Your Templates"
+msgstr "I tuoi modelli"
+
+msgid "Your saved template"
+msgstr "Un modello salvato da te"
+
+msgid "Your text here"
+msgstr "Il tuo testo qui"
+
+msgid "Zoom"
+msgstr "Zoom"
+
+msgid "Zoom In"
+msgstr "Ingrandisci"
+
+msgid "Zoom In (Ctrl+Plus)"
+msgstr "Aumenta zoom (Ctrl+Più)"
+
+msgid "Zoom Out"
+msgstr "Riduci"
+
+msgid "Zoom Out (Ctrl+Minus)"
+msgstr "Riduci zoom (Ctrl+Meno)"
+
+msgid "Zoom in"
+msgstr "Ingrandisci"
+
+msgid "Zoom out"
+msgstr "Rimpicciolisci"
+
+#, c-format
+msgid "[Unknown source %s]"
+msgstr "[Fonte sconosciuta %s]"
+
+msgid "cm"
+msgstr "cm"
+
+msgid "degrees"
+msgstr "gradi"
+
+msgid "end of line"
+msgstr "fine della riga"
+
+msgid "in"
+msgstr "in"
+
+msgid "landscape"
+msgstr "orizzontale"
+
+msgid "lines"
+msgstr "righe"
+
+msgid "lines or points"
+msgstr "righe o punti"
+
+msgid "lowercase"
+msgstr "minuscole"
+
+msgid "object"
+msgstr "oggetto"
+
+msgid "of"
+msgstr "di"
+
+msgid "picture"
+msgstr "immagine"
+
+msgid "points"
+msgstr "punti"
+
+msgid "points raised or lowered"
+msgstr "punti di rialzo o abbassamento"
+
+msgid "points, 0 for automatic"
+msgstr "punti, 0 per automatico"
+
+msgid "points, negative condenses"
+msgstr "punti, un valore negativo restringe"
+
+msgid "portrait"
+msgstr "verticale"
+
+msgid "tOGGLE cASE"
+msgstr "iNVERTI mAIUSCOLE"
+
+msgid "tab"
+msgstr "tabulazione"
+
+msgid "“A lot” is written as two words."
+msgstr "“A lot” si scrive in due parole."
+
+msgid "“Po'” is written with an apostrophe."
+msgstr "“Po'” si scrive con l'apostrofo."
+
+msgid "“Qual è” is written without an apostrophe."
+msgstr "“Qual è” si scrive senza apostrofo."
