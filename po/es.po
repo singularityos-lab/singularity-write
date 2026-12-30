@@ -183,7 +183,7 @@ msgid "Address block"
 msgstr "Bloque de direcciones"
 
 msgid "After"
-msgstr "Después de"
+msgstr "Después"
 
 msgid "Agenda, attendees and action items"
 msgstr "Orden del día, asistentes y tareas pendientes"
@@ -313,7 +313,7 @@ msgid "Banded rows"
 msgstr "Filas con bandas"
 
 msgid "Bar"
-msgstr "Bar"
+msgstr "Barras"
 
 msgid "Based on"
 msgstr "Basado en"
@@ -401,10 +401,10 @@ msgid "Box around the page"
 msgstr "Recuadro alrededor de la página"
 
 msgid "Break"
-msgstr "Descanso"
+msgstr "Salto"
 
 msgid "Breaks"
-msgstr "Pausas"
+msgstr "Saltos"
 
 msgid "Brightness"
 msgstr "Brillo"
@@ -467,7 +467,7 @@ msgid "Capitalize names of days"
 msgstr "Poner en mayúscula los nombres de los días"
 
 msgid "Caption"
-msgstr "Pie de foto"
+msgstr "Título"
 
 msgid "Caption text"
 msgstr "Texto del título"
@@ -593,7 +593,7 @@ msgid "Color"
 msgstr "Color"
 
 msgid "Column"
-msgstr "Columnas"
+msgstr "Columna"
 
 #, c-format
 msgid "Column %d"
@@ -834,7 +834,7 @@ msgstr "Eliminar comentario"
 
 #, c-format
 msgid "Delete “%s”?"
-msgstr "¿Eliminar “%s”?"
+msgstr "¿Eliminar «%s»?"
 
 msgid "Deleted paragraph mark"
 msgstr "Marca de párrafo eliminada"
@@ -1031,7 +1031,7 @@ msgid "Edit Source"
 msgstr "Editar fuente"
 
 msgid "Edit Together"
-msgstr "Editar juntos"
+msgstr "Editar en grupo"
 
 msgid "Edit Together…"
 msgstr "Editar en grupo…"
@@ -1076,7 +1076,7 @@ msgid "Entry"
 msgstr "Entrada"
 
 msgid "Envelope"
-msgstr "Envolvente"
+msgstr "Sobre"
 
 msgid "Envelope size"
 msgstr "Tamaño del sobre"
@@ -1251,7 +1251,7 @@ msgid "Formatted: %s"
 msgstr "Con formato: %s"
 
 msgid "Formatting"
-msgstr "Formateando"
+msgstr "Formato"
 
 msgid "Formatting Marks"
 msgstr "Marcas de formato"
@@ -1317,7 +1317,7 @@ msgid "Guest"
 msgstr "Invitado"
 
 msgid "Gutter"
-msgstr "Medianil"
+msgstr "Encuadernación"
 
 msgid "Hanging"
 msgstr "Francesa"
@@ -2135,7 +2135,7 @@ msgid "New Comment (Ctrl+Alt+M)"
 msgstr "Comentario nuevo (Ctrl+Alt+M)"
 
 msgid "New Document"
-msgstr "Nuevo documento"
+msgstr "Documento nuevo"
 
 msgid "New Heading"
 msgstr "Encabezado nuevo"
@@ -2162,7 +2162,7 @@ msgid "New Source…"
 msgstr "Fuente nueva…"
 
 msgid "New Style"
-msgstr "Modelo nuevo"
+msgstr "Estilo nuevo"
 
 msgid "New Style…"
 msgstr "Estilo nuevo…"
@@ -2763,7 +2763,7 @@ msgid "Regular expression"
 msgstr "Expresión regular"
 
 msgid "Reject"
-msgstr "Rechazada"
+msgstr "Rechazar"
 
 msgid "Reject All"
 msgstr "Rechazar todos"
@@ -2878,7 +2878,7 @@ msgid "Restriction"
 msgstr "Restricción"
 
 msgid "Resume"
-msgstr "Reanudar"
+msgstr "Currículum"
 
 msgid "Return address"
 msgstr "Remite"
@@ -2990,7 +2990,7 @@ msgid "Scatter"
 msgstr "Dispersión"
 
 msgid "Script"
-msgstr "Caligráfica"
+msgstr "Script"
 
 msgid "Script saved."
 msgstr "Script guardado."
@@ -3173,7 +3173,7 @@ msgid "Sort…"
 msgstr "Ordenar…"
 
 msgid "Source"
-msgstr "Fuente"
+msgstr "Código"
 
 msgid "Sources"
 msgstr "Fuentes"
@@ -3212,7 +3212,7 @@ msgid "Spelling, grammar, hyphenation and quotes follow the language."
 msgstr "La ortografía, la gramática, la división de palabras y las comillas siguen el idioma."
 
 msgid "Split"
-msgstr "Dividir"
+msgstr "Dividido"
 
 msgid "Split Cell"
 msgstr "Dividir celda"
@@ -3224,7 +3224,7 @@ msgid "Square"
 msgstr "Cuadrado"
 
 msgid "Start"
-msgstr "Iniciar"
+msgstr "Inicio"
 
 msgid "Start Enforcing"
 msgstr "Aplicar protección"
@@ -3522,7 +3522,7 @@ msgid "They are asked to accept, then they write with you in real time."
 msgstr "Se les pide que acepten y después escriben contigo en tiempo real."
 
 msgid "Thick"
-msgstr "Grueso"
+msgstr "Gruesa"
 
 msgid "This OpenDocument file is not a text document."
 msgstr "Este archivo OpenDocument no es un documento de texto."
@@ -3771,7 +3771,7 @@ msgid "Watermark…"
 msgstr "Marca de agua…"
 
 msgid "Wave"
-msgstr "Wave"
+msgstr "Ondulada"
 
 msgid "Web Layout"
 msgstr "Diseño web"
@@ -3858,7 +3858,7 @@ msgid "Wrap"
 msgstr "Ajustar"
 
 msgid "Write"
-msgstr "Escribir"
+msgstr "Write"
 
 msgid "Write a script for this document or for all documents"
 msgstr "Escribe un script para este documento o para todos los documentos"

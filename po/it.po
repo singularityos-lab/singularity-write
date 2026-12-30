@@ -313,7 +313,7 @@ msgid "Banded rows"
 msgstr "Righe alternate"
 
 msgid "Bar"
-msgstr "Bar"
+msgstr "Barre"
 
 msgid "Based on"
 msgstr "Basato su"
@@ -401,10 +401,10 @@ msgid "Box around the page"
 msgstr "Riquadro intorno alla pagina"
 
 msgid "Break"
-msgstr "Pausa"
+msgstr "Interruzione"
 
 msgid "Breaks"
-msgstr "Pause"
+msgstr "Interruzioni"
 
 msgid "Brightness"
 msgstr "Luminosità"
@@ -593,7 +593,7 @@ msgid "Color"
 msgstr "Colore"
 
 msgid "Column"
-msgstr "Colonne"
+msgstr "Colonna"
 
 #, c-format
 msgid "Column %d"
@@ -672,7 +672,7 @@ msgid "Content"
 msgstr "Contenuto"
 
 msgid "Contents"
-msgstr "Contenuto"
+msgstr "Sommario"
 
 msgid "Contents, findings in a table and footnotes"
 msgstr "Sommario, risultati in una tabella e note a piè di pagina"
@@ -1076,7 +1076,7 @@ msgid "Entry"
 msgstr "Voce"
 
 msgid "Envelope"
-msgstr "Involucro"
+msgstr "Busta"
 
 msgid "Envelope size"
 msgstr "Formato della busta"
@@ -1317,7 +1317,7 @@ msgid "Guest"
 msgstr "Ospite"
 
 msgid "Gutter"
-msgstr "Spazio tra colonne"
+msgstr "Rilegatura"
 
 msgid "Hanging"
 msgstr "Sporgente"
@@ -1763,7 +1763,7 @@ msgid "Library"
 msgstr "Libreria"
 
 msgid "Line"
-msgstr "Riga"
+msgstr "Linea"
 
 #, c-format
 msgid "Line %d: a paragraph is expected"
@@ -2162,7 +2162,7 @@ msgid "New Source…"
 msgstr "Nuova fonte…"
 
 msgid "New Style"
-msgstr "Nuovo modello"
+msgstr "Nuovo stile"
 
 msgid "New Style…"
 msgstr "Nuovo stile…"
@@ -2763,7 +2763,7 @@ msgid "Regular expression"
 msgstr "Espressione regolare"
 
 msgid "Reject"
-msgstr "Scartata"
+msgstr "Rifiuta"
 
 msgid "Reject All"
 msgstr "Rifiuta tutte"
@@ -2878,7 +2878,7 @@ msgid "Restriction"
 msgstr "Limitazione"
 
 msgid "Resume"
-msgstr "Riprendi"
+msgstr "Curriculum"
 
 msgid "Return address"
 msgstr "Indirizzo del mittente"
@@ -2990,7 +2990,7 @@ msgid "Scatter"
 msgstr "Dispersione"
 
 msgid "Script"
-msgstr "Calligrafico"
+msgstr "Script"
 
 msgid "Script saved."
 msgstr "Script salvato."
@@ -3173,7 +3173,7 @@ msgid "Sort…"
 msgstr "Ordina…"
 
 msgid "Source"
-msgstr "Fonte"
+msgstr "Sorgente"
 
 msgid "Sources"
 msgstr "Fonti"
@@ -3212,7 +3212,7 @@ msgid "Spelling, grammar, hyphenation and quotes follow the language."
 msgstr "Ortografia, grammatica, sillabazione e virgolette seguono la lingua."
 
 msgid "Split"
-msgstr "Dividi"
+msgstr "Affiancato"
 
 msgid "Split Cell"
 msgstr "Dividi cella"
@@ -3224,7 +3224,7 @@ msgid "Square"
 msgstr "Quadrato"
 
 msgid "Start"
-msgstr "Avvia"
+msgstr "Inizio"
 
 msgid "Start Enforcing"
 msgstr "Attiva protezione"
@@ -3522,7 +3522,7 @@ msgid "They are asked to accept, then they write with you in real time."
 msgstr "Ricevono una richiesta da accettare, poi scrivono con te in tempo reale."
 
 msgid "Thick"
-msgstr "Spesso"
+msgstr "Spessa"
 
 msgid "This OpenDocument file is not a text document."
 msgstr "Questo file OpenDocument non è un documento di testo."
@@ -3771,7 +3771,7 @@ msgid "Watermark…"
 msgstr "Filigrana…"
 
 msgid "Wave"
-msgstr "Wave"
+msgstr "Ondulata"
 
 msgid "Web Layout"
 msgstr "Layout web"
@@ -3858,7 +3858,7 @@ msgid "Wrap"
 msgstr "Disponi"
 
 msgid "Write"
-msgstr "Scrivi"
+msgstr "Write"
 
 msgid "Write a script for this document or for all documents"
 msgstr "Scrivi uno script per questo documento o per tutti i documenti"
