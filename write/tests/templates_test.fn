@@ -288,3 +288,19 @@ fn templatesMain() i32 {
 test "templates" {
     if templatesMain() != 0 { panic("failed checks") }
 }
+
+test "the templates in other languages are complete" {
+    const markdown = NewParser()
+    for language in cells.TextsOf(["it", "es"]).Items() {
+        for t in WriteTemplatesBuiltin().Items() {
+            const id = t.IdValue()
+            if id == WriteTemplatesBlank() { continue }
+            const english = carriedTemplate(id)
+            const body = carriedTemplate(language + "/" + id)
+            values.Assert(body != "" && body != english)
+            values.Assert(cells.Split(body, "\n", 0).Size() == cells.Split(english, "\n", 0).Size())
+        }
+    }
+    values.Assert(strings.Contains(markdown.ToHtml(carriedTemplate("it/report")), "id=\"prossimi-passi\""))
+    values.Assert(strings.Contains(markdown.ToHtml(carriedTemplate("es/report")), "id=\"próximos-pasos\""))
+}

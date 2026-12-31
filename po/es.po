@@ -3990,3 +3990,6 @@ msgstr "«Po'» se escribe con apóstrofo."
 
 msgid "“Qual è” is written without an apostrophe."
 msgstr "«Qual è» se escribe sin apóstrofo."
+
+msgid "%-d %B %Y"
+msgstr "%-d de %B de %Y"

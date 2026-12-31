@@ -400,7 +400,7 @@ fn WriteTemplatesExpand(text String, title String, user String, now platform.Dat
 }
 
 fn WriteTemplatesPlaceholder(key String, title String, user String, now platform.DateTime) Option<String> {
-    if key == "date" return .Some(now.Format("%-d %B %Y"))
+    if key == "date" return .Some(now.Format(i18n.TrIn("singularity-write", "%-d %B %Y")))
     if key == "time" return .Some(now.Format("%H:%M"))
     if key == "weekday" return .Some(now.Format("%A"))
     if key == "isodate" return .Some(now.Format("%Y-%m-%d"))
@@ -431,8 +431,20 @@ fn templateText(at i32) String {
     }
 }
 
-/// Returns the text of a template the program carries, or an empty text.
+/// Returns the text of a template in the first language of the session the program knows, or in English.
 fn builtinTemplate(id String) String {
+    var languages = gio.LanguageNames()
+    while true {
+        const language = languages.PopFront() else { break }
+        if language == "C" || strings.StartsWith(language, "en") break
+        const found = carriedTemplate(language + "/" + id)
+        if found != "" return found
+    }
+    carriedTemplate(id)
+}
+
+/// Returns the text of a template by its place among the ones the program carries, or an empty text.
+fn carriedTemplate(id String) String {
     var at = 0
     while true {
         const name = templateText(at)
