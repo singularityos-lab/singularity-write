@@ -1,7 +1,7 @@
 format foundation.lock/v1
 root write 0.1.0
 target linux
-foreign c write-native 0.1.0 path native abi c/v1 sha256:cab4c118d40503ee4403595cf143dbdeca9dc544f8a452bcf923c12dfde688c8
+foreign c write-native 0.1.0 path native abi c/v1 sha256:1e08c680e0250aa165f6977917908720ab92f2d9485ea80d5dce5362f87e0bd4
 package dbus 0.1.11 sha256:a964ac27fc1b3945755a1d55e3e7472822dda163b4a75cb9a9d6e533af412738 registry foundation
 package dirwatch 0.1.1 sha256:328f2788933a3fd132e2ba1f668ab70f4ef3bf394652afbbde0ec46b57148b87 registry foundation
 package download 0.1.5 sha256:cbe158093005ad2f8c86e1e79f60b0252a39a3e54785763603fe708bb00589f0 registry foundation
